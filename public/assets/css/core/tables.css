@@ -1,0 +1,62 @@
+/* ==========================================================================
+   ERP Embotelladora — Tablas Estándar del Sistema
+   ========================================================================== */
+
+.erp-table-card {
+    background-color: var(--erp-bg-surface);
+    border: 1px solid var(--erp-border-color);
+    border-radius: var(--erp-radius-lg);
+    box-shadow: var(--erp-shadow-sm);
+    overflow: hidden;
+}
+
+.erp-table-toolbar {
+    padding: var(--erp-space-4);
+    border-bottom: 1px solid var(--erp-border-color);
+    background-color: var(--erp-bg-surface);
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--erp-space-3);
+    align-items: center;
+    justify-content: space-between;
+}
+
+.erp-table {
+    margin-bottom: 0;
+    font-size: var(--erp-font-size-sm);
+}
+
+.erp-table thead th {
+    background-color: var(--erp-bg-surface-alt);
+    color: var(--erp-text-secondary);
+    font-weight: 600;
+    text-transform: uppercase;
+    font-size: var(--erp-font-size-xs);
+    letter-spacing: 0.03em;
+    border-bottom: 1px solid var(--erp-border-strong);
+    white-space: nowrap;
+}
+
+.erp-table tbody td {
+    vertical-align: middle;
+    border-color: var(--erp-border-color);
+}
+
+.erp-table-state {
+    padding: var(--erp-space-6) var(--erp-space-4);
+    text-align: center;
+    color: var(--erp-text-muted);
+}
+
+.erp-table-footer {
+    padding: var(--erp-space-3) var(--erp-space-4);
+    border-top: 1px solid var(--erp-border-color);
+    background-color: var(--erp-bg-surface-alt);
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--erp-space-3);
+    align-items: center;
+    justify-content: space-between;
+    font-size: var(--erp-font-size-sm);
+    color: var(--erp-text-secondary);
+}

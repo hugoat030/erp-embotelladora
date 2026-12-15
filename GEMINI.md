@@ -1,0 +1,102 @@
+# GEMINI.md — Constitución Técnica y Reglas de Juego del ERP Manufacturero
+
+> **INSTRUCCIÓN OBLIGATORIA PARA EL AGENTE (Google Antigravity):**
+> Antes de crear, modificar o eliminar cualquier archivo en este proyecto, DEBES leer íntegramente este archivo (`GEMINI.md`) y `DESIGN_SYSTEM.md`. Toda generación de código debe cumplir sin excepción cada regla arquitectónica, industrial, de seguridad, de sesiones y de diseño aquí establecida.
+
+---
+
+## 1. Identidad del Proyecto y Stack Tecnológico Oficial
+- **Naturaleza del Sistema:** ERP Web App Industrial y Comercial (Mobile-First) diseñado para una empresa manufacturera embotelladora de bebidas (producción propia, servicio de soplado a terceros/maquila, recarga y control de envases retornables/bidones, y comercialización de líneas complementarias).
+- **Entorno de Desarrollo y Producción:** Desarrollo local en XAMPP (PHP 8.2+ / MariaDB-MySQL); despliegue al cierre de etapa en cPanel compartido.
+- **Backend:** PHP 8.2+ con arquitectura **MVC Nativo en Capas** siguiendo estrictamente los estándares **PSR-4** (autoloading con Composer bajo el namespace raíz `App\`) y **PSR-12** (estilo de código, indentación de 4 espacios y `declare(strict_types=1);` en todo archivo PHP).
+- **Base de Datos:** MySQL 8 / MariaDB 10.6+ con motor **InnoDB** y cotejamiento `utf8mb4_unicode_ci`. Acceso exclusivo mediante **PDO** con sentencias preparadas reales (`PDO::ATTR_EMULATE_PREPARES => false`).
+- **Migraciones y Seeds:** Gestión exclusiva mediante **Phinx** (`database/migrations/` y `database/seeds/`). PROHIBIDO crear scripts `.sql` sueltos o aplicar cambios manuales en la base de datos.
+- **Frontend:** HTML5 semántico, CSS3 Mobile-First con **Bootstrap 5** (archivos locales en `public/assets/vendor/`) y **JavaScript ES6+ Modular Nativo** (`<script type="module">`) con `Fetch API`.
+- **Librerías Oficiales:**
+  - PHP (Composer): `vlucas/phpdotenv`, `robmorgan/phinx`, `dompdf/dompdf`, `phpoffice/phpspreadsheet`.
+  - Frontend (Locales en `public/assets/vendor/`): Bootstrap 5, Bootstrap Icons, SweetAlert2, Tom Select, Chart.js.
+- **Convenciones Regionales:** Zona horaria `America/Lima` | Moneda base `PEN` (`S/ 1,250.50`) | Formato de fecha en BD: `YYYY-MM-DD HH:MM:SS` | Formato visible al usuario: `dd/mm/yyyy HH:mm`.
+
+---
+
+## 2. Arquitectura Estándar en Capas y Estructura de Directorios
+Todo el código fuente debe respetar simétricamente la separación de responsabilidades (Principio de Responsabilidad Única — SRP) para evitar archivos monolíticos:
+
+1. **Rutas (`config/routes/*.php`):** Separadas por dominio (`web.php`, `seguridad.php`, `configuracion.php`, `almacen.php`). Asignan Middlewares explícitos a cada ruta.
+2. **Middleware (`app/Middleware/`):** `MaintenanceMiddleware`, `AuthMiddleware`, `SessionTimeoutMiddleware`, `ForcePasswordChangeMiddleware`, `PermissionMiddleware`, `CsrfMiddleware`.
+3. **Validator (`app/Validators/<Dominio>/`):** Valida tipos, formatos, obligatoriedad, limpieza de espacios y reglas de entrada antes de ejecutar lógica.
+4. **Controller (`app/Controllers/<Dominio>/`):** Solo orquesta HTTP: recibe `Request`, ejecuta `Validator`, invoca `Service` y devuelve `Response` (Vista o JSON). **PROHIBIDO escribir consultas SQL o cálculos de negocio en los Controladores.**
+5. **Service (`app/Services/<Dominio>/`):** Contiene las reglas de negocio industriales, control de transacciones ACID (`beginTransaction`, `commit`, `rollBack`) y llamadas a `AuditLogger`. No lee `$_POST`/`$_GET` ni imprime HTML.
+6. **Repository (`app/Repositories/<Dominio>/`):** Ejecuta exclusivamente consultas SQL preparadas PDO y hereda paginación estándar de `BaseRepository`. No contiene redirecciones ni reglas de otros dominios.
+7. **Views (`app/Views/<dominio>/`):** HTML5 + Bootstrap 5 con escape XSS obligatorio. Todo modal o subcomponente de pantalla se separa en una subcarpeta `partials/` (`_tabla.php`, `_modal_*.php`). **PROHIBIDO escribir consultas SQL dentro de las vistas.**
+8. **Frontend Modular (`public/assets/js/`):** Núcleo reciclable en `core/` (`api.js`, `ui.js`, `icons.js`, `table.js`, `session.js`, `forms.js`, `formatters.js`) y scripts específicos por vista en `<dominio>/`.
+
+### Reglas de Higiene del Árbol
+- **Cero archivos sueltos:** Ningún controlador, servicio, repositorio, vista o JS de módulo puede crearse suelto en la raíz de su carpeta; siempre debe ir dentro de su subcarpeta de dominio (`Seguridad/`, `Configuracion/`, `Almacen/`).
+- **Aislamiento Público/Privado:** `public/` es la ÚNICA carpeta expuesta al navegador. Sesiones (`storage/sessions/`), logs (`storage/logs/`), archivos subidos (`storage/uploads/`) y configuración (`.env`, `config/`) viven fuera de `public/`.
+- **Respeto al Alcance:** PROHIBIDO modificar, renombrar o eliminar archivos de módulos ya aprobados que no pertenezcan a la tarea solicitada. No crear archivos temporales (`check.php`, `test.php`, `*_old.js`).
+
+---
+
+## 3. Reglas de Integridad Industrial y Base de Datos (Estándar SAP / Odoo)
+1. **Multi-Empresa, Multi-Sucursal y Multi-Almacén:** Toda tabla operativa incluye `empresa_id` (y `sucursal_id` / `almacen_id` cuando corresponda) desde el diseño inicial para soportar la empresa principal y futuras subempresas/plantas.
+2. **Borrado Lógico Obligatorio (Soft Delete):** PROHIBIDO ejecutar `DELETE` físico en tablas de negocio. Todos los catálogos usan `estado` (`ACTIVO` / `INACTIVO`) y columna `deleted_at`.
+3. **Inmutabilidad de Documentos Confirmados:** Todo movimiento de Kardex (y futuros documentos de compra/venta/producción) confirmado es INMUTABLE: jamás se edita ni se elimina. Para corregir un error se ejecuta una **ANULACIÓN** con motivo obligatorio, generando automáticamente un contra-movimiento que revierte el saldo y deja rastro.
+4. **Prohibición Estricta de Stock Negativo:** `KardexService` debe validar y rechazar cualquier salida o transferencia que deje el stock disponible en un almacén por debajo de `0.0000`.
+5. **Transacciones ACID y Bloqueo Pesimista:** Toda operación multi-tabla o que altere saldos de stock debe ejecutarse dentro de `beginTransaction()`, `commit()` y `rollBack()`, bloqueando la fila de stock con `SELECT ... FOR UPDATE` para evitar descuadres por concurrencia.
+6. **Huella Forense (Audit Trail):** Toda tabla principal incluye `created_at`, `updated_at`, `deleted_at`, `created_by`, `updated_by`. Toda acción crítica (login, intentos fallidos, cambio de clave, cambios de permisos, ingresos, salidas, transferencias y anulaciones) se registra en `audit_logs` con `usuario_id`, `ip_address`, `user_agent`, `accion`, `entidad`, `entidad_id`, `datos_anteriores` (JSON) y `datos_nuevos` (JSON).
+7. **Precisión Numérica y Unicidad:** Usar `DECIMAL(12,2)` para montos monetarios y `DECIMAL(12,4)` para cantidades, costos unitarios y factores de conversión (PROHIBIDO `FLOAT`/`DOUBLE`). Normalizar códigos/SKU en el Validator y garantizar unicidad con índices `UNIQUE` en MySQL.
+8. **Rendimiento SQL:** Prohibido consultas N+1 dentro de bucles `foreach`; usar `JOIN`, índices en llaves foráneas y paginación en el servidor en todos los listados.
+
+---
+
+## 4. Seguridad, Control Global de Sesiones y Gestión de Claves
+1. **Protección OWASP:**
+   - **SQL Injection:** 100% sentencias preparadas PDO.
+   - **XSS:** Escapar toda salida dinámica en vistas mediante helper global `e($valor)` (`htmlspecialchars((string)$valor, ENT_QUOTES, 'UTF-8')`).
+   - **CSRF:** Token CSRF único por sesión validado obligatoriamente por `CsrfMiddleware` en toda petición `POST`, `PUT`, `PATCH` y `DELETE` (incluyendo peticiones Fetch enviando cabecera `X-CSRF-TOKEN`).
+   - **Contraseñas y Sesiones:** Hash con `password_hash()` (`PASSWORD_ARGON2ID` o `PASSWORD_BCRYPT`), regeneración de ID de sesión al autenticar (`session_regenerate_id(true)`), cookies `HttpOnly`, `SameSite=Lax` y `Secure` cuando haya HTTPS. Bloqueo temporal tras 5 intentos fallidos de login.
+   - **Subida de Archivos:** `FileUploader` debe validar extensión real, tipo MIME real (`finfo_file`), tamaño máximo y generar nombres aleatorios seguros fuera de acceso directo.
+   - **Manejo de Errores:** Nunca exponer errores SQL ni stack traces en pantalla; registrar en `storage/logs/app.log` y mostrar mensaje genérico al usuario.
+2. **Control Estricto de Inactividad y Sesiones Multi-Dispositivo:**
+   - **Tiempo Configurable:** Tiempo máximo de inactividad configurable (por defecto 30 minutos) contado desde la última interacción REAL (`click`, `keydown`, `touchstart` o petición al servidor), sin reinicios por simple movimiento del mouse.
+   - **Aviso Interactivo ("¿Sigues ahí?"):** Faltando 2 minutos para vencer la inactividad, mostrar modal `_session_modal.php` con cuenta regresiva en vivo y botón **"Seguir trabajando"** (envía ping al servidor para renovar). Sin respuesta, cerrar sesión automáticamente.
+   - **Sincronización Multi-Pestaña:** Usar `BroadcastChannel` (con respaldo `localStorage`) en `session.js`: actividad en una pestaña reinicia el contador en todas las pestañas abiertas del mismo navegador; cerrar sesión en una pestaña cierra todas al instante.
+   - **Control Real en Servidor (`user_sessions`):** Registrar sesiones activas en BD con su token y `ultima_actividad`. Permitir al usuario **"Cerrar sesión en todos los dispositivos"** (PC, celular, otros navegadores).
+   - **Intercepción Global `401`:** Si una sesión expira durante una petición AJAX/Fetch, el servidor responde HTTP `401` en JSON y `api.js` alerta limpiamente y redirige al Login.
+   - **Kill Switch Instantáneo:** Si el Administrador desactiva a un usuario (`INACTIVO`) o revoca sus permisos, sus sesiones activas en `user_sessions` se invalidan de inmediato en la siguiente petición.
+3. **Gestión Interna de Contraseñas y RBAC:**
+   - **Login y Clave Temporal:** Acceso con `usuario` y `password`. El Administrador crea usuarios internamente (guardando `correo` y `telefono` con prefijo `+51` para etapas futuras) y puede restablecer su contraseña asignando una clave temporal que activa `debe_cambiar_clave = 1` y cierra todas sus sesiones activas. `ForcePasswordChangeMiddleware` obliga al usuario a cambiar su clave al ingresar.
+   - **Opción Fija "Mi Cuenta":** Todo usuario autenticado ve en la parte inferior del Sidebar la opción fija **"Mi Cuenta"** para ver sus datos, cambiar su contraseña actual y cerrar sesión en todos los dispositivos. En el Login, "¿Olvidaste tu contraseña?" muestra los datos de soporte configurados en Branding para contactar al Administrador.
+   - **RBAC + Alcance por Almacén:** `SidebarService` construye el menú lateral según los permisos del cargo, `PermissionMiddleware` bloquea el acceso directo por URL devolviendo `403`, y los servicios de Almacén validan que el usuario tenga asignado el almacén físico sobre el que intenta operar.
+
+---
+
+## 5. Contratos Técnicos, UX y Sistema de Diseño Único
+- **Cumplimiento Obligatorio de `DESIGN_SYSTEM.md`:** PROHIBIDO inventar colores hexadecimales, clases de iconos o estilos de tablas dentro de los módulos. Todo sale de `tokens.css`, `tables.css`, `config/ui_icons.php`, `js/core/icons.js` y `app/Views/components/`.
+- **Contratos JSON Estandarizados:** Toda respuesta de API interna debe devolver exactamente:
+  ```json
+  {
+    "success": true,
+    "message": "Operación realizada correctamente",
+    "data": {},
+    "errors": {},
+    "meta": { "page": 1, "per_page": 25, "total": 0, "last_page": 1 }
+  }
+  ```
+- **Estándares de Tablas y Formularios:**
+  - Paginación obligatoria en el servidor (`10, 25, 50, 100` filas) con texto `"Mostrando X–Y de Z registros"`.
+  - Buscador en vivo con *debounce* de `300ms` y botón `"Limpiar filtros"`.
+  - Manejo explícito de 3 estados visuales: **Cargando**, **Vacío** y **Error**.
+  - Prevención de doble envío (deshabilitar botón + spinner al guardar) y alerta de **cambios sin guardar** (`forms.js`) antes de cerrar modales/formularios editados.
+  - Exportaciones a Excel (`PhpSpreadsheet`) sanitizadas contra inyección de fórmulas (`=`, `+`, `-`, `@`).
+
+---
+
+## 6. Alcance Funcional de la Etapa 1 y Preparación Futura
+- **Módulo 1.1 (Seguridad, Branding y Estructura):** Login seguro, personalización visual del Login (logo, nombre comercial, teléfono, correo, pie), Empresas/Sucursales/Almacenes (clasificados por tipo industrial), Usuarios, Cargos/Permisos (matriz RBAC), Sidebar Dinámico + Mi Cuenta, y Bitácora forense.
+- **Módulo 1.2 (Almacén Manufacturero):**
+  - Catálogo de Ítems con tipos estrictos: `MATERIA_PRIMA`, `SEMIELABORADO`, `PRODUCTO_TERMINADO`, `ENVASE_RETORNABLE`, `MERCADERIA`, `SERVICIO`, y switches (`controla_stock`, `es_envase_retornable`, `es_producido`, `es_comprable`, `es_vendible`).
+  - Unidades de medida (con código SUNAT reservado `NIU`, `KGM`, `LTR`, `BX`, `ZZ`) y conversiones por ítem.
+  - Stock por almacén en tiempo real (solo lectura calculada desde movimientos), alertas de stock mínimo, Kardex Transaccional Atómico (entradas, salidas, transferencias entre almacenes, ajustes justificados y anulaciones con contra-movimiento), control base de envases retornables (bidones vacíos/llenos/dañados) y reportes PDF/Excel.
+- **Puertas Abiertas (NO programar aún, mantener compatibilidad):** Dejar preparados `referencia_tipo`/`referencia_id` y `costo_unitario` en Kardex para conectar en etapas futuras Compras, Producción (BOM/Recetas de soplado y embotellado), Ventas Internas/Bidones, Costos, Contabilidad, Finanzas, SUNAT e IA.

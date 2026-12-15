@@ -2,5 +2,15 @@
 .env
 .DS_Store
 Thumbs.db
+
 /storage/logs/*
 !/storage/logs/.gitkeep
+
+/storage/sessions/*
+!/storage/sessions/.gitkeep
+
+/storage/uploads/*
+!/storage/uploads/.gitkeep
+!/storage/uploads/branding/
+/storage/uploads/branding/*
+!/storage/uploads/branding/.gitkeep

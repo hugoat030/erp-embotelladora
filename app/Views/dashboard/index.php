@@ -11,9 +11,9 @@
     <nav class="navbar navbar-dark bg-primary px-4">
         <span class="navbar-brand fw-semibold">ERP Embotelladora</span>
         <div class="d-flex align-items-center text-white gap-3">
-            <span class="small"><?= htmlspecialchars($userName) ?> (<strong><?= htmlspecialchars($userRole) ?></strong>)</span>
-            <form method="POST" action="<?= htmlspecialchars(BASE_URL . '/logout') ?>" class="m-0">
-                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
+            <span class="small"><?= htmlspecialchars($userName, ENT_QUOTES, 'UTF-8') ?> (<strong><?= htmlspecialchars($userRole, ENT_QUOTES, 'UTF-8') ?></strong>)</span>
+            <form method="POST" action="<?= htmlspecialchars(BASE_URL . '/logout', ENT_QUOTES, 'UTF-8') ?>" class="m-0">
+                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
                 <button type="submit" class="btn btn-outline-light btn-sm">Cerrar sesión</button>
             </form>
         </div>

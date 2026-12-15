@@ -1,0 +1,54 @@
+/* ==========================================================================
+   ERP Embotelladora — Sidebar Dinámico y Bloque Fijo "Mi Cuenta"
+   ========================================================================== */
+
+.erp-sidebar {
+    width: var(--erp-sidebar-width);
+    background-color: var(--erp-bg-sidebar);
+    color: var(--erp-text-sidebar);
+    display: flex;
+    flex-direction: column;
+    border-right: 1px solid var(--erp-border-sidebar);
+    transition: width var(--erp-transition-base), transform var(--erp-transition-base);
+    z-index: var(--erp-z-sidebar);
+}
+
+.erp-sidebar-header {
+    height: var(--erp-topbar-height);
+    padding: 0 var(--erp-space-4);
+    display: flex;
+    align-items: center;
+    border-bottom: 1px solid var(--erp-border-sidebar);
+}
+
+.erp-sidebar-nav {
+    flex: 1;
+    overflow-y: auto;
+    padding: var(--erp-space-3);
+}
+
+.erp-sidebar-link {
+    display: flex;
+    align-items: center;
+    gap: var(--erp-space-3);
+    padding: var(--erp-space-2) var(--erp-space-3);
+    border-radius: var(--erp-radius-md);
+    color: var(--erp-text-sidebar);
+    text-decoration: none;
+    transition: background-color var(--erp-transition-fast), color var(--erp-transition-fast);
+}
+
+.erp-sidebar-link:hover {
+    background-color: var(--erp-bg-sidebar-hover);
+    color: var(--erp-text-sidebar-active);
+}
+
+.erp-sidebar-link.active {
+    background-color: var(--erp-bg-sidebar-active);
+    color: var(--erp-text-sidebar-active);
+}
+
+.erp-sidebar-footer {
+    padding: var(--erp-space-3);
+    border-top: 1px solid var(--erp-border-sidebar);
+}

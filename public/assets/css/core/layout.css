@@ -1,0 +1,47 @@
+/* ==========================================================================
+   ERP Embotelladora — Layout Base (Mobile-First)
+   Depende exclusivamente de variables definidas en tokens.css.
+   ========================================================================== */
+
+body {
+    font-family: var(--erp-font-sans);
+    font-size: var(--erp-font-size-base);
+    color: var(--erp-text-primary);
+    background-color: var(--erp-bg-body);
+}
+
+.erp-shell {
+    display: flex;
+    min-height: 100vh;
+}
+
+.erp-main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.erp-topbar {
+    height: var(--erp-topbar-height);
+    background-color: var(--erp-bg-surface);
+    border-bottom: 1px solid var(--erp-border-color);
+    padding: 0 var(--erp-space-4);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: sticky;
+    top: 0;
+    z-index: var(--erp-z-topbar);
+}
+
+.erp-content {
+    flex: 1;
+    padding: var(--erp-space-4);
+}
+
+@media (min-width: 992px) {
+    .erp-content {
+        padding: var(--erp-space-5);
+    }
+}

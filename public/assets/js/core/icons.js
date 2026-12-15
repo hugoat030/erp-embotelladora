@@ -1,0 +1,104 @@
+/**
+ * Diccionario centralizado de iconos en Frontend (Bootstrap Icons).
+ * Debe mantenerse sincronizado 1:1 con `config/ui_icons.php`.
+ * PROHIBIDO escribir clases `bi-*` manualmente en scripts de módulos.
+ */
+export const ICONS = Object.freeze({
+    // Navegación principal y módulos
+    dashboard: 'bi bi-speedometer2',
+    seguridad: 'bi bi-shield-lock',
+    usuarios: 'bi bi-people',
+    cargos: 'bi bi-person-badge',
+    permisos: 'bi bi-key',
+    auditoria: 'bi bi-journal-text',
+    configuracion: 'bi bi-gear',
+    branding: 'bi bi-palette',
+    empresas: 'bi bi-building',
+    sucursales: 'bi bi-shop',
+    almacenes: 'bi bi-box-seam',
+    almacen: 'bi bi-boxes',
+    items: 'bi bi-upc-scan',
+    unidades: 'bi bi-rulers',
+    stock: 'bi bi-clipboard-data',
+    kardex: 'bi bi-arrow-left-right',
+    envases: 'bi bi-droplet',
+    reportes: 'bi bi-file-earmark-bar-graph',
+    mi_cuenta: 'bi bi-person-circle',
+
+    // Acciones CRUD y controles UI
+    crear: 'bi bi-plus-lg',
+    editar: 'bi bi-pencil-square',
+    ver: 'bi bi-eye',
+    ocultar: 'bi bi-eye-slash',
+    eliminar: 'bi bi-trash',
+    anular: 'bi bi-x-octagon',
+    guardar: 'bi bi-check2-circle',
+    cancelar: 'bi bi-x-lg',
+    buscar: 'bi bi-search',
+    filtrar: 'bi bi-funnel',
+    limpiar: 'bi bi-eraser',
+    recargar: 'bi bi-arrow-clockwise',
+    exportar_pdf: 'bi bi-file-earmark-pdf',
+    exportar_excel: 'bi bi-file-earmark-excel',
+    imprimir: 'bi bi-printer',
+    subir: 'bi bi-upload',
+    descargar: 'bi bi-download',
+    menu: 'bi bi-list',
+    cerrar: 'bi bi-x',
+    volver: 'bi bi-arrow-left',
+    chevron_derecha: 'bi bi-chevron-right',
+    chevron_abajo: 'bi bi-chevron-down',
+
+    // Movimientos de Kardex e inventario
+    entrada: 'bi bi-box-arrow-in-down',
+    salida: 'bi bi-box-arrow-up',
+    transferencia: 'bi bi-arrow-left-right',
+    ajuste: 'bi bi-sliders',
+    alerta_stock: 'bi bi-exclamation-triangle',
+
+    // Sesión y autenticación
+    login: 'bi bi-box-arrow-in-right',
+    logout: 'bi bi-box-arrow-right',
+    password: 'bi bi-lock',
+    dispositivos: 'bi bi-laptop',
+    reloj: 'bi bi-clock-history',
+
+    // Estados y retroalimentación
+    activo: 'bi bi-check-circle-fill',
+    inactivo: 'bi bi-slash-circle-fill',
+    exito: 'bi bi-check-circle',
+    advertencia: 'bi bi-exclamation-triangle-fill',
+    error: 'bi bi-x-circle-fill',
+    info: 'bi bi-info-circle-fill',
+    vacio: 'bi bi-inbox',
+    cargando: 'bi bi-arrow-repeat',
+
+    // Contacto y soporte
+    correo: 'bi bi-envelope',
+    telefono: 'bi bi-telephone',
+});
+
+/**
+ * Devuelve las clases CSS del icono solicitado.
+ * @param {string} key Clave semántica definida en ICONS.
+ * @returns {string}
+ */
+export function getIconClass(key) {
+    return ICONS[key] ?? '';
+}
+
+/**
+ * Genera el marcado HTML `<i>` para un icono semántico.
+ * @param {string} key Clave semántica definida en ICONS.
+ * @param {string} [extraClass=''] Clases utilitarias adicionales (ej. 'me-1').
+ * @returns {string}
+ */
+export function renderIcon(key, extraClass = '') {
+    const iconClass = getIconClass(key);
+    if (!iconClass) {
+        return '';
+    }
+
+    const classes = extraClass ? `${iconClass} ${extraClass}` : iconClass;
+    return `<i class="${classes}" aria-hidden="true"></i>`;
+}

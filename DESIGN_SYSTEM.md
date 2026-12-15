@@ -1,0 +1,142 @@
+# DESIGN_SYSTEM.md — Sistema de Diseño Único del ERP Manufacturero
+
+> **Regla Obligatoria:** Todo desarrollo frontend y de vistas PHP en `erp-embotelladora` debe cumplir estrictamente este documento en conjunto con `GEMINI.md`.
+> **PROHIBIDO** inventar colores hexadecimales, escribir clases de Bootstrap Icons (`bi-*`) directamente en vistas o scripts de módulos, o crear estilos ad-hoc que dupliquen el núcleo visual.
+
+---
+
+## 1. Principios de Diseño y Arquitectura de Assets
+- **Mobile-First Industrial:** Interfaz clara, de alto contraste y cómoda tanto en escritorio de oficina como en tablets/celulares de planta y almacén.
+- **Fuente Única de Verdad:**
+  - **Tokens visuales:** `public/assets/css/core/tokens.css`
+  - **Estilos núcleo:** `public/assets/css/core/` (`layout.css`, `sidebar.css`, `tables.css`, `components.css`)
+  - **Estilos por dominio:** `public/assets/css/<dominio>/` (ej. `css/seguridad/login.css`)
+  - **Iconos en PHP/Vistas:** `config/ui_icons.php`
+  - **Iconos en JS (ES6):** `public/assets/js/core/icons.js`
+  - **Librerías de terceros locales:** `public/assets/vendor/` (Bootstrap 5, Bootstrap Icons, SweetAlert2, Tom Select, Chart.js).
+
+---
+
+## 2. Paleta de Variables CSS (`public/assets/css/core/tokens.css`)
+
+Todo color, espacio, tipografía, radio, sombra o capa `z-index` debe referenciarse usando `var(--erp-...)`.
+
+### 2.1 Colores de Marca (Industrial Embotelladora)
+| Variable CSS | Valor | Uso previsto |
+|---|---|---|
+| `--erp-primary` | `#0f4c81` | Color principal de marca, botones primarios, enlaces activos, encabezados clave |
+| `--erp-primary-hover` | `#0b3a63` | Estado `:hover` de controles primarios |
+| `--erp-primary-active` | `#082c4b` | Estado `:active` / foco presionado primario |
+| `--erp-primary-soft` | `#e7f1fa` | Fondos suaves de resaltado o badges informativos de marca |
+| `--erp-primary-contrast` | `#ffffff` | Texto sobre `--erp-primary` |
+| `--erp-secondary` | `#0086a8` | Acento hídrico/embotelladora para acciones secundarias e indicadores |
+| `--erp-secondary-hover` | `#006c88` | Estado `:hover` de controles secundarios |
+| `--erp-secondary-soft` | `#e3f6fa` | Fondos suaves secundarios |
+| `--erp-secondary-contrast` | `#ffffff` | Texto sobre `--erp-secondary` |
+
+### 2.2 Colores Semánticos
+| Variable CSS | Valor | Uso previsto |
+|---|---|---|
+| `--erp-success` | `#15803d` | Éxito, registros `ACTIVO`, entradas de inventario, stock saludable |
+| `--erp-success-hover` | `#166534` | Estado `:hover` de acciones de éxito |
+| `--erp-success-soft` | `#dcfce7` | Fondo de alertas/badges de éxito (`.erp-badge-success`) |
+| `--erp-success-border` | `#86efac` | Borde de alertas/badges de éxito |
+| `--erp-warning` | `#b45309` | Advertencias, stock en mínimo, ajustes de inventario, sesión por expirar |
+| `--erp-warning-hover` | `#92400e` | Estado `:hover` de acciones de advertencia |
+| `--erp-warning-soft` | `#fef3c7` | Fondo de alertas/badges de advertencia (`.erp-badge-warning`) |
+| `--erp-warning-border` | `#fcd34d` | Borde de alertas/badges de advertencia |
+| `--erp-danger` | `#b91c1c` | Errores, registros `INACTIVO`, anulaciones, salidas críticas, stock agotado |
+| `--erp-danger-hover` | `#991b1b` | Estado `:hover` de acciones destructivas/anulación |
+| `--erp-danger-soft` | `#fee2e2` | Fondo de alertas/badges de error (`.erp-badge-danger`) |
+| `--erp-danger-border` | `#fca5a5` | Borde de alertas/badges de error |
+| `--erp-info` | `#0369a1` | Información operativa, transferencias entre almacenes, ayudas contextuales |
+| `--erp-info-hover` | `#075985` | Estado `:hover` informativo |
+| `--erp-info-soft` | `#e0f2fe` | Fondo de alertas/badges informativos (`.erp-badge-info`) |
+| `--erp-info-border` | `#7dd3fc` | Borde de alertas/badges informativos |
+
+### 2.3 Neutrales, Superficies, Bordes y Sidebar
+| Variable CSS | Valor | Uso previsto |
+|---|---|---|
+| `--erp-bg-body` | `#f3f6f9` | Fondo general de la aplicación |
+| `--erp-bg-surface` | `#ffffff` | Tarjetas, modales, barra superior, fondo de tablas |
+| `--erp-bg-surface-alt` | `#f8fafc` | Encabezados y pies de tabla, bloques secundarios |
+| `--erp-bg-sidebar` | `#0f172a` | Fondo del Sidebar lateral oscuro |
+| `--erp-bg-sidebar-hover` | `#1e293b` | Estado `:hover` de ítems del Sidebar |
+| `--erp-bg-sidebar-active` | `#0f4c81` | Ítem activo del Sidebar |
+| `--erp-border-color` | `#dce3ec` | Bordes estándar de tarjetas, inputs y filas |
+| `--erp-border-strong` | `#cbd5e1` | Separadores destacados y encabezados de tabla |
+| `--erp-border-sidebar` | `#1e293b` | Líneas divisorias dentro del Sidebar |
+
+### 2.4 Tipografía, Espaciado, Radios, Sombras y Layout
+- **Tipografía:** `--erp-font-sans` para interfaz general; `--erp-font-mono` (`.erp-mono`) para códigos SKU, documentos de Kardex, cantidades decimales y montos `PEN`.
+- **Escala tipográfica:** `--erp-font-size-xs` (`0.75rem`), `--erp-font-size-sm` (`0.875rem`), `--erp-font-size-base` (`0.9375rem`), `--erp-font-size-lg` (`1.125rem`), `--erp-font-size-xl` (`1.375rem`).
+- **Textos:** `--erp-text-primary` (`#0f172a`), `--erp-text-secondary` (`#475569`), `--erp-text-muted` (`#64748b`), `--erp-text-inverse` (`#ffffff`), `--erp-text-sidebar` (`#cbd5e1`), `--erp-text-sidebar-active` (`#ffffff`).
+- **Espaciado:** `--erp-space-1` (`0.25rem`) hasta `--erp-space-6` (`2rem`).
+- **Radios:** `--erp-radius-sm` (`0.375rem`), `--erp-radius-md` (`0.5rem`), `--erp-radius-lg` (`0.75rem`), `--erp-radius-pill` (`9999px`).
+- **Sombras:** `--erp-shadow-sm`, `--erp-shadow-md`, `--erp-shadow-lg`.
+- **Dimensiones:** `--erp-sidebar-width` (`260px`), `--erp-sidebar-collapsed-width` (`72px`), `--erp-topbar-height` (`60px`).
+- **Z-index:** `--erp-z-topbar` (`1020`), `--erp-z-sidebar` (`1030`), `--erp-z-modal-backdrop` (`1050`), `--erp-z-modal` (`1055`), `--erp-z-toast` (`1080`).
+- **Bootstrap 5:** `tokens.css` reasigna las variables `--bs-primary`, `--bs-secondary`, `--bs-success`, `--bs-warning`, `--bs-danger`, `--bs-info`, `--bs-body-bg`, `--bs-body-color`, `--bs-border-color` y `--bs-body-font-family` para que todos los componentes de Bootstrap respeten la paleta del ERP.
+
+---
+
+## 3. Semántica de Colores del Dominio Industrial
+
+| Contexto de Negocio | Semántica | Token / Clase recomendada |
+|---|---|---|
+| Registro habilitado (`ACTIVO`) | Éxito | `--erp-success` / `.erp-badge-success` |
+| Registro deshabilitado (`INACTIVO`) | Peligro / Neutral crítico | `--erp-danger` / `.erp-badge-danger` |
+| Kardex: **Entrada** de almacén | Éxito | `--erp-success` / `.erp-badge-success` |
+| Kardex: **Salida** de almacén | Peligro | `--erp-danger` / `.erp-badge-danger` |
+| Kardex: **Transferencia** entre almacenes | Información | `--erp-info` / `.erp-badge-info` |
+| Kardex: **Ajuste** justificado | Advertencia | `--erp-warning` / `.erp-badge-warning` |
+| Kardex: **Anulación** / contra-movimiento | Peligro | `--erp-danger` / `.erp-badge-danger` |
+| Stock por encima del mínimo | Éxito | `--erp-success` / `.erp-badge-success` |
+| Stock igual o cercano al mínimo | Advertencia | `--erp-warning` / `.erp-badge-warning` |
+| Stock en `0.0000` o crítico | Peligro | `--erp-danger` / `.erp-badge-danger` |
+| Envases retornables (llenos / vacíos / dañados) | Éxito / Info / Peligro | `.erp-badge-success` / `.erp-badge-info` / `.erp-badge-danger` |
+| Aviso de inactividad de sesión (`-2 min`) | Advertencia | `--erp-warning` |
+
+---
+
+## 4. Uso Obligatorio de Iconos (`config/ui_icons.php` y `js/core/icons.js`)
+
+Queda estrictamente prohibido escribir clases como `<i class="bi bi-pencil-square"></i>` directamente en vistas PHP o archivos JS de dominio. Todos los iconos se resuelven por **clave semántica**.
+
+### 4.1 Sincronización 1:1
+- Cada vez que se necesite un icono nuevo, se debe registrar con la **misma clave semántica** tanto en `config/ui_icons.php` como en `public/assets/js/core/icons.js`.
+
+### 4.2 Uso en PHP / Vistas (`config/ui_icons.php`)
+```php
+<?php
+$icons = require dirname(__DIR__, 3) . '/config/ui_icons.php';
+?>
+<button type="button" class="btn btn-primary">
+    <i class="<?= htmlspecialchars($icons['crear'], ENT_QUOTES, 'UTF-8') ?> me-1" aria-hidden="true"></i>
+    Nuevo registro
+</button>
+```
+*(Cuando se implemente el helper global de vistas en `app/Views/components/`, las vistas lo consumirán a través de dicho componente o helper sin repetir la carga manual).*
+
+### 4.3 Uso en JavaScript ES6 (`public/assets/js/core/icons.js`)
+```javascript
+import { getIconClass, renderIcon } from '../core/icons.js';
+
+// Renderizado directo
+const editBtnHtml = `<button class="btn btn-sm btn-outline-primary">${renderIcon('editar', 'me-1')}Editar</button>`;
+
+// Obtención de clase
+const iconClass = getIconClass('exportar_excel');
+```
+
+---
+
+## 5. Estándares de Tablas, Estados y Formularios
+- **Tablas (`.erp-table-card`, `.erp-table`):**
+  - Paginación en servidor con selector `10, 25, 50, 100` y leyenda `"Mostrando X–Y de Z registros"`.
+  - Buscador con *debounce* de `300ms` y botón `"Limpiar filtros"` con icono `limpiar`.
+  - 3 estados explícitos obligatorios dentro de `.erp-table-state`: **Cargando** (`cargando`), **Vacío** (`vacio`) y **Error** (`error`).
+- **Formularios y Modales:**
+  - Prevención de doble envío (deshabilitar botón + spinner) gestionada en `public/assets/js/core/forms.js`.
+  - Aviso de cambios sin guardar antes de cerrar modales o abandonar formularios modificados.
+  - Valores numéricos y monetarios alineados a la derecha con clase `.erp-mono` y formato regional `S/ 1,250.50` / `dd/mm/yyyy HH:mm`.

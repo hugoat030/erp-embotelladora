@@ -1,0 +1,38 @@
+/* ==========================================================================
+   ERP Embotelladora — Componentes UI Reciclables
+   ========================================================================== */
+
+.erp-card {
+    background-color: var(--erp-bg-surface);
+    border: 1px solid var(--erp-border-color);
+    border-radius: var(--erp-radius-lg);
+    box-shadow: var(--erp-shadow-sm);
+}
+
+.erp-badge-success {
+    background-color: var(--erp-success-soft);
+    color: var(--erp-success);
+    border: 1px solid var(--erp-success-border);
+}
+
+.erp-badge-warning {
+    background-color: var(--erp-warning-soft);
+    color: var(--erp-warning);
+    border: 1px solid var(--erp-warning-border);
+}
+
+.erp-badge-danger {
+    background-color: var(--erp-danger-soft);
+    color: var(--erp-danger);
+    border: 1px solid var(--erp-danger-border);
+}
+
+.erp-badge-info {
+    background-color: var(--erp-info-soft);
+    color: var(--erp-info);
+    border: 1px solid var(--erp-info-border);
+}
+
+.erp-mono {
+    font-family: var(--erp-font-mono);
+}

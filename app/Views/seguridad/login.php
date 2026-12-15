@@ -16,11 +16,11 @@
                         <p class="text-muted text-center small mb-4">Acceso al sistema operativo</p>
 
                         <?php if (!empty($error)): ?>
-                            <div class="alert alert-danger py-2 small"><?= htmlspecialchars($error) ?></div>
+                            <div class="alert alert-danger py-2 small"><?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?></div>
                         <?php endif; ?>
 
-                        <form method="POST" action="<?= htmlspecialchars(BASE_URL . '/login') ?>">
-                            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token']) ?>">
+                        <form method="POST" action="<?= htmlspecialchars(BASE_URL . '/login', ENT_QUOTES, 'UTF-8') ?>">
+                            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8') ?>">
 
                             <div class="mb-3">
                                 <label for="email" class="form-label">Correo electrónico</label>

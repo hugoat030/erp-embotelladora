@@ -1,0 +1,113 @@
+/* ==========================================================================
+   ERP Embotelladora — Design Tokens (Fuente Única de Verdad)
+   PROHIBIDO usar colores hexadecimales directos fuera de este archivo.
+   ========================================================================== */
+
+:root {
+    /* 1. Paleta de Marca (Industrial Embotelladora) */
+    --erp-primary: #0f4c81;
+    --erp-primary-hover: #0b3a63;
+    --erp-primary-active: #082c4b;
+    --erp-primary-soft: #e7f1fa;
+    --erp-primary-contrast: #ffffff;
+
+    --erp-secondary: #0086a8;
+    --erp-secondary-hover: #006c88;
+    --erp-secondary-soft: #e3f6fa;
+    --erp-secondary-contrast: #ffffff;
+
+    /* 2. Paleta Semántica (Estados, Alertas y Kardex) */
+    --erp-success: #15803d;
+    --erp-success-hover: #166534;
+    --erp-success-soft: #dcfce7;
+    --erp-success-border: #86efac;
+
+    --erp-warning: #b45309;
+    --erp-warning-hover: #92400e;
+    --erp-warning-soft: #fef3c7;
+    --erp-warning-border: #fcd34d;
+
+    --erp-danger: #b91c1c;
+    --erp-danger-hover: #991b1b;
+    --erp-danger-soft: #fee2e2;
+    --erp-danger-border: #fca5a5;
+
+    --erp-info: #0369a1;
+    --erp-info-hover: #075985;
+    --erp-info-soft: #e0f2fe;
+    --erp-info-border: #7dd3fc;
+
+    /* 3. Neutrales, Superficies y Bordes */
+    --erp-bg-body: #f3f6f9;
+    --erp-bg-surface: #ffffff;
+    --erp-bg-surface-alt: #f8fafc;
+    --erp-bg-sidebar: #0f172a;
+    --erp-bg-sidebar-hover: #1e293b;
+    --erp-bg-sidebar-active: #0f4c81;
+
+    --erp-border-color: #dce3ec;
+    --erp-border-strong: #cbd5e1;
+    --erp-border-sidebar: #1e293b;
+
+    /* 4. Tipografía y Colores de Texto */
+    --erp-font-sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --erp-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+
+    --erp-text-primary: #0f172a;
+    --erp-text-secondary: #475569;
+    --erp-text-muted: #64748b;
+    --erp-text-inverse: #ffffff;
+    --erp-text-sidebar: #cbd5e1;
+    --erp-text-sidebar-active: #ffffff;
+
+    --erp-font-size-xs: 0.75rem;
+    --erp-font-size-sm: 0.875rem;
+    --erp-font-size-base: 0.9375rem;
+    --erp-font-size-lg: 1.125rem;
+    --erp-font-size-xl: 1.375rem;
+
+    /* 5. Espaciado */
+    --erp-space-1: 0.25rem;
+    --erp-space-2: 0.5rem;
+    --erp-space-3: 0.75rem;
+    --erp-space-4: 1rem;
+    --erp-space-5: 1.5rem;
+    --erp-space-6: 2rem;
+
+    /* 6. Radios y Sombras */
+    --erp-radius-sm: 0.375rem;
+    --erp-radius-md: 0.5rem;
+    --erp-radius-lg: 0.75rem;
+    --erp-radius-pill: 9999px;
+
+    --erp-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+    --erp-shadow-md: 0 4px 12px rgba(15, 23, 42, 0.08);
+    --erp-shadow-lg: 0 10px 25px rgba(15, 23, 42, 0.12);
+
+    /* 7. Dimensiones de Layout y Z-Index */
+    --erp-sidebar-width: 260px;
+    --erp-sidebar-collapsed-width: 72px;
+    --erp-topbar-height: 60px;
+
+    --erp-z-sidebar: 1030;
+    --erp-z-topbar: 1020;
+    --erp-z-modal-backdrop: 1050;
+    --erp-z-modal: 1055;
+    --erp-z-toast: 1080;
+
+    /* 8. Transiciones */
+    --erp-transition-fast: 150ms ease-in-out;
+    --erp-transition-base: 220ms ease-in-out;
+
+    /* 9. Mapeo con Bootstrap 5 */
+    --bs-primary: var(--erp-primary);
+    --bs-secondary: var(--erp-secondary);
+    --bs-success: var(--erp-success);
+    --bs-warning: var(--erp-warning);
+    --bs-danger: var(--erp-danger);
+    --bs-info: var(--erp-info);
+    --bs-body-bg: var(--erp-bg-body);
+    --bs-body-color: var(--erp-text-primary);
+    --bs-border-color: var(--erp-border-color);
+    --bs-body-font-family: var(--erp-font-sans);
+}

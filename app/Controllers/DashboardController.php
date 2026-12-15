@@ -17,6 +17,6 @@ class DashboardController
         $userRole = $_SESSION['user_role'] ?? '';
         $csrfToken = $_SESSION['csrf_token'] ?? '';
 
-        require dirname(__DIR__, 2) . '/views/dashboard/index.php';
+        require dirname(__DIR__) . '/Views/dashboard/index.php';
     }
 }

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Controllers;
+namespace App\Controllers\Seguridad;
 
 use App\Core\Database;
 
@@ -22,7 +22,7 @@ class AuthController
         $error = $_SESSION['flash_error'] ?? null;
         unset($_SESSION['flash_error']);
 
-        require dirname(__DIR__, 2) . '/views/auth/login.php';
+        require dirname(__DIR__, 2) . '/Views/seguridad/login.php';
     }
 
     public function login(): void

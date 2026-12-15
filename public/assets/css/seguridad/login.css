@@ -1,0 +1,21 @@
+/* ==========================================================================
+   ERP Embotelladora — Estilos de Pantalla de Login (Seguridad)
+   ========================================================================== */
+
+.erp-login-page {
+    min-height: 100vh;
+    background-color: var(--erp-bg-body);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--erp-space-4);
+}
+
+.erp-login-card {
+    width: 100%;
+    max-width: 420px;
+    background-color: var(--erp-bg-surface);
+    border: 1px solid var(--erp-border-color);
+    border-radius: var(--erp-radius-lg);
+    box-shadow: var(--erp-shadow-md);
+}
