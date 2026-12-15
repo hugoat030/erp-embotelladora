@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App\Controllers\Seguridad;
 
+use App\Core\Response;
 use App\Core\View;
+use App\Services\Configuracion\BrandingService;
 use App\Services\Seguridad\AuthService;
+use App\Services\Seguridad\SessionManager;
 use App\Validators\Seguridad\LoginValidator;
 use Throwable;
 
@@ -13,9 +16,17 @@ class AuthController
 {
     public function showLogin(): void
     {
-        if (!empty($_SESSION['user_id'])) {
-            header('Location: ' . BASE_URL . '/dashboard');
-            exit;
+        $brandingService = new BrandingService();
+        $branding = $brandingService->obtenerConfiguracion(1);
+        $timeoutMinutes = (int) ($branding['session_timeout_minutes'] ?? 30);
+
+        // Si ya tiene sesión activa válida en BD, redirigir al panel
+        if (!empty($_SESSION['user_id']) && !empty($_SESSION['session_token'])) {
+            $sessionManager = new SessionManager();
+            $check = $sessionManager->validarSesionActiva($timeoutMinutes);
+            if ($check['valid']) {
+                Response::redirect(!empty($_SESSION['debe_cambiar_clave']) ? '/mi-cuenta' : '/dashboard');
+            }
         }
 
         if (empty($_SESSION['csrf_token'])) {
@@ -24,15 +35,25 @@ class AuthController
 
         $error = $_SESSION['flash_error'] ?? null;
         $oldUsuario = $_SESSION['flash_old_usuario'] ?? '';
-        unset($_SESSION['flash_error'], $_SESSION['flash_old_usuario']);
+        $notice = $_SESSION['flash_notice'] ?? null;
+        unset($_SESSION['flash_error'], $_SESSION['flash_old_usuario'], $_SESSION['flash_notice']);
 
-        $appConfig = require dirname(__DIR__, 3) . '/config/app.php';
-        $branding = $appConfig['branding'] ?? [];
+        if ($notice === null) {
+            $estado = (string) ($_GET['estado'] ?? '');
+            $notice = match ($estado) {
+                'sesion_cerrada'  => ['tipo' => 'exito', 'mensaje' => 'Has cerrado sesión correctamente.'],
+                'sesion_expirada' => ['tipo' => 'advertencia', 'mensaje' => 'Tu sesión expiró por inactividad. Inicia sesión nuevamente.'],
+                'sesion_revocada' => ['tipo' => 'advertencia', 'mensaje' => 'Tu sesión fue cerrada desde otro dispositivo o por el Administrador.'],
+                default           => null,
+            };
+        }
+
         $icons = require dirname(__DIR__, 3) . '/config/ui_icons.php';
-        $loginBgUrl = $this->resolveLoginBackgroundUrl();
+        $loginBgUrl = is_string($branding['login_bg_url'] ?? null) ? $branding['login_bg_url'] : null;
 
         View::render('seguridad/login', [
             'error'      => $error,
+            'notice'     => $notice,
             'oldUsuario' => $oldUsuario,
             'branding'   => $branding,
             'icons'      => $icons,
@@ -42,13 +63,6 @@ class AuthController
 
     public function login(): void
     {
-        $token = (string) ($_POST['csrf_token'] ?? '');
-        if (!hash_equals((string) ($_SESSION['csrf_token'] ?? ''), $token)) {
-            $_SESSION['flash_error'] = 'Token de seguridad inválido. Recarga la página e intenta nuevamente.';
-            header('Location: ' . BASE_URL . '/login');
-            exit;
-        }
-
         $validator = new LoginValidator();
         $validation = $validator->validate($_POST);
         $usuarioNormalizado = $validation['data']['usuario'];
@@ -56,8 +70,7 @@ class AuthController
         if (!$validation['valid']) {
             $_SESSION['flash_error'] = $validation['message'] ?? 'Ingresa tu usuario y contraseña.';
             $_SESSION['flash_old_usuario'] = $usuarioNormalizado;
-            header('Location: ' . BASE_URL . '/login');
-            exit;
+            Response::redirect('/login');
         }
 
         try {
@@ -78,72 +91,54 @@ class AuthController
             $this->logError('Error al autenticar usuario: ' . $e->getMessage());
             $_SESSION['flash_error'] = 'No se pudo procesar el inicio de sesión en este momento. Intenta nuevamente.';
             $_SESSION['flash_old_usuario'] = $usuarioNormalizado;
-            header('Location: ' . BASE_URL . '/login');
-            exit;
+            Response::redirect('/login');
         }
 
         if (!$resultado['ok'] || $resultado['user'] === null) {
             $_SESSION['flash_error'] = $resultado['message'];
             $_SESSION['flash_old_usuario'] = $usuarioNormalizado;
-            header('Location: ' . BASE_URL . '/login');
-            exit;
+            Response::redirect('/login');
         }
 
         $user = $resultado['user'];
 
-        session_regenerate_id(true);
-        $_SESSION['user_id']            = $user['id'];
-        $_SESSION['empresa_id']         = $user['empresa_id'];
-        $_SESSION['cargo_id']           = $user['cargo_id'];
-        $_SESSION['user_usuario']       = $user['usuario'];
-        $_SESSION['user_name']          = $user['nombre_completo'];
-        $_SESSION['user_role']          = $user['cargo_nombre'];
-        $_SESSION['user_cargo_codigo']  = $user['cargo_codigo'];
-        $_SESSION['debe_cambiar_clave'] = $user['debe_cambiar_clave'];
-        $_SESSION['csrf_token']         = bin2hex(random_bytes(32));
+        $sessionManager = new SessionManager();
+        $sessionManager->iniciarSesion($user);
 
-        header('Location: ' . BASE_URL . '/dashboard');
-        exit;
+        Response::redirect(!empty($user['debe_cambiar_clave']) ? '/mi-cuenta' : '/dashboard');
     }
 
     public function logout(): void
     {
-        $token = (string) ($_POST['csrf_token'] ?? '');
-        if (hash_equals((string) ($_SESSION['csrf_token'] ?? ''), $token)) {
-            $_SESSION = [];
+        $porExpiracion = ((string) ($_POST['motivo'] ?? '')) === 'inactividad';
 
-            if (ini_get('session.use_cookies')) {
-                $params = session_get_cookie_params();
-                setcookie(
-                    session_name(),
-                    '',
-                    time() - 42000,
-                    $params['path'],
-                    $params['domain'],
-                    (bool) $params['secure'],
-                    (bool) $params['httponly']
-                );
-            }
+        $sessionManager = new SessionManager();
+        $sessionManager->cerrarSesionActual($porExpiracion);
 
-            session_destroy();
-        }
-
-        header('Location: ' . BASE_URL . '/login');
-        exit;
+        $estado = $porExpiracion ? 'sesion_expirada' : 'sesion_cerrada';
+        Response::redirect('/login?estado=' . $estado);
     }
 
-    private function resolveLoginBackgroundUrl(): ?string
+    /**
+     * Endpoint JSON para renovar la sesión activa desde el aviso de inactividad ("Seguir trabajando").
+     */
+    public function ping(): void
     {
-        $imgDir = dirname(__DIR__, 3) . '/public/assets/img';
-        foreach (['login-bg.jpg', 'login-bg.jpeg', 'login-bg.png', 'login-bg.webp'] as $filename) {
-            $fullPath = $imgDir . '/' . $filename;
-            if (is_file($fullPath)) {
-                $version = (int) @filemtime($fullPath);
-                return BASE_URL . '/assets/img/' . $filename . ($version > 0 ? '?v=' . $version : '');
-            }
-        }
+        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+        $appConfig = require dirname(__DIR__, 3) . '/config/app.php';
+        $branding = (new BrandingService())->obtenerConfiguracion($empresaId);
+        $lifetimeMinutes = (int) ($branding['session_timeout_minutes'] ?? 30);
+        $warningMinutes = (int) ($appConfig['session']['warning_minutes'] ?? 2);
 
-        return null;
+        Response::json(
+            true,
+            'Sesión renovada correctamente.',
+            [
+                'lifetime_minutes' => $lifetimeMinutes,
+                'warning_minutes'  => $warningMinutes,
+                'server_time'      => date('Y-m-d H:i:s'),
+            ]
+        );
     }
 
     private function logError(string $message): void

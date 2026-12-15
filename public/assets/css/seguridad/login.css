@@ -117,6 +117,32 @@
     max-width: 82%;
 }
 
+.erp-login-logo-box {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background-color: var(--erp-bg-surface);
+    padding: var(--erp-space-2) var(--erp-space-3);
+    border-radius: var(--erp-radius-md);
+    box-shadow: var(--erp-shadow-sm);
+    max-width: 180px;
+}
+
+.erp-login-logo-img {
+    max-height: 44px;
+    max-width: 150px;
+    width: auto;
+    height: auto;
+    object-fit: contain;
+    display: block;
+}
+
+.erp-login-ruc {
+    font-size: 0.7rem;
+    opacity: 0.9;
+    letter-spacing: 0.03em;
+}
+
 .erp-login-brand-pill {
     display: inline-flex;
     align-items: center;
@@ -272,6 +298,30 @@
     background-color: var(--erp-danger-soft);
     border: 1px solid var(--erp-danger-border);
     color: var(--erp-danger);
+    border-radius: var(--erp-radius-md);
+    padding: var(--erp-space-2) var(--erp-space-3);
+    font-size: var(--erp-font-size-xs);
+    display: flex;
+    align-items: flex-start;
+    gap: var(--erp-space-2);
+}
+
+.erp-login-alert-success {
+    background-color: var(--erp-success-soft);
+    border: 1px solid var(--erp-success-border);
+    color: var(--erp-success);
+    border-radius: var(--erp-radius-md);
+    padding: var(--erp-space-2) var(--erp-space-3);
+    font-size: var(--erp-font-size-xs);
+    display: flex;
+    align-items: flex-start;
+    gap: var(--erp-space-2);
+}
+
+.erp-login-alert-warning {
+    background-color: var(--erp-warning-soft);
+    border: 1px solid var(--erp-warning-border);
+    color: var(--erp-warning);
     border-radius: var(--erp-radius-md);
     padding: var(--erp-space-2) var(--erp-space-3);
     font-size: var(--erp-font-size-xs);

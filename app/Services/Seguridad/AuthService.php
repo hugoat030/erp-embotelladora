@@ -10,21 +10,25 @@ use DateTimeImmutable;
 class AuthService
 {
     private UsuarioRepository $usuarioRepository;
+    private AuditLogger $auditLogger;
     private int $maxIntentos;
     private int $minutosBloqueo;
 
     public function __construct(
         ?UsuarioRepository $usuarioRepository = null,
         int $maxIntentos = 5,
-        int $minutosBloqueo = 15
+        int $minutosBloqueo = 15,
+        ?AuditLogger $auditLogger = null
     ) {
         $this->usuarioRepository = $usuarioRepository ?? new UsuarioRepository();
+        $this->auditLogger = $auditLogger ?? new AuditLogger();
         $this->maxIntentos = $maxIntentos;
         $this->minutosBloqueo = $minutosBloqueo;
     }
 
     /**
-     * Ejecuta las reglas de negocio de autenticación por usuario y contraseña.
+     * Ejecuta las reglas de negocio de autenticación por usuario y contraseña,
+     * registrando huella forense en `audit_logs`.
      *
      * @return array{ok: bool, message: string, user: ?array<string, mixed>}
      */
@@ -37,6 +41,19 @@ class AuthService
             || ($registro['estado'] ?? '') !== 'ACTIVO'
             || ($registro['cargo_estado'] ?? '') !== 'ACTIVO'
         ) {
+            $this->auditLogger->registrar(
+                'LOGIN_FALLIDO',
+                'usuarios',
+                $registro !== null ? (int) $registro['id'] : null,
+                null,
+                [
+                    'usuario_intentado' => $usuario,
+                    'motivo'            => $registro === null ? 'usuario_no_encontrado' : 'usuario_o_cargo_inactivo',
+                ],
+                $registro !== null ? (int) $registro['id'] : null,
+                $registro !== null ? (int) $registro['empresa_id'] : 1
+            );
+
             return [
                 'ok'      => false,
                 'message' => 'Credenciales incorrectas o usuario inactivo.',
@@ -52,6 +69,16 @@ class AuthService
             if ($bloqueadoHasta > $ahora) {
                 $segundosRestantes = $bloqueadoHasta->getTimestamp() - $ahora->getTimestamp();
                 $minutosRestantes = max(1, (int) ceil($segundosRestantes / 60));
+
+                $this->auditLogger->registrar(
+                    'LOGIN_BLOQUEADO',
+                    'usuarios',
+                    (int) $registro['id'],
+                    null,
+                    ['usuario' => $usuario, 'minutos_restantes' => $minutosRestantes],
+                    (int) $registro['id'],
+                    (int) $registro['empresa_id']
+                );
 
                 return [
                     'ok'      => false,
@@ -81,6 +108,16 @@ class AuthService
                     $bloqueadoHasta
                 );
 
+                $this->auditLogger->registrar(
+                    'CUENTA_BLOQUEADA',
+                    'usuarios',
+                    (int) $registro['id'],
+                    ['intentos_fallidos' => $intentosBase],
+                    ['intentos_fallidos' => $nuevosIntentos, 'bloqueado_hasta' => $bloqueadoHasta],
+                    (int) $registro['id'],
+                    (int) $registro['empresa_id']
+                );
+
                 return [
                     'ok'      => false,
                     'message' => sprintf(
@@ -98,6 +135,16 @@ class AuthService
                 null
             );
 
+            $this->auditLogger->registrar(
+                'LOGIN_FALLIDO',
+                'usuarios',
+                (int) $registro['id'],
+                ['intentos_fallidos' => $intentosBase],
+                ['usuario' => $usuario, 'intentos_fallidos' => $nuevosIntentos, 'motivo' => 'clave_incorrecta'],
+                (int) $registro['id'],
+                (int) $registro['empresa_id']
+            );
+
             return [
                 'ok'      => false,
                 'message' => 'Credenciales incorrectas o usuario inactivo.',
@@ -108,6 +155,16 @@ class AuthService
         $this->usuarioRepository->registrarAccesoExitoso(
             (int) $registro['id'],
             $ahora->format('Y-m-d H:i:s')
+        );
+
+        $this->auditLogger->registrar(
+            'LOGIN_EXITOSO',
+            'usuarios',
+            (int) $registro['id'],
+            null,
+            ['usuario' => (string) $registro['usuario'], 'cargo' => (string) $registro['cargo_codigo']],
+            (int) $registro['id'],
+            (int) $registro['empresa_id']
         );
 
         $nombreCompleto = trim((string) $registro['nombres'] . ' ' . (string) $registro['apellidos']);

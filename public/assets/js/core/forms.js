@@ -55,3 +55,44 @@ export function preventDoubleSubmit(form, options = {}) {
         }
     });
 }
+
+/**
+ * Rastrea cambios sin guardar en un formulario y muestra advertencia del navegador
+ * si el usuario intenta abandonar la página antes de guardar.
+ *
+ * @param {HTMLFormElement} form
+ * @returns {{ markDirty: () => void, markClean: () => void }}
+ */
+export function trackUnsavedChanges(form) {
+    let isDirty = false;
+
+    const onBeforeUnload = (event) => {
+        if (!isDirty) {
+            return;
+        }
+        event.preventDefault();
+        event.returnValue = '';
+    };
+
+    if (form) {
+        form.addEventListener('input', () => {
+            isDirty = true;
+        });
+        form.addEventListener('change', () => {
+            isDirty = true;
+        });
+        form.addEventListener('submit', () => {
+            isDirty = false;
+        });
+        window.addEventListener('beforeunload', onBeforeUnload);
+    }
+
+    return {
+        markDirty: () => {
+            isDirty = true;
+        },
+        markClean: () => {
+            isDirty = false;
+        },
+    };
+}

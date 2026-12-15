@@ -10,8 +10,13 @@ $icons = isset($icons) && is_array($icons) ? $icons : require dirname(__DIR__, 3
 $nombreComercial = (string) ($branding['nombre_comercial'] ?? 'ERP Embotelladora');
 $subtitulo = (string) ($branding['subtitulo'] ?? 'Gestión Industrial y Almacén');
 $piePagina = (string) ($branding['pie'] ?? 'Plataforma interna de uso autorizado');
+$rucEmpresa = trim((string) ($branding['ruc'] ?? ''));
+$logoUrl = is_string($branding['logo_url'] ?? null) && $branding['logo_url'] !== '' ? $branding['logo_url'] : null;
+$faviconUrl = is_string($branding['favicon_url'] ?? null) && $branding['favicon_url'] !== '' ? $branding['favicon_url'] : null;
 $oldUsuario = (string) ($oldUsuario ?? '');
 $error = $error ?? null;
+/** @var array{tipo: string, mensaje: string}|null $notice */
+$notice = isset($notice) && is_array($notice) ? $notice : null;
 $csrfToken = (string) ($_SESSION['csrf_token'] ?? '');
 $loginBgUrl = isset($loginBgUrl) && is_string($loginBgUrl) && $loginBgUrl !== '' ? $loginBgUrl : null;
 $assetUrl = static function (string $relativePath): string {
@@ -26,8 +31,11 @@ $assetUrl = static function (string $relativePath): string {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Iniciar Sesión | <?= htmlspecialchars($nombreComercial, ENT_QUOTES, 'UTF-8') ?></title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <?php if ($faviconUrl !== null): ?>
+        <link rel="icon" href="<?= htmlspecialchars($faviconUrl, ENT_QUOTES, 'UTF-8') ?>">
+    <?php endif; ?>
+    <link href="<?= htmlspecialchars($assetUrl('/assets/vendor/bootstrap/css/bootstrap.min.css'), ENT_QUOTES, 'UTF-8') ?>" rel="stylesheet">
+    <link href="<?= htmlspecialchars($assetUrl('/assets/vendor/bootstrap-icons/bootstrap-icons.min.css'), ENT_QUOTES, 'UTF-8') ?>" rel="stylesheet">
     <link href="<?= htmlspecialchars($assetUrl('/assets/css/core/tokens.css'), ENT_QUOTES, 'UTF-8') ?>" rel="stylesheet">
     <link href="<?= htmlspecialchars($assetUrl('/assets/css/core/components.css'), ENT_QUOTES, 'UTF-8') ?>" rel="stylesheet">
     <link href="<?= htmlspecialchars($assetUrl('/assets/css/seguridad/login.css'), ENT_QUOTES, 'UTF-8') ?>" rel="stylesheet">
@@ -41,14 +49,24 @@ $assetUrl = static function (string $relativePath): string {
                 <div class="erp-login-visual-pattern" aria-hidden="true"></div>
 
                 <div class="erp-login-visual-content">
+                    <?php if ($logoUrl !== null): ?>
+                        <div class="erp-login-logo-box mb-3">
+                            <img src="<?= htmlspecialchars($logoUrl, ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($nombreComercial, ENT_QUOTES, 'UTF-8') ?>" class="erp-login-logo-img">
+                        </div>
+                    <?php endif; ?>
                     <span class="erp-login-brand-pill">
-                        <i class="<?= htmlspecialchars($icons['envases'], ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
+                        <?php if ($logoUrl === null): ?>
+                            <i class="<?= htmlspecialchars($icons['envases'], ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
+                        <?php endif; ?>
                         <span><?= htmlspecialchars($nombreComercial, ENT_QUOTES, 'UTF-8') ?></span>
                     </span>
                 </div>
 
                 <div class="erp-login-visual-caption">
-                    <?= htmlspecialchars($subtitulo, ENT_QUOTES, 'UTF-8') ?>
+                    <div><?= htmlspecialchars($subtitulo, ENT_QUOTES, 'UTF-8') ?></div>
+                    <?php if ($rucEmpresa !== ''): ?>
+                        <div class="erp-login-ruc erp-mono mt-1">RUC <?= htmlspecialchars($rucEmpresa, ENT_QUOTES, 'UTF-8') ?></div>
+                    <?php endif; ?>
                 </div>
 
                 <!-- Curva vertical en S para escritorio -->
@@ -74,6 +92,16 @@ $assetUrl = static function (string $relativePath): string {
                         <div class="erp-login-alert-error mb-3" role="alert">
                             <i class="<?= htmlspecialchars($icons['error'], ENT_QUOTES, 'UTF-8') ?> mt-1 flex-shrink-0" aria-hidden="true"></i>
                             <span><?= htmlspecialchars((string) $error, ENT_QUOTES, 'UTF-8') ?></span>
+                        </div>
+                    <?php elseif ($notice !== null && !empty($notice['mensaje'])): ?>
+                        <?php
+                        $noticeTipo = (string) ($notice['tipo'] ?? 'exito');
+                        $noticeClass = $noticeTipo === 'advertencia' ? 'erp-login-alert-warning' : 'erp-login-alert-success';
+                        $noticeIconKey = $noticeTipo === 'advertencia' ? 'advertencia' : 'exito';
+                        ?>
+                        <div class="<?= htmlspecialchars($noticeClass, ENT_QUOTES, 'UTF-8') ?> mb-3" role="status">
+                            <i class="<?= htmlspecialchars($icons[$noticeIconKey] ?? '', ENT_QUOTES, 'UTF-8') ?> mt-1 flex-shrink-0" aria-hidden="true"></i>
+                            <span><?= htmlspecialchars((string) $notice['mensaje'], ENT_QUOTES, 'UTF-8') ?></span>
                         </div>
                     <?php endif; ?>
 
@@ -183,7 +211,7 @@ $assetUrl = static function (string $relativePath): string {
 
     <?php require __DIR__ . '/partials/_modal_soporte.php'; ?>
 
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="<?= htmlspecialchars($assetUrl('/assets/vendor/bootstrap/js/bootstrap.bundle.min.js'), ENT_QUOTES, 'UTF-8') ?>"></script>
     <script type="module" src="<?= htmlspecialchars($assetUrl('/assets/js/seguridad/login.js'), ENT_QUOTES, 'UTF-8') ?>"></script>
 </body>
 </html>

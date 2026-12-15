@@ -1,0 +1,248 @@
+/* ==========================================================================
+   ERP Embotelladora — Estilos de Configuración -> Branding y Vista Previa
+   Solo utiliza variables CSS definidas en `public/assets/css/core/tokens.css`.
+   ========================================================================== */
+
+.erp-branding-preview-sticky {
+    position: sticky;
+    top: calc(var(--erp-topbar-height) + var(--erp-space-4));
+}
+
+/* Tarjeta de subida de imagen */
+.erp-upload-box {
+    border: 1px dashed var(--erp-border-strong);
+    border-radius: var(--erp-radius-md);
+    background-color: var(--erp-bg-surface-alt);
+    padding: var(--erp-space-3);
+    display: flex;
+    flex-direction: column;
+    gap: var(--erp-space-2);
+}
+
+.erp-upload-thumb-wrap {
+    width: 100%;
+    height: 86px;
+    border-radius: var(--erp-radius-sm);
+    background-color: var(--erp-bg-surface);
+    border: 1px solid var(--erp-border-color);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    position: relative;
+}
+
+.erp-upload-thumb-wrap.is-bg-preview {
+    background: linear-gradient(135deg, var(--erp-primary-active), var(--erp-primary), var(--erp-secondary));
+}
+
+.erp-upload-thumb-img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+    display: block;
+}
+
+.erp-upload-thumb-wrap.is-bg-preview .erp-upload-thumb-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.erp-upload-empty {
+    color: var(--erp-text-muted);
+    font-size: var(--erp-font-size-xs);
+    text-align: center;
+    padding: var(--erp-space-2);
+}
+
+/* Mini vista previa de pestaña del navegador */
+.erp-preview-browser-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--erp-space-2);
+    background-color: var(--erp-bg-surface);
+    border: 1px solid var(--erp-border-color);
+    border-bottom: 0;
+    border-radius: var(--erp-radius-sm) var(--erp-radius-sm) 0 0;
+    padding: var(--erp-space-1) var(--erp-space-3);
+    font-size: var(--erp-font-size-xs);
+    color: var(--erp-text-primary);
+    max-width: 240px;
+}
+
+.erp-preview-favicon {
+    width: 16px;
+    height: 16px;
+    object-fit: contain;
+    flex-shrink: 0;
+}
+
+/* Mini vista previa del Login con curva S */
+.erp-preview-login-stage {
+    position: relative;
+    border-radius: var(--erp-radius-md);
+    background: linear-gradient(135deg, var(--erp-primary-active), var(--erp-primary), var(--erp-secondary));
+    padding: var(--erp-space-4);
+    overflow: hidden;
+}
+
+.erp-preview-login-card {
+    display: grid;
+    grid-template-columns: 48% 52%;
+    min-height: 225px;
+    background-color: var(--erp-bg-surface);
+    border-radius: var(--erp-radius-sm);
+    box-shadow: var(--erp-shadow-md);
+    overflow: hidden;
+}
+
+.erp-preview-login-left {
+    position: relative;
+    background: linear-gradient(160deg, var(--erp-primary-active) 0%, var(--erp-primary) 52%, var(--erp-secondary) 100%);
+    padding: var(--erp-space-3);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    color: var(--erp-text-inverse);
+    overflow: hidden;
+}
+
+.erp-preview-login-bg {
+    position: absolute;
+    inset: 0;
+    background-size: cover;
+    background-position: center;
+    opacity: 0.36;
+    mix-blend-mode: luminosity;
+    pointer-events: none;
+}
+
+.erp-preview-login-left-top,
+.erp-preview-login-left-bottom {
+    position: relative;
+    z-index: 2;
+    max-width: 80%;
+}
+
+.erp-preview-logo-box {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background-color: var(--erp-bg-surface);
+    padding: 3px 6px;
+    border-radius: var(--erp-radius-sm);
+    margin-bottom: var(--erp-space-1);
+}
+
+.erp-preview-logo-img {
+    max-height: 22px;
+    max-width: 82px;
+    object-fit: contain;
+    display: block;
+}
+
+.erp-preview-brand-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: var(--erp-radius-pill);
+    background-color: var(--erp-primary-active);
+    border: 1px solid var(--erp-secondary);
+    font-size: 0.65rem;
+    font-weight: 600;
+    color: var(--erp-text-inverse);
+}
+
+.erp-preview-subtitle {
+    font-size: 0.625rem;
+    color: var(--erp-primary-soft);
+    line-height: 1.25;
+}
+
+.erp-preview-ruc {
+    font-size: 0.6rem;
+    color: var(--erp-primary-soft);
+    opacity: 0.9;
+}
+
+.erp-preview-wave {
+    position: absolute;
+    top: -1px;
+    right: -2px;
+    bottom: -1px;
+    width: 44px;
+    height: calc(100% + 2px);
+    z-index: 3;
+    pointer-events: none;
+}
+
+.erp-preview-wave path {
+    fill: var(--erp-bg-surface);
+}
+
+.erp-preview-login-right {
+    padding: var(--erp-space-3);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    gap: var(--erp-space-2);
+}
+
+.erp-preview-fake-input {
+    width: 100%;
+    height: 22px;
+    border-radius: var(--erp-radius-pill);
+    border: 1px solid var(--erp-border-strong);
+    background-color: var(--erp-bg-surface-alt);
+}
+
+.erp-preview-fake-btn {
+    width: 62%;
+    height: 22px;
+    border-radius: var(--erp-radius-pill);
+    background-color: var(--erp-secondary);
+}
+
+.erp-preview-footer-text {
+    font-size: 0.58rem;
+    color: var(--erp-text-muted);
+    line-height: 1.25;
+}
+
+/* Mini vista previa de cabecera de Sidebar */
+.erp-preview-sidebar-header {
+    background-color: var(--erp-bg-sidebar);
+    color: var(--erp-text-inverse);
+    border-radius: var(--erp-radius-md);
+    padding: var(--erp-space-2) var(--erp-space-3);
+    display: flex;
+    align-items: center;
+    gap: var(--erp-space-2);
+}
+
+.erp-preview-sidebar-badge {
+    width: 32px;
+    height: 32px;
+    border-radius: var(--erp-radius-md);
+    background: linear-gradient(135deg, var(--erp-primary), var(--erp-secondary));
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    flex-shrink: 0;
+}
+
+.erp-preview-sidebar-badge.has-logo {
+    background: var(--erp-bg-surface);
+    padding: 3px;
+}
+
+.erp-preview-sidebar-badge img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+}

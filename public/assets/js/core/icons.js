@@ -46,6 +46,7 @@ export const ICONS = Object.freeze({
     menu: 'bi bi-list',
     cerrar: 'bi bi-x',
     volver: 'bi bi-arrow-left',
+    chevron_izquierda: 'bi bi-chevron-left',
     chevron_derecha: 'bi bi-chevron-right',
     chevron_abajo: 'bi bi-chevron-down',
 

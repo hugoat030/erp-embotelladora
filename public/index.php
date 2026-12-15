@@ -2,6 +2,9 @@
 
 declare(strict_types=1);
 
+use App\Core\Response;
+use App\Core\View;
+use App\Middleware\MiddlewareInterface;
 use Dotenv\Dotenv;
 
 require dirname(__DIR__) . '/vendor/autoload.php';
@@ -44,15 +47,66 @@ if ($route !== '/' && str_ends_with($route, '/')) {
     $route = rtrim($route, '/');
 }
 
-$method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+$method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
 $routes = require dirname(__DIR__) . '/config/routes/web.php';
 
-if (isset($routes[$method][$route])) {
-    [$controllerClass, $action] = $routes[$method][$route];
-    $controller = new $controllerClass();
-    $controller->$action();
-    exit;
-}
+try {
+    if (isset($routes[$method][$route])) {
+        $definition = $routes[$method][$route];
 
-http_response_code(404);
-echo '404 - Página no encontrada';
+        if (isset($definition['handler'])) {
+            $handler = $definition['handler'];
+            $middlewares = is_array($definition['middleware'] ?? null) ? $definition['middleware'] : [];
+            $options = is_array($definition['options'] ?? null) ? $definition['options'] : [];
+        } else {
+            $handler = $definition;
+            $middlewares = [];
+            $options = [];
+        }
+
+        foreach ($middlewares as $middlewareEntry) {
+            $middlewareClass = is_array($middlewareEntry) ? (string) $middlewareEntry[0] : (string) $middlewareEntry;
+            $middlewareOptions = is_array($middlewareEntry) && isset($middlewareEntry[1]) && is_array($middlewareEntry[1])
+                ? array_merge($options, $middlewareEntry[1])
+                : $options;
+
+            $middleware = new $middlewareClass();
+            if ($middleware instanceof MiddlewareInterface) {
+                $middleware->handle($route, $method, $middlewareOptions);
+            }
+        }
+
+        [$controllerClass, $action] = $handler;
+        $controller = new $controllerClass();
+        $controller->$action();
+        exit;
+    }
+
+    if (Response::isJsonRequest()) {
+        Response::json(false, 'Recurso no encontrado.', [], [], null, 404);
+    }
+
+    View::renderError(404);
+} catch (Throwable $e) {
+    $logDir = dirname(__DIR__) . '/storage/logs';
+    if (!is_dir($logDir)) {
+        @mkdir($logDir, 0775, true);
+    }
+    $entry = sprintf(
+        '[%s] [HTTP] %s %s — %s (%s:%d)%s',
+        date('Y-m-d H:i:s'),
+        $method,
+        $route,
+        $e->getMessage(),
+        $e->getFile(),
+        $e->getLine(),
+        PHP_EOL
+    );
+    @file_put_contents($logDir . '/app.log', $entry, FILE_APPEND | LOCK_EX);
+
+    if (Response::isJsonRequest()) {
+        Response::json(false, 'Ocurrió un error interno en el servidor.', [], [], null, 500);
+    }
+
+    View::renderError(500);
+}

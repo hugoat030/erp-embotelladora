@@ -1,7 +1,7 @@
 # DESIGN_SYSTEM.md — Sistema de Diseño Único del ERP Manufacturero
 
 > **Regla Obligatoria:** Todo desarrollo frontend y de vistas PHP en `erp-embotelladora` debe cumplir estrictamente este documento en conjunto con `GEMINI.md`.
-> **PROHIBIDO** inventar colores hexadecimales, escribir clases de Bootstrap Icons (`bi-*`) directamente en vistas o scripts de módulos, o crear estilos ad-hoc que dupliquen el núcleo visual.
+> **PROHIBIDO** inventar colores hexadecimales, escribir clases de Bootstrap Icons (`bi-*`) directamente en vistas o scripts de módulos, o crear estilos ad-hoc que dupliquen el núcleo visual. 
 
 ---
 
@@ -140,3 +140,6 @@ const iconClass = getIconClass('exportar_excel');
   - Prevención de doble envío (deshabilitar botón + spinner) gestionada en `public/assets/js/core/forms.js`.
   - Aviso de cambios sin guardar antes de cerrar modales o abandonar formularios modificados.
   - Valores numéricos y monetarios alineados a la derecha con clase `.erp-mono` y formato regional `S/ 1,250.50` / `dd/mm/yyyy HH:mm`.
+## Criterios de Uso: Tom Select y SweetAlert2
+- Tom Select (public/assets/vendor/): Usar en selects de búsqueda con catálogos largos (ítems, clientes, proveedores, roles, almacenes) o selección múltiple filtrable. NO usar en opciones cortas fijas (2-5 opciones como estados o paginación) ni dentro de cada fila de tablas grandes.
+- SweetAlert2 (public/assets/js/core/ui.js): Usar en confirmaciones de acciones críticas/destructivas (anular con motivo, desactivar, cerrar sesión global) y alertas relevantes de éxito/error del sistema. NO usar para errores campo a campo en formularios (mostrar debajo del input), ni para filtros/paginación de tablas, ni para el modal de inactividad ("¿Sigues ahí?").

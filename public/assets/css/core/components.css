@@ -51,3 +51,85 @@
     --bs-btn-disabled-bg: var(--erp-primary);
     --bs-btn-disabled-border-color: var(--erp-primary);
 }
+
+.btn-danger {
+    --bs-btn-color: var(--erp-text-inverse);
+    --bs-btn-bg: var(--erp-danger);
+    --bs-btn-border-color: var(--erp-danger);
+    --bs-btn-hover-color: var(--erp-text-inverse);
+    --bs-btn-hover-bg: var(--erp-danger-hover);
+    --bs-btn-hover-border-color: var(--erp-danger-hover);
+    --bs-btn-active-color: var(--erp-text-inverse);
+    --bs-btn-active-bg: var(--erp-danger-hover);
+    --bs-btn-active-border-color: var(--erp-danger-hover);
+}
+
+/* SweetAlert2 adaptado a Design Tokens del ERP */
+.erp-swal-popup {
+    font-family: var(--erp-font-sans);
+    background-color: var(--erp-bg-surface);
+    color: var(--erp-text-primary);
+    border-radius: var(--erp-radius-lg);
+    border: 1px solid var(--erp-border-color);
+    box-shadow: var(--erp-shadow-lg);
+    padding: var(--erp-space-5);
+}
+
+.erp-swal-title {
+    font-size: var(--erp-font-size-lg);
+    font-weight: 700;
+    color: var(--erp-text-primary);
+}
+
+.erp-swal-html {
+    font-size: var(--erp-font-size-sm);
+    color: var(--erp-text-secondary);
+}
+
+.erp-swal-actions {
+    gap: var(--erp-space-2);
+    margin-top: var(--erp-space-4);
+}
+
+/* Pantallas de error estándar (403, 404, 500) */
+.erp-error-page {
+    min-height: 100vh;
+    background-color: var(--erp-bg-body);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--erp-space-4);
+    font-family: var(--erp-font-sans);
+    color: var(--erp-text-primary);
+}
+
+.erp-error-card {
+    width: 100%;
+    max-width: 480px;
+    background-color: var(--erp-bg-surface);
+    border: 1px solid var(--erp-border-color);
+    border-radius: var(--erp-radius-lg);
+    box-shadow: var(--erp-shadow-md);
+    padding: var(--erp-space-6) var(--erp-space-5);
+    text-align: center;
+}
+
+.erp-error-code {
+    font-family: var(--erp-font-mono);
+    font-size: 3rem;
+    font-weight: 700;
+    line-height: 1;
+    color: var(--erp-primary);
+    margin-bottom: var(--erp-space-2);
+}
+
+.erp-error-icon {
+    width: 60px;
+    height: 60px;
+    margin: 0 auto var(--erp-space-3);
+    border-radius: var(--erp-radius-pill);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.5rem;
+}

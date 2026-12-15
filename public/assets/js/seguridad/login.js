@@ -26,6 +26,17 @@ function initLogin() {
         return;
     }
 
+    // Limpiar parámetro `?estado=...` de la URL para que no se repita al recargar
+    if (window.location.search.includes('estado=')) {
+        try {
+            const cleanUrl = new URL(window.location.href);
+            cleanUrl.searchParams.delete('estado');
+            window.history.replaceState({}, document.title, cleanUrl.pathname + cleanUrl.search);
+        } catch {
+            // Sin acción si history API no está disponible
+        }
+    }
+
     // 1. Recuperar usuario recordado si el servidor no devolvió un valor previo por error
     try {
         const savedUsuario = window.localStorage.getItem(STORAGE_KEY_USUARIO);

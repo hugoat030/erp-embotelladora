@@ -1,5 +1,6 @@
 /* ==========================================================================
-   ERP Embotelladora — Sidebar Dinámico y Bloque Fijo "Mi Cuenta"
+   ERP Embotelladora — Sidebar Dinámico, Modo Compacto y Bloque Fijo Inferior
+   Solo utiliza variables CSS definidas en `public/assets/css/core/tokens.css`.
    ========================================================================== */
 
 .erp-sidebar {
@@ -11,34 +12,149 @@
     border-right: 1px solid var(--erp-border-sidebar);
     transition: width var(--erp-transition-base), transform var(--erp-transition-base);
     z-index: var(--erp-z-sidebar);
+    flex-shrink: 0;
+    position: sticky;
+    top: 0;
+    height: 100vh;
 }
 
+/* Cabecera del Sidebar */
 .erp-sidebar-header {
     height: var(--erp-topbar-height);
-    padding: 0 var(--erp-space-4);
+    padding: 0 var(--erp-space-3);
     display: flex;
     align-items: center;
+    justify-content: space-between;
+    gap: var(--erp-space-2);
     border-bottom: 1px solid var(--erp-border-sidebar);
+    flex-shrink: 0;
 }
 
+.erp-sidebar-brand {
+    display: flex;
+    align-items: center;
+    gap: var(--erp-space-2);
+    color: var(--erp-text-inverse);
+    text-decoration: none;
+    min-width: 0;
+    overflow: hidden;
+}
+
+.erp-sidebar-brand-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: var(--erp-radius-md);
+    background: linear-gradient(135deg, var(--erp-primary), var(--erp-secondary));
+    color: var(--erp-text-inverse);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: var(--erp-font-size-lg);
+    flex-shrink: 0;
+    overflow: hidden;
+}
+
+.erp-sidebar-brand-icon.has-logo {
+    background: var(--erp-bg-surface);
+    padding: 3px;
+}
+
+.erp-sidebar-brand-logo {
+    max-width: 100%;
+    max-height: 100%;
+    width: auto;
+    height: auto;
+    object-fit: contain;
+    display: block;
+}
+
+.erp-sidebar-brand-text {
+    font-size: var(--erp-font-size-sm);
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.erp-sidebar-toggle-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: var(--erp-radius-md);
+    border: 1px solid var(--erp-border-sidebar);
+    background-color: transparent;
+    color: var(--erp-text-sidebar);
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: background-color var(--erp-transition-fast), color var(--erp-transition-fast), border-color var(--erp-transition-fast);
+}
+
+.erp-sidebar-toggle-btn:hover,
+.erp-sidebar-toggle-btn:focus-visible {
+    background-color: var(--erp-bg-sidebar-hover);
+    color: var(--erp-text-sidebar-active);
+    border-color: var(--erp-secondary);
+}
+
+/* Navegación central con scroll independiente */
 .erp-sidebar-nav {
     flex: 1;
     overflow-y: auto;
+    overflow-x: hidden;
     padding: var(--erp-space-3);
+    scrollbar-width: thin;
+    scrollbar-color: var(--erp-bg-sidebar-hover) transparent;
+}
+
+.erp-sidebar-section {
+    margin-bottom: var(--erp-space-4);
+}
+
+.erp-sidebar-section:last-child {
+    margin-bottom: 0;
+}
+
+.erp-sidebar-section-title {
+    font-size: 0.6875rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--erp-text-muted);
+    padding: 0 var(--erp-space-3) var(--erp-space-2);
+    white-space: nowrap;
+    overflow: hidden;
+}
+
+.erp-sidebar-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
 }
 
 .erp-sidebar-link {
+    position: relative;
     display: flex;
     align-items: center;
     gap: var(--erp-space-3);
+    min-height: 40px;
     padding: var(--erp-space-2) var(--erp-space-3);
     border-radius: var(--erp-radius-md);
+    border: 0;
+    background: transparent;
     color: var(--erp-text-sidebar);
     text-decoration: none;
+    text-align: left;
+    font-size: var(--erp-font-size-sm);
+    font-weight: 500;
     transition: background-color var(--erp-transition-fast), color var(--erp-transition-fast);
 }
 
-.erp-sidebar-link:hover {
+.erp-sidebar-link:hover,
+.erp-sidebar-link:focus-visible {
     background-color: var(--erp-bg-sidebar-hover);
     color: var(--erp-text-sidebar-active);
 }
@@ -46,9 +162,240 @@
 .erp-sidebar-link.active {
     background-color: var(--erp-bg-sidebar-active);
     color: var(--erp-text-sidebar-active);
+    font-weight: 600;
 }
 
+.erp-sidebar-link.active::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 7px;
+    bottom: 7px;
+    width: 3px;
+    border-radius: 0 var(--erp-radius-pill) var(--erp-radius-pill) 0;
+    background-color: var(--erp-secondary);
+}
+
+.erp-sidebar-link.is-pending {
+    opacity: 0.76;
+}
+
+.erp-sidebar-link.is-pending:hover {
+    opacity: 1;
+}
+
+.erp-sidebar-icon {
+    width: 20px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.05rem;
+    flex-shrink: 0;
+}
+
+.erp-sidebar-label {
+    flex: 1;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.erp-sidebar-badge {
+    font-size: 0.6875rem;
+    font-weight: 600;
+    padding: 0.1rem 0.45rem;
+    border-radius: var(--erp-radius-pill);
+    flex-shrink: 0;
+}
+
+.erp-sidebar-soon {
+    font-size: 0.625rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    padding: 0.1rem 0.4rem;
+    border-radius: var(--erp-radius-pill);
+    background-color: var(--erp-bg-sidebar-hover);
+    color: var(--erp-text-muted);
+    flex-shrink: 0;
+}
+
+/* Pie fijo inferior (Usuario + Mi Cuenta + Cerrar sesión) */
 .erp-sidebar-footer {
     padding: var(--erp-space-3);
     border-top: 1px solid var(--erp-border-sidebar);
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--erp-space-2);
+}
+
+.erp-sidebar-user {
+    display: flex;
+    align-items: center;
+    gap: var(--erp-space-2);
+    padding: var(--erp-space-2);
+    border-radius: var(--erp-radius-md);
+    background-color: var(--erp-bg-sidebar-hover);
+}
+
+.erp-sidebar-avatar {
+    width: 34px;
+    height: 34px;
+    border-radius: var(--erp-radius-pill);
+    background-color: var(--erp-primary);
+    color: var(--erp-text-inverse);
+    font-size: var(--erp-font-size-xs);
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.erp-sidebar-user-meta {
+    min-width: 0;
+    overflow: hidden;
+}
+
+.erp-sidebar-user-name {
+    font-size: var(--erp-font-size-xs);
+    font-weight: 600;
+    color: var(--erp-text-inverse);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.erp-sidebar-user-role {
+    font-size: 0.7rem;
+    color: var(--erp-text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.erp-sidebar-footer-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.erp-sidebar-logout:hover,
+.erp-sidebar-logout:focus-visible {
+    background-color: var(--erp-danger);
+    color: var(--erp-text-inverse);
+}
+
+/* Backdrop para modo móvil */
+.erp-sidebar-backdrop {
+    position: fixed;
+    inset: 0;
+    background-color: var(--erp-bg-sidebar);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--erp-transition-base);
+    z-index: calc(var(--erp-z-sidebar) - 1);
+}
+
+/* ==========================================================================
+   Modo Compacto (Solo Iconos) en Escritorio (>= 992px)
+   ========================================================================== */
+@media (min-width: 992px) {
+    body.erp-sidebar-collapsed .erp-sidebar {
+        width: var(--erp-sidebar-collapsed-width);
+    }
+
+    body.erp-sidebar-collapsed .erp-sidebar-header {
+        justify-content: center;
+        padding: 0 var(--erp-space-2);
+    }
+
+    body.erp-sidebar-collapsed .erp-sidebar-brand {
+        display: none;
+    }
+
+    body.erp-sidebar-collapsed .erp-sidebar-nav {
+        padding: var(--erp-space-3) var(--erp-space-2);
+    }
+
+    body.erp-sidebar-collapsed .erp-sidebar-section {
+        margin-bottom: var(--erp-space-3);
+    }
+
+    body.erp-sidebar-collapsed .erp-sidebar-section-title {
+        padding: 0 var(--erp-space-2) var(--erp-space-2);
+        height: 10px;
+        display: flex;
+        align-items: center;
+    }
+
+    body.erp-sidebar-collapsed .erp-sidebar-section-title span {
+        display: none;
+    }
+
+    body.erp-sidebar-collapsed .erp-sidebar-section-title::after {
+        content: "";
+        display: block;
+        width: 100%;
+        height: 1px;
+        background-color: var(--erp-border-sidebar);
+    }
+
+    body.erp-sidebar-collapsed .erp-sidebar-section:first-child .erp-sidebar-section-title {
+        display: none;
+    }
+
+    body.erp-sidebar-collapsed .erp-sidebar-link {
+        justify-content: center;
+        padding: var(--erp-space-2);
+        gap: 0;
+    }
+
+    body.erp-sidebar-collapsed .erp-sidebar-label,
+    body.erp-sidebar-collapsed .erp-sidebar-badge,
+    body.erp-sidebar-collapsed .erp-sidebar-soon,
+    body.erp-sidebar-collapsed .erp-sidebar-user-meta {
+        display: none;
+    }
+
+    body.erp-sidebar-collapsed .erp-sidebar-footer {
+        padding: var(--erp-space-2);
+    }
+
+    body.erp-sidebar-collapsed .erp-sidebar-user {
+        justify-content: center;
+        padding: var(--erp-space-1);
+        background-color: transparent;
+    }
+}
+
+/* ==========================================================================
+   Modo Drawer Deslizante en Tablet / Móvil (< 992px)
+   ========================================================================== */
+@media (max-width: 991.98px) {
+    .erp-sidebar {
+        position: fixed;
+        top: 0;
+        left: 0;
+        bottom: 0;
+        width: var(--erp-sidebar-width);
+        max-width: 85vw;
+        transform: translateX(-100%);
+    }
+
+    body.erp-sidebar-mobile-open {
+        overflow: hidden;
+    }
+
+    body.erp-sidebar-mobile-open .erp-sidebar {
+        transform: translateX(0);
+        box-shadow: var(--erp-shadow-lg);
+    }
+
+    body.erp-sidebar-mobile-open .erp-sidebar-backdrop {
+        opacity: 0.52;
+        pointer-events: auto;
+    }
 }
