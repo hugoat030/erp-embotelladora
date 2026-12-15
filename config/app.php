@@ -30,4 +30,17 @@ return [
         'default_per_page' => 25,
         'allowed_per_page' => [10, 25, 50, 100],
     ],
+    'security'        => [
+        'max_login_attempts' => 5,
+        'lockout_minutes'    => 15,
+    ],
+    'branding'        => [
+        'nombre_comercial' => $_ENV['APP_BRAND_NAME'] ?? ($_ENV['APP_NAME'] ?? 'ERP Embotelladora'),
+        'subtitulo'        => $_ENV['APP_BRAND_SUBTITLE'] ?? 'Gestión Industrial y Almacén',
+        'pie'              => $_ENV['APP_BRAND_FOOTER'] ?? 'Plataforma interna de uso exclusivo para personal autorizado',
+        'soporte_nombre'   => $_ENV['SUPPORT_NAME'] ?? 'Administración de Sistemas',
+        'soporte_telefono' => $_ENV['SUPPORT_PHONE'] ?? '+51 999 999 999',
+        'soporte_correo'   => $_ENV['SUPPORT_EMAIL'] ?? 'soporte@embotelladora.local',
+        'soporte_horario'  => $_ENV['SUPPORT_HOURS'] ?? 'Lunes a Sábado, 08:00 – 18:00',
+    ],
 ];

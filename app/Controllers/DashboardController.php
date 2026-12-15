@@ -14,6 +14,7 @@ class DashboardController
         }
 
         $userName = $_SESSION['user_name'] ?? 'Usuario';
+        $userUsuario = $_SESSION['user_usuario'] ?? '';
         $userRole = $_SESSION['user_role'] ?? '';
         $csrfToken = $_SESSION['csrf_token'] ?? '';
 

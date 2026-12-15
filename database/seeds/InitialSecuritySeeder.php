@@ -8,20 +8,54 @@ class InitialSecuritySeeder extends AbstractSeed
 {
     public function run(): void
     {
-        $this->table('roles')->insert([
-            ['id' => 1, 'name' => 'admin', 'description' => 'Administrador general del ERP'],
-            ['id' => 2, 'name' => 'almacen', 'description' => 'Control de insumos, envases e inventario'],
-            ['id' => 3, 'name' => 'produccion', 'description' => 'Órdenes de embotellado y lotes'],
-            ['id' => 4, 'name' => 'ventas', 'description' => 'Pedidos, clientes y despachos'],
+        $this->table('cargos')->insert([
+            [
+                'id'          => 1,
+                'empresa_id'  => 1,
+                'codigo'      => 'ADMIN',
+                'nombre'      => 'Administrador General',
+                'descripcion' => 'Control total de seguridad, configuración y operaciones del ERP',
+                'estado'      => 'ACTIVO',
+            ],
+            [
+                'id'          => 2,
+                'empresa_id'  => 1,
+                'codigo'      => 'ALMACEN',
+                'nombre'      => 'Jefe de Almacén',
+                'descripcion' => 'Control de insumos, envases retornables, stock y Kardex',
+                'estado'      => 'ACTIVO',
+            ],
+            [
+                'id'          => 3,
+                'empresa_id'  => 1,
+                'codigo'      => 'PRODUCCION',
+                'nombre'      => 'Operario de Producción',
+                'descripcion' => 'Gestión de soplado, embotellado y control de lotes',
+                'estado'      => 'ACTIVO',
+            ],
+            [
+                'id'          => 4,
+                'empresa_id'  => 1,
+                'codigo'      => 'VENTAS',
+                'nombre'      => 'Ejecutivo Comercial',
+                'descripcion' => 'Gestión de pedidos, clientes, recargas y despachos',
+                'estado'      => 'ACTIVO',
+            ],
         ])->saveData();
 
-        $this->table('users')->insert([
+        $this->table('usuarios')->insert([
             [
-                'role_id'       => 1,
-                'full_name'     => 'Administrador ERP',
-                'email'         => 'admin@embotelladora.local',
-                'password_hash' => password_hash('Admin1234*', PASSWORD_DEFAULT),
-                'is_active'     => 1,
+                'empresa_id'         => 1,
+                'cargo_id'           => 1,
+                'usuario'            => 'admin',
+                'password_hash'      => password_hash('Admin1234*', PASSWORD_DEFAULT),
+                'nombres'            => 'Administrador',
+                'apellidos'          => 'del Sistema',
+                'correo'             => 'admin@embotelladora.local',
+                'celular'            => '+51999999999',
+                'estado'             => 'ACTIVO',
+                'debe_cambiar_clave' => 0,
+                'intentos_fallidos'  => 0,
             ],
         ])->saveData();
     }

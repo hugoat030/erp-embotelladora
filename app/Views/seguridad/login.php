@@ -1,43 +1,177 @@
+<?php
+
+declare(strict_types=1);
+
+$nombreComercial = (string) ($branding['nombre_comercial'] ?? 'ERP Embotelladora');
+$subtitulo = (string) ($branding['subtitulo'] ?? 'Gestión Industrial y Almacén');
+$piePagina = (string) ($branding['pie'] ?? 'Plataforma interna de uso autorizado');
+$oldUsuario = (string) ($oldUsuario ?? '');
+$error = $error ?? null;
+$csrfToken = (string) ($_SESSION['csrf_token'] ?? '');
+?>
 <!DOCTYPE html>
 <html lang="es">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Iniciar Sesión | ERP Embotelladora</title>
+    <title>Iniciar Sesión | <?= htmlspecialchars($nombreComercial, ENT_QUOTES, 'UTF-8') ?></title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <link href="<?= htmlspecialchars(BASE_URL . '/assets/css/core/tokens.css', ENT_QUOTES, 'UTF-8') ?>" rel="stylesheet">
+    <link href="<?= htmlspecialchars(BASE_URL . '/assets/css/core/components.css', ENT_QUOTES, 'UTF-8') ?>" rel="stylesheet">
+    <link href="<?= htmlspecialchars(BASE_URL . '/assets/css/seguridad/login.css', ENT_QUOTES, 'UTF-8') ?>" rel="stylesheet">
 </head>
-<body class="bg-light d-flex align-items-center vh-100">
-    <div class="container">
-        <div class="row justify-content-center">
-            <div class="col-md-4">
-                <div class="card shadow-sm border-0">
-                    <div class="card-body p-4">
-                        <h4 class="text-center mb-1">ERP Embotelladora</h4>
-                        <p class="text-muted text-center small mb-4">Acceso al sistema operativo</p>
+<body class="erp-login-page">
+    <main class="erp-login-wrapper">
+        <section class="erp-login-card" aria-label="Inicio de sesión">
+            <!-- Panel visual izquierdo con soporte para foto local y curva orgánica -->
+            <div class="erp-login-visual">
+                <div class="erp-login-visual-photo" aria-hidden="true"></div>
+                <div class="erp-login-visual-pattern" aria-hidden="true"></div>
 
-                        <?php if (!empty($error)): ?>
-                            <div class="alert alert-danger py-2 small"><?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?></div>
-                        <?php endif; ?>
+                <div class="erp-login-visual-content">
+                    <span class="erp-login-brand-pill">
+                        <i class="<?= htmlspecialchars($icons['envases'], ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
+                        <span><?= htmlspecialchars($nombreComercial, ENT_QUOTES, 'UTF-8') ?></span>
+                    </span>
+                </div>
 
-                        <form method="POST" action="<?= htmlspecialchars(BASE_URL . '/login', ENT_QUOTES, 'UTF-8') ?>">
-                            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8') ?>">
+                <div class="erp-login-visual-caption">
+                    <?= htmlspecialchars($subtitulo, ENT_QUOTES, 'UTF-8') ?>
+                </div>
 
-                            <div class="mb-3">
-                                <label for="email" class="form-label">Correo electrónico</label>
-                                <input type="email" class="form-control" id="email" name="email" placeholder="admin@embotelladora.local" required autofocus>
-                            </div>
+                <!-- Curva vertical en S para escritorio -->
+                <svg class="erp-login-wave-desktop" viewBox="0 0 120 600" preserveAspectRatio="none" aria-hidden="true">
+                    <path d="M 72,0 C 16,125 16,225 64,312 C 110,398 112,505 68,600 L 120,600 L 120,0 Z"></path>
+                </svg>
 
-                            <div class="mb-3">
-                                <label for="password" class="form-label">Contraseña</label>
-                                <input type="password" class="form-control" id="password" name="password" required>
-                            </div>
+                <!-- Curva horizontal para móvil -->
+                <svg class="erp-login-wave-mobile" viewBox="0 0 400 40" preserveAspectRatio="none" aria-hidden="true">
+                    <path d="M 0,16 C 110,42 260,-4 400,20 L 400,40 L 0,40 Z"></path>
+                </svg>
+            </div>
 
-                            <button type="submit" class="btn btn-primary w-100">Entrar al sistema</button>
-                        </form>
+            <!-- Panel derecho blanco con el formulario -->
+            <div class="erp-login-panel">
+                <div class="erp-login-form-box">
+                    <div class="text-center">
+                        <h1 class="erp-login-title">Bienvenido</h1>
+                        <p class="erp-login-subtitle">Inicia sesión con tu usuario para continuar</p>
                     </div>
+
+                    <?php if (!empty($error)): ?>
+                        <div class="erp-login-alert-error mb-3" role="alert">
+                            <i class="<?= htmlspecialchars($icons['error'], ENT_QUOTES, 'UTF-8') ?> mt-1 flex-shrink-0" aria-hidden="true"></i>
+                            <span><?= htmlspecialchars((string) $error, ENT_QUOTES, 'UTF-8') ?></span>
+                        </div>
+                    <?php endif; ?>
+
+                    <form id="erpLoginForm" method="POST" action="<?= htmlspecialchars(BASE_URL . '/login', ENT_QUOTES, 'UTF-8') ?>" novalidate>
+                        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
+
+                        <div class="mb-3">
+                            <label for="usuario" class="visually-hidden">Usuario</label>
+                            <div class="erp-login-pill-group">
+                                <span class="erp-login-pill-icon" aria-hidden="true">
+                                    <i class="<?= htmlspecialchars($icons['mi_cuenta'], ENT_QUOTES, 'UTF-8') ?>"></i>
+                                </span>
+                                <input
+                                    type="text"
+                                    class="erp-login-pill-input"
+                                    id="usuario"
+                                    name="usuario"
+                                    value="<?= htmlspecialchars($oldUsuario, ENT_QUOTES, 'UTF-8') ?>"
+                                    placeholder="Usuario (ej. admin)"
+                                    autocomplete="username"
+                                    autocapitalize="none"
+                                    autocorrect="off"
+                                    spellcheck="false"
+                                    maxlength="50"
+                                    required
+                                    autofocus
+                                >
+                                <button
+                                    type="button"
+                                    class="erp-login-icon-btn d-none"
+                                    id="btnLimpiarUsuario"
+                                    aria-label="Limpiar usuario"
+                                    title="Limpiar usuario"
+                                >
+                                    <i class="<?= htmlspecialchars($icons['cerrar'], ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="mb-2">
+                            <label for="password" class="visually-hidden">Contraseña</label>
+                            <div class="erp-login-pill-group">
+                                <span class="erp-login-pill-icon" aria-hidden="true">
+                                    <i class="<?= htmlspecialchars($icons['password'], ENT_QUOTES, 'UTF-8') ?>"></i>
+                                </span>
+                                <input
+                                    type="password"
+                                    class="erp-login-pill-input"
+                                    id="password"
+                                    name="password"
+                                    placeholder="Contraseña"
+                                    autocomplete="current-password"
+                                    required
+                                >
+                                <button
+                                    type="button"
+                                    class="erp-login-icon-btn"
+                                    id="btnTogglePassword"
+                                    aria-label="Mostrar contraseña"
+                                    aria-pressed="false"
+                                    title="Mostrar contraseña"
+                                >
+                                    <i id="iconTogglePassword" class="<?= htmlspecialchars($icons['ver'], ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
+                                </button>
+                            </div>
+
+                            <div id="capsLockAlert" class="erp-login-capslock d-none" role="status" aria-live="polite">
+                                <i class="<?= htmlspecialchars($icons['advertencia'], ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
+                                <span>Bloq Mayús está activado</span>
+                            </div>
+                        </div>
+
+                        <div class="erp-login-options mb-4">
+                            <div class="form-check m-0">
+                                <input class="form-check-input" type="checkbox" id="recordarUsuario">
+                                <label class="form-check-label" for="recordarUsuario">
+                                    Recordar mi usuario
+                                </label>
+                            </div>
+
+                            <button
+                                type="button"
+                                class="erp-login-link"
+                                data-bs-toggle="modal"
+                                data-bs-target="#modalSoporteAcceso"
+                            >
+                                ¿Olvidaste tu contraseña?
+                            </button>
+                        </div>
+
+                        <div class="erp-login-submit-wrap">
+                            <button type="submit" class="btn erp-login-submit d-inline-flex align-items-center justify-content-center gap-2">
+                                <i class="<?= htmlspecialchars($icons['login'], ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
+                                <span>Iniciar Sesión</span>
+                            </button>
+                        </div>
+                    </form>
+
+                    <footer class="erp-login-footer">
+                        <?= htmlspecialchars($piePagina, ENT_QUOTES, 'UTF-8') ?>
+                    </footer>
                 </div>
             </div>
-        </div>
-    </div>
+        </section>
+    </main>
+
+    <?php require __DIR__ . '/partials/_modal_soporte.php'; ?>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script type="module" src="<?= htmlspecialchars(BASE_URL . '/assets/js/seguridad/login.js', ENT_QUOTES, 'UTF-8') ?>"></script>
 </body>
 </html>
