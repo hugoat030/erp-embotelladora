@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controllers\Seguridad;
 
+use App\Core\View;
 use App\Services\Seguridad\AuthService;
 use App\Validators\Seguridad\LoginValidator;
 use Throwable;
@@ -28,8 +29,15 @@ class AuthController
         $appConfig = require dirname(__DIR__, 3) . '/config/app.php';
         $branding = $appConfig['branding'] ?? [];
         $icons = require dirname(__DIR__, 3) . '/config/ui_icons.php';
+        $loginBgUrl = $this->resolveLoginBackgroundUrl();
 
-        require dirname(__DIR__, 2) . '/Views/seguridad/login.php';
+        View::render('seguridad/login', [
+            'error'      => $error,
+            'oldUsuario' => $oldUsuario,
+            'branding'   => $branding,
+            'icons'      => $icons,
+            'loginBgUrl' => $loginBgUrl,
+        ]);
     }
 
     public function login(): void
@@ -122,6 +130,20 @@ class AuthController
 
         header('Location: ' . BASE_URL . '/login');
         exit;
+    }
+
+    private function resolveLoginBackgroundUrl(): ?string
+    {
+        $imgDir = dirname(__DIR__, 3) . '/public/assets/img';
+        foreach (['login-bg.jpg', 'login-bg.jpeg', 'login-bg.png', 'login-bg.webp'] as $filename) {
+            $fullPath = $imgDir . '/' . $filename;
+            if (is_file($fullPath)) {
+                $version = (int) @filemtime($fullPath);
+                return BASE_URL . '/assets/img/' . $filename . ($version > 0 ? '?v=' . $version : '');
+            }
+        }
+
+        return null;
     }
 
     private function logError(string $message): void

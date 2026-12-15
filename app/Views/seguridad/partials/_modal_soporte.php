@@ -6,6 +6,11 @@ declare(strict_types=1);
  * Partial: Modal de soporte y recuperación de acceso.
  * Variables esperadas desde `login.php`: $branding, $icons.
  */
+/** @var array<string, string> $branding */
+$branding = isset($branding) && is_array($branding) ? $branding : [];
+/** @var array<string, string> $icons */
+$icons = isset($icons) && is_array($icons) ? $icons : require dirname(__DIR__, 4) . '/config/ui_icons.php';
+
 $soporteNombre = (string) ($branding['soporte_nombre'] ?? 'Administración de Sistemas');
 $soporteTelefono = (string) ($branding['soporte_telefono'] ?? '+51 999 999 999');
 $soporteCorreo = (string) ($branding['soporte_correo'] ?? 'soporte@embotelladora.local');
@@ -37,7 +42,7 @@ $telHref = preg_replace('/[^0-9+]/', '', $soporteTelefono) ?? '';
                         </div>
                         <div>
                             <div class="small text-muted">Teléfono / WhatsApp</div>
-                            <a href="tel:<?= htmlspecialchars($telHref, ENT_QUOTES, 'UTF-8') ?>" class="fw-semibold text-decoration-none erp-mono">
+                            <a href="tel:<?= htmlspecialchars($telHref, ENT_QUOTES, 'UTF-8') ?>" class="fw-semibold text-decoration-none erp-mono erp-support-link">
                                 <?= htmlspecialchars($soporteTelefono, ENT_QUOTES, 'UTF-8') ?>
                             </a>
                         </div>
@@ -49,7 +54,7 @@ $telHref = preg_replace('/[^0-9+]/', '', $soporteTelefono) ?? '';
                         </div>
                         <div>
                             <div class="small text-muted">Correo de soporte</div>
-                            <a href="mailto:<?= htmlspecialchars($soporteCorreo, ENT_QUOTES, 'UTF-8') ?>" class="fw-semibold text-decoration-none">
+                            <a href="mailto:<?= htmlspecialchars($soporteCorreo, ENT_QUOTES, 'UTF-8') ?>" class="fw-semibold text-decoration-none erp-support-link">
                                 <?= htmlspecialchars($soporteCorreo, ENT_QUOTES, 'UTF-8') ?>
                             </a>
                         </div>

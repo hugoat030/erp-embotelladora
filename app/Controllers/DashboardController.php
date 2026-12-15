@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
+use App\Core\View;
+
 class DashboardController
 {
     public function index(): void
@@ -13,11 +15,11 @@ class DashboardController
             exit;
         }
 
-        $userName = $_SESSION['user_name'] ?? 'Usuario';
-        $userUsuario = $_SESSION['user_usuario'] ?? '';
-        $userRole = $_SESSION['user_role'] ?? '';
-        $csrfToken = $_SESSION['csrf_token'] ?? '';
-
-        require dirname(__DIR__) . '/Views/dashboard/index.php';
+        View::render('dashboard/index', [
+            'userName'    => (string) ($_SESSION['user_name'] ?? 'Usuario'),
+            'userUsuario' => (string) ($_SESSION['user_usuario'] ?? ''),
+            'userRole'    => (string) ($_SESSION['user_role'] ?? ''),
+            'csrfToken'   => (string) ($_SESSION['csrf_token'] ?? ''),
+        ]);
     }
 }

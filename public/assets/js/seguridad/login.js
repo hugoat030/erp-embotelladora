@@ -1,11 +1,11 @@
 /**
  * Script modular para la pantalla de inicio de sesión (Seguridad).
  * Funcionalidades:
- *  - Mostrar / ocultar contraseña usando el diccionario semántico `icons.js`.
+ *  - Mostrar / ocultar contraseña preservando la posición del cursor.
  *  - Aviso en tiempo real si Bloq Mayús (Caps Lock) está activo.
  *  - Recordar únicamente el nombre de usuario en este equipo (`localStorage`).
  *  - Limpieza rápida de usuario y normalización automática a minúsculas.
- *  - Prevención de doble envío con estado de carga.
+ *  - Prevención de doble envío con estado de carga y restauración en bfcache.
  */
 import { getIconClass } from '../core/icons.js';
 import { preventDoubleSubmit } from '../core/forms.js';
@@ -33,12 +33,15 @@ function initLogin() {
             recordarCheckbox.checked = true;
             if (usuarioInput.value.trim() === '') {
                 usuarioInput.value = savedUsuario;
-                // Si el usuario ya está completado, mover foco directamente a la contraseña
-                passwordInput.focus();
             }
         }
     } catch {
         // Ignorar si localStorage está restringido en el navegador
+    }
+
+    // Si el usuario ya está completado (recordado o tras error), enfocar directamente la contraseña
+    if (usuarioInput.value.trim() !== '') {
+        passwordInput.focus();
     }
 
     // 2. Botón rápido para limpiar usuario
@@ -73,10 +76,13 @@ function initLogin() {
         });
     }
 
-    // 3. Mostrar / ocultar contraseña
+    // 3. Mostrar / ocultar contraseña preservando la selección del cursor
     if (togglePasswordBtn && togglePasswordIcon) {
         togglePasswordBtn.addEventListener('click', () => {
+            const selectionStart = passwordInput.selectionStart;
+            const selectionEnd = passwordInput.selectionEnd;
             const isHidden = passwordInput.type === 'password';
+
             passwordInput.type = isHidden ? 'text' : 'password';
 
             togglePasswordIcon.className = getIconClass(isHidden ? 'ocultar' : 'ver');
@@ -91,6 +97,13 @@ function initLogin() {
             );
 
             passwordInput.focus({ preventScroll: true });
+            if (selectionStart !== null && selectionEnd !== null) {
+                try {
+                    passwordInput.setSelectionRange(selectionStart, selectionEnd);
+                } catch {
+                    // Ignorar si el navegador no soporta setSelectionRange en el estado actual
+                }
+            }
         });
     }
 

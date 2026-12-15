@@ -36,3 +36,18 @@
 .erp-mono {
     font-family: var(--erp-font-mono);
 }
+
+.btn-primary {
+    --bs-btn-color: var(--erp-primary-contrast);
+    --bs-btn-bg: var(--erp-primary);
+    --bs-btn-border-color: var(--erp-primary);
+    --bs-btn-hover-color: var(--erp-primary-contrast);
+    --bs-btn-hover-bg: var(--erp-primary-hover);
+    --bs-btn-hover-border-color: var(--erp-primary-hover);
+    --bs-btn-active-color: var(--erp-primary-contrast);
+    --bs-btn-active-bg: var(--erp-primary-active);
+    --bs-btn-active-border-color: var(--erp-primary-active);
+    --bs-btn-disabled-color: var(--erp-primary-contrast);
+    --bs-btn-disabled-bg: var(--erp-primary);
+    --bs-btn-disabled-border-color: var(--erp-primary);
+}

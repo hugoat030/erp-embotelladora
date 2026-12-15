@@ -17,12 +17,12 @@
     overflow-x: hidden;
 }
 
-/* Fondo difuminado de pantalla completa (usa login-bg.jpg cuando exista) */
-.erp-login-page::before {
+/* Fondo difuminado de pantalla completa (solo se solicita cuando existe la foto local) */
+.erp-login-page.erp-has-bg-photo::before {
     content: "";
     position: fixed;
     inset: -24px;
-    background-image: url('../../img/login-bg.jpg');
+    background-image: var(--erp-login-bg-image);
     background-size: cover;
     background-position: center;
     filter: blur(14px);
@@ -83,16 +83,21 @@
     color: var(--erp-text-inverse);
 }
 
-/* Capa de foto local (se activa automáticamente al colocar public/assets/img/login-bg.jpg) */
+/* Capa de foto local (se activa automáticamente al colocar public/assets/img/login-bg.{jpg,png,webp}) */
 .erp-login-visual-photo {
+    display: none;
     position: absolute;
     inset: 0;
-    background-image: url('../../img/login-bg.jpg');
     background-size: cover;
     background-position: center;
     opacity: 0.36;
     mix-blend-mode: luminosity;
     pointer-events: none;
+}
+
+.erp-has-bg-photo .erp-login-visual-photo {
+    display: block;
+    background-image: var(--erp-login-bg-image);
 }
 
 /* Trama sutil de respaldo mientras no se cargue fotografía */
@@ -232,6 +237,14 @@
 .erp-login-pill-input:focus {
     box-shadow: none;
     outline: none;
+}
+
+.erp-login-pill-input:-webkit-autofill,
+.erp-login-pill-input:-webkit-autofill:hover,
+.erp-login-pill-input:-webkit-autofill:focus {
+    -webkit-text-fill-color: var(--erp-text-primary);
+    -webkit-box-shadow: 0 0 0 1000px var(--erp-bg-surface) inset;
+    transition: background-color 5000s ease-in-out 0s;
 }
 
 .erp-login-icon-btn {
@@ -376,6 +389,16 @@
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
+}
+
+.erp-support-link {
+    color: var(--erp-primary);
+    transition: color var(--erp-transition-fast);
+}
+
+.erp-support-link:hover,
+.erp-support-link:focus-visible {
+    color: var(--erp-secondary);
 }
 
 .erp-spin {

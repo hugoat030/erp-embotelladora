@@ -2,12 +2,23 @@
 
 declare(strict_types=1);
 
+/** @var array<string, string> $branding */
+$branding = isset($branding) && is_array($branding) ? $branding : [];
+/** @var array<string, string> $icons */
+$icons = isset($icons) && is_array($icons) ? $icons : require dirname(__DIR__, 3) . '/config/ui_icons.php';
+
 $nombreComercial = (string) ($branding['nombre_comercial'] ?? 'ERP Embotelladora');
 $subtitulo = (string) ($branding['subtitulo'] ?? 'Gestión Industrial y Almacén');
 $piePagina = (string) ($branding['pie'] ?? 'Plataforma interna de uso autorizado');
 $oldUsuario = (string) ($oldUsuario ?? '');
 $error = $error ?? null;
 $csrfToken = (string) ($_SESSION['csrf_token'] ?? '');
+$loginBgUrl = isset($loginBgUrl) && is_string($loginBgUrl) && $loginBgUrl !== '' ? $loginBgUrl : null;
+$assetUrl = static function (string $relativePath): string {
+    $fullPath = dirname(__DIR__, 3) . '/public' . $relativePath;
+    $version = is_file($fullPath) ? (int) @filemtime($fullPath) : 0;
+    return BASE_URL . $relativePath . ($version > 0 ? '?v=' . $version : '');
+};
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -17,11 +28,11 @@ $csrfToken = (string) ($_SESSION['csrf_token'] ?? '');
     <title>Iniciar Sesión | <?= htmlspecialchars($nombreComercial, ENT_QUOTES, 'UTF-8') ?></title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
-    <link href="<?= htmlspecialchars(BASE_URL . '/assets/css/core/tokens.css', ENT_QUOTES, 'UTF-8') ?>" rel="stylesheet">
-    <link href="<?= htmlspecialchars(BASE_URL . '/assets/css/core/components.css', ENT_QUOTES, 'UTF-8') ?>" rel="stylesheet">
-    <link href="<?= htmlspecialchars(BASE_URL . '/assets/css/seguridad/login.css', ENT_QUOTES, 'UTF-8') ?>" rel="stylesheet">
+    <link href="<?= htmlspecialchars($assetUrl('/assets/css/core/tokens.css'), ENT_QUOTES, 'UTF-8') ?>" rel="stylesheet">
+    <link href="<?= htmlspecialchars($assetUrl('/assets/css/core/components.css'), ENT_QUOTES, 'UTF-8') ?>" rel="stylesheet">
+    <link href="<?= htmlspecialchars($assetUrl('/assets/css/seguridad/login.css'), ENT_QUOTES, 'UTF-8') ?>" rel="stylesheet">
 </head>
-<body class="erp-login-page">
+<body class="erp-login-page<?= $loginBgUrl !== null ? ' erp-has-bg-photo' : '' ?>"<?= $loginBgUrl !== null ? ' style="--erp-login-bg-image: url(\'' . htmlspecialchars($loginBgUrl, ENT_QUOTES, 'UTF-8') . '\');"' : '' ?>>
     <main class="erp-login-wrapper">
         <section class="erp-login-card" aria-label="Inicio de sesión">
             <!-- Panel visual izquierdo con soporte para foto local y curva orgánica -->
@@ -88,7 +99,7 @@ $csrfToken = (string) ($_SESSION['csrf_token'] ?? '');
                                     spellcheck="false"
                                     maxlength="50"
                                     required
-                                    autofocus
+                                    <?= $oldUsuario === '' ? 'autofocus' : '' ?>
                                 >
                                 <button
                                     type="button"
@@ -116,6 +127,7 @@ $csrfToken = (string) ($_SESSION['csrf_token'] ?? '');
                                     placeholder="Contraseña"
                                     autocomplete="current-password"
                                     required
+                                    <?= $oldUsuario !== '' ? 'autofocus' : '' ?>
                                 >
                                 <button
                                     type="button"
@@ -172,6 +184,6 @@ $csrfToken = (string) ($_SESSION['csrf_token'] ?? '');
     <?php require __DIR__ . '/partials/_modal_soporte.php'; ?>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-    <script type="module" src="<?= htmlspecialchars(BASE_URL . '/assets/js/seguridad/login.js', ENT_QUOTES, 'UTF-8') ?>"></script>
+    <script type="module" src="<?= htmlspecialchars($assetUrl('/assets/js/seguridad/login.js'), ENT_QUOTES, 'UTF-8') ?>"></script>
 </body>
 </html>

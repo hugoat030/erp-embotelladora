@@ -101,11 +101,17 @@
 
     /* 9. Mapeo con Bootstrap 5 */
     --bs-primary: var(--erp-primary);
+    --bs-primary-rgb: 15, 76, 129;
     --bs-secondary: var(--erp-secondary);
+    --bs-secondary-rgb: 0, 134, 168;
     --bs-success: var(--erp-success);
+    --bs-success-rgb: 21, 128, 61;
     --bs-warning: var(--erp-warning);
+    --bs-warning-rgb: 180, 83, 9;
     --bs-danger: var(--erp-danger);
+    --bs-danger-rgb: 185, 28, 28;
     --bs-info: var(--erp-info);
+    --bs-info-rgb: 3, 105, 161;
     --bs-body-bg: var(--erp-bg-body);
     --bs-body-color: var(--erp-text-primary);
     --bs-border-color: var(--erp-border-color);

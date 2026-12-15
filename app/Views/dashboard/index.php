@@ -1,8 +1,11 @@
 <?php
-$userName = $userName ?? 'Usuario';
-$userUsuario = $userUsuario ?? '';
-$userRole = $userRole ?? '';
-$csrfToken = $csrfToken ?? '';
+
+declare(strict_types=1);
+
+$userName = (string) ($userName ?? 'Usuario');
+$userUsuario = (string) ($userUsuario ?? '');
+$userRole = (string) ($userRole ?? '');
+$csrfToken = (string) ($csrfToken ?? '');
 ?>
 <!DOCTYPE html>
 <html lang="es">

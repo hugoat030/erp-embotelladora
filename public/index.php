@@ -12,7 +12,18 @@ $dotenv->safeLoad();
 $appConfig = require dirname(__DIR__) . '/config/app.php';
 date_default_timezone_set((string) $appConfig['timezone']);
 
+$sessionSavePath = (string) ($appConfig['session']['save_path'] ?? '');
+if ($sessionSavePath !== '') {
+    if (!is_dir($sessionSavePath)) {
+        @mkdir($sessionSavePath, 0775, true);
+    }
+    if (is_dir($sessionSavePath) && is_writable($sessionSavePath)) {
+        session_save_path($sessionSavePath);
+    }
+}
+
 session_set_cookie_params([
+    'path'     => '/',
     'httponly' => (bool) $appConfig['session']['cookie_httponly'],
     'samesite' => (string) $appConfig['session']['cookie_samesite'],
     'secure'   => (bool) $appConfig['session']['cookie_secure'],
@@ -23,7 +34,12 @@ $basePath = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'])), '/')
 define('BASE_URL', $basePath);
 
 $requestUri = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?? '/';
-$route = '/' . ltrim(substr($requestUri, strlen($basePath)), '/');
+if ($basePath !== '' && stripos($requestUri, $basePath) === 0) {
+    $routePath = substr($requestUri, strlen($basePath));
+} else {
+    $routePath = $requestUri;
+}
+$route = '/' . ltrim($routePath, '/');
 if ($route !== '/' && str_ends_with($route, '/')) {
     $route = rtrim($route, '/');
 }
