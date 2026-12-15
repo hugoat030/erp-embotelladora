@@ -1,0 +1,28 @@
+<?php $userName = $userName ?? 'Usuario'; $userRole = $userRole ?? ''; $csrfToken = $csrfToken ?? ''; ?>
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Panel Principal | ERP Embotelladora</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body class="bg-light">
+    <nav class="navbar navbar-dark bg-primary px-4">
+        <span class="navbar-brand fw-semibold">ERP Embotelladora</span>
+        <div class="d-flex align-items-center text-white gap-3">
+            <span class="small"><?= htmlspecialchars($userName) ?> (<strong><?= htmlspecialchars($userRole) ?></strong>)</span>
+            <form method="POST" action="<?= htmlspecialchars(BASE_URL . '/logout') ?>" class="m-0">
+                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
+                <button type="submit" class="btn btn-outline-light btn-sm">Cerrar sesión</button>
+            </form>
+        </div>
+    </nav>
+
+    <main class="container py-4">
+        <div class="alert alert-success">
+            Sesión iniciada correctamente. Bienvenido al panel de control de la embotelladora.
+        </div>
+    </main>
+</body>
+</html>
