@@ -87,6 +87,10 @@ if (rootEl) {
         });
     });
 
+    window.addEventListener('erp:force-close-modals', () => {
+        isDirty = false;
+    });
+
     const tabla = createServerTable({
         endpoint: `${baseUrl}/configuracion/empresas/listar`,
         tbody,

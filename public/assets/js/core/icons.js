@@ -79,6 +79,10 @@ export const ICONS = Object.freeze({
     // Contacto y soporte
     correo: 'bi bi-envelope',
     telefono: 'bi bi-telephone',
+    enlace: 'bi bi-link-45deg',
+    copiar: 'bi bi-clipboard-check',
+    whatsapp: 'bi bi-whatsapp',
+    enviar: 'bi bi-send',
 });
 
 /**

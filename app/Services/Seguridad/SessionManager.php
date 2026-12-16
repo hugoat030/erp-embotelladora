@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Seguridad;
 
+use App\Repositories\Configuracion\AlmacenRepository;
 use App\Repositories\Seguridad\SessionRepository;
 use DateTimeImmutable;
 
@@ -11,16 +12,19 @@ class SessionManager
 {
     private SessionRepository $sessionRepository;
     private PermisoResolverService $permisoResolver;
+    private AlmacenRepository $almacenRepository;
     private AuditLogger $auditLogger;
 
     public function __construct(
         ?SessionRepository $sessionRepository = null,
         ?AuditLogger $auditLogger = null,
-        ?PermisoResolverService $permisoResolver = null
+        ?PermisoResolverService $permisoResolver = null,
+        ?AlmacenRepository $almacenRepository = null
     ) {
         $this->sessionRepository = $sessionRepository ?? new SessionRepository();
         $this->auditLogger = $auditLogger ?? new AuditLogger();
         $this->permisoResolver = $permisoResolver ?? new PermisoResolverService();
+        $this->almacenRepository = $almacenRepository ?? new AlmacenRepository();
     }
 
     /**
@@ -56,28 +60,44 @@ class SessionManager
         $_SESSION['csrf_token']             = bin2hex(random_bytes(32));
 
         $permisosVersion = (int) ($user['permisos_version'] ?? 1);
-        $this->refrescarContextoPermisosEnSesion($usuarioId, $permisosVersion);
+        $accesoTodosAlmacenes = (bool) ($user['acceso_todos_almacenes'] ?? true);
+        $this->refrescarContextoPermisosEnSesion($usuarioId, $permisosVersion, $accesoTodosAlmacenes);
     }
 
     /**
-     * Recalcula y sincroniza en `$_SESSION` los cargos activos, permisos efectivos y versión del usuario.
+     * Recalcula y sincroniza en `$_SESSION` los cargos activos, permisos efectivos,
+     * próxima caducidad temporal y alcance de almacenes físicos del usuario.
      *
      * @return array<string, mixed>
      */
-    public function refrescarContextoPermisosEnSesion(int $usuarioId, int $permisosVersion): array
-    {
+    public function refrescarContextoPermisosEnSesion(
+        int $usuarioId,
+        int $permisosVersion,
+        ?bool $accesoTodosAlmacenes = null
+    ): array {
         $contexto = $this->permisoResolver->resolverContextoUsuario($usuarioId);
         $principal = $contexto['cargo_principal'];
 
-        $_SESSION['cargo_id']               = $principal !== null ? (int) $principal['id'] : 0;
-        $_SESSION['user_cargo_ids']         = $contexto['cargo_ids'];
-        $_SESSION['user_cargo_codigos']     = $contexto['cargo_codigos'];
-        $_SESSION['user_cargo_codigo']      = $principal !== null ? (string) $principal['codigo'] : '';
-        $_SESSION['user_role']              = $contexto['roles_resumen'];
-        $_SESSION['user_roles_detalle']     = $contexto['roles_detalle'];
-        $_SESSION['user_es_admin']          = $contexto['es_admin'];
-        $_SESSION['user_permissions']       = $contexto['permisos'];
-        $_SESSION['user_permisos_version']  = max(1, $permisosVersion);
+        if ($accesoTodosAlmacenes === null) {
+            $accesoTodosAlmacenes = (bool) ($_SESSION['user_acceso_todos_almacenes'] ?? true);
+        }
+
+        $almacenIds = $accesoTodosAlmacenes
+            ? []
+            : $this->almacenRepository->obtenerIdsAsignadosUsuario($usuarioId);
+
+        $_SESSION['cargo_id']                    = $principal !== null ? (int) $principal['id'] : 0;
+        $_SESSION['user_cargo_ids']              = $contexto['cargo_ids'];
+        $_SESSION['user_cargo_codigos']          = $contexto['cargo_codigos'];
+        $_SESSION['user_cargo_codigo']           = $principal !== null ? (string) $principal['codigo'] : '';
+        $_SESSION['user_role']                   = $contexto['roles_resumen'];
+        $_SESSION['user_roles_detalle']          = $contexto['roles_detalle'];
+        $_SESSION['user_es_admin']               = $contexto['es_admin'];
+        $_SESSION['user_permissions']            = $contexto['permisos'];
+        $_SESSION['user_permisos_version']       = max(1, $permisosVersion);
+        $_SESSION['user_permisos_next_expiry']   = $contexto['proxima_expiracion_ts'];
+        $_SESSION['user_acceso_todos_almacenes'] = $accesoTodosAlmacenes;
+        $_SESSION['user_almacen_ids']            = $almacenIds;
 
         return $contexto;
     }
@@ -193,18 +213,40 @@ class SessionManager
             ];
         }
 
-        // Sincronizar matriz RBAC efectiva (multi-rol + excepciones) en O(1) si cambió `usuarios.permisos_version`
+        // Sincronizar matriz RBAC efectiva (multi-rol + excepciones + almacenes) en O(1)
+        // si cambió `usuarios.permisos_version` o venció alguna excepción temporal (`expira_at`)
         $usuarioId = (int) $registro['usuario_id'];
         $versionDb = max(1, (int) ($registro['usuario_permisos_version'] ?? 1));
         $versionSesion = (int) ($_SESSION['user_permisos_version'] ?? 0);
         $versionCambio = $versionSesion !== $versionDb;
+        $nextExpiry = isset($_SESSION['user_permisos_next_expiry']) ? (int) $_SESSION['user_permisos_next_expiry'] : 0;
+        $excepcionVencio = $nextExpiry > 0 && time() >= $nextExpiry;
+        $accesoTodosAlmacenes = (bool) ($registro['acceso_todos_almacenes'] ?? true);
+
         $sesionIncompleta = !isset($_SESSION['user_permissions'])
             || !is_array($_SESSION['user_permissions'])
             || !isset($_SESSION['user_cargo_ids'])
-            || !is_array($_SESSION['user_cargo_ids']);
+            || !is_array($_SESSION['user_cargo_ids'])
+            || !isset($_SESSION['user_almacen_ids'])
+            || !is_array($_SESSION['user_almacen_ids']);
 
-        if ($versionCambio || $sesionIncompleta) {
-            $this->refrescarContextoPermisosEnSesion($usuarioId, $versionDb);
+        if ($versionCambio || $excepcionVencio || $sesionIncompleta) {
+            $permisosAntes = is_array($_SESSION['user_permissions'] ?? null) ? $_SESSION['user_permissions'] : [];
+            $nuevoContexto = $this->refrescarContextoPermisosEnSesion($usuarioId, $versionDb, $accesoTodosAlmacenes);
+            if ($excepcionVencio) {
+                $this->auditLogger->registrar(
+                    'EXCEPCION_PERMISO_EXPIRADA',
+                    'usuarios',
+                    $usuarioId,
+                    ['permisos' => $permisosAntes],
+                    [
+                        'usuario'  => (string) $registro['usuario'],
+                        'permisos' => $nuevoContexto['permisos'],
+                    ],
+                    $usuarioId,
+                    (int) $registro['empresa_id']
+                );
+            }
         }
 
         $_SESSION['debe_cambiar_clave'] = (bool) ($registro['debe_cambiar_clave'] ?? false);
@@ -218,7 +260,7 @@ class SessionManager
             'session_id'         => (int) $registro['id'],
             'remaining_seconds'  => max(0, $timeoutSeconds - $transcurridos),
             'permisos_version'   => $versionDb,
-            'permisos_cambiaron' => $versionCambio,
+            'permisos_cambiaron' => $versionCambio || $excepcionVencio,
         ];
     }
 

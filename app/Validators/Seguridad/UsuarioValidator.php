@@ -54,10 +54,7 @@ class UsuarioValidator
             $cargoPrincipalId = $cargoIds[0];
         }
 
-        $password = (string) ($input['password_temporal'] ?? '');
-        $debeCambiarClave = array_key_exists('debe_cambiar_clave', $input)
-            ? filter_var($input['debe_cambiar_clave'], FILTER_VALIDATE_BOOLEAN)
-            : true;
+        $vigenciaHoras = (int) ($input['vigencia_horas'] ?? 24);
         $accesoTodosAlmacenes = array_key_exists('acceso_todos_almacenes', $input)
             ? filter_var($input['acceso_todos_almacenes'], FILTER_VALIDATE_BOOLEAN)
             : true;
@@ -132,11 +129,8 @@ class UsuarioValidator
             $errors['almacen_ids'] = 'Selecciona al menos un almacén o activa el acceso a todos los almacenes.';
         }
 
-        if (!$esEdicion) {
-            $errPass = $this->validarPoliticaClave($password);
-            if ($errPass !== null) {
-                $errors['password_temporal'] = $errPass;
-            }
+        if (!$esEdicion && !in_array($vigenciaHoras, [24, 48], true)) {
+            $errors['vigencia_horas'] = 'La vigencia del enlace debe ser de 24 o 48 horas.';
         }
 
         return [
@@ -153,8 +147,7 @@ class UsuarioValidator
                 'cargo_id'               => $cargoPrincipalId,
                 'cargo_principal_id'     => $cargoPrincipalId,
                 'cargo_ids'              => $cargoIds,
-                'password_temporal'      => $password,
-                'debe_cambiar_clave'     => $debeCambiarClave,
+                'vigencia_horas'         => in_array($vigenciaHoras, [24, 48], true) ? $vigenciaHoras : 24,
                 'acceso_todos_almacenes' => $accesoTodosAlmacenes,
                 'almacen_ids'            => $almacenIds,
             ],
@@ -164,14 +157,15 @@ class UsuarioValidator
     }
 
     /**
-     * Valida el guardado de excepciones individuales (`PERMITIR` / `DENEGAR`) de un usuario.
+     * Valida el guardado de excepciones individuales (`PERMITIR` / `DENEGAR`) de un usuario,
+     * incluyendo caducidad temporal opcional (`expira_at`).
      *
      * @param array<string, mixed> $input
      * @return array{
      *     valid: bool,
      *     data: array{
      *         usuario_id: int,
-     *         excepciones: array<int, array{permiso_id: int, tipo: string, motivo: ?string}>,
+     *         excepciones: array<int, array{permiso_id: int, tipo: string, motivo: ?string, expira_at: ?string}>,
      *         motivo: ?string
      *     },
      *     errors: array<string, string>,
@@ -183,6 +177,7 @@ class UsuarioValidator
         $usuarioId = (int) ($input['usuario_id'] ?? 0);
         $motivoRaw = trim((string) ($input['motivo'] ?? ''));
         $motivo = $motivoRaw !== '' ? mb_substr($motivoRaw, 0, 200, 'UTF-8') : null;
+        $ahora = new \DateTimeImmutable('now');
 
         $errors = [];
         if ($usuarioId <= 0) {
@@ -207,11 +202,33 @@ class UsuarioValidator
                     $errors['excepciones'] = 'Tipo de excepción no permitido (use PERMITIR o DENEGAR).';
                     break;
                 }
+
+                $expiraRaw = trim((string) ($item['expira_at'] ?? ''));
+                $expiraDb = null;
+                if ($expiraRaw !== '') {
+                    $normalizado = str_replace('T', ' ', $expiraRaw);
+                    if (preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/', $normalizado)) {
+                        $normalizado .= ':00';
+                    }
+                    try {
+                        $dtExpira = new \DateTimeImmutable($normalizado);
+                        if ($dtExpira <= $ahora) {
+                            $errors['expira_at'] = 'La fecha y hora de caducidad de una excepción temporal debe ser futura.';
+                            break;
+                        }
+                        $expiraDb = $dtExpira->format('Y-m-d H:i:s');
+                    } catch (\Throwable) {
+                        $errors['expira_at'] = 'El formato de fecha y hora de caducidad no es válido.';
+                        break;
+                    }
+                }
+
                 $motivoItemRaw = trim((string) ($item['motivo'] ?? ''));
                 $excepciones[$permisoId] = [
                     'permiso_id' => $permisoId,
                     'tipo'       => $tipo,
                     'motivo'     => $motivoItemRaw !== '' ? mb_substr($motivoItemRaw, 0, 200, 'UTF-8') : null,
+                    'expira_at'  => $expiraDb,
                 ];
             }
         }
@@ -256,12 +273,12 @@ class UsuarioValidator
     }
 
     /**
-     * Valida el restablecimiento administrativo de contraseña temporal.
+     * Valida la generación de un enlace de recuperación de acceso (24h o 48h).
      *
      * @param array<string, mixed> $input
      * @return array{
      *     valid: bool,
-     *     data: array{id: int, password_temporal: string, debe_cambiar_clave: bool},
+     *     data: array{id: int, vigencia_horas: int},
      *     errors: array<string, string>,
      *     message: ?string
      * }
@@ -269,45 +286,76 @@ class UsuarioValidator
     public function validateResetClave(array $input): array
     {
         $id = (int) ($input['id'] ?? 0);
-        $password = (string) ($input['password_temporal'] ?? '');
-        $confirmar = (string) ($input['confirmar_password'] ?? '');
-        $debeCambiarClave = array_key_exists('debe_cambiar_clave', $input)
-            ? filter_var($input['debe_cambiar_clave'], FILTER_VALIDATE_BOOLEAN)
-            : true;
-
+        $vigenciaHoras = (int) ($input['vigencia_horas'] ?? 24);
         $errors = [];
 
         if ($id <= 0) {
             $errors['id'] = 'El usuario especificado no es válido.';
         }
 
-        $errPass = $this->validarPoliticaClave($password);
-        if ($errPass !== null) {
-            $errors['password_temporal'] = $errPass;
-        }
-
-        if ($confirmar === '') {
-            $errors['confirmar_password'] = 'Confirma la contraseña temporal.';
-        } elseif ($password !== '' && !hash_equals($password, $confirmar)) {
-            $errors['confirmar_password'] = 'La confirmación no coincide con la contraseña temporal.';
+        if (!in_array($vigenciaHoras, [24, 48], true)) {
+            $errors['vigencia_horas'] = 'La vigencia del enlace debe ser de 24 o 48 horas.';
         }
 
         return [
             'valid'   => empty($errors),
             'data'    => [
-                'id'                 => $id,
-                'password_temporal'  => $password,
-                'debe_cambiar_clave' => $debeCambiarClave,
+                'id'             => $id,
+                'vigencia_horas' => in_array($vigenciaHoras, [24, 48], true) ? $vigenciaHoras : 24,
             ],
             'errors'  => $errors,
-            'message' => empty($errors) ? null : (reset($errors) ?: 'Revisa la contraseña temporal.'),
+            'message' => empty($errors) ? null : (reset($errors) ?: 'Revisa los datos ingresados.'),
+        ];
+    }
+
+    /**
+     * Valida la configuración de contraseña personal al abrir un enlace de activación.
+     *
+     * @param array<string, mixed> $input
+     * @return array{
+     *     valid: bool,
+     *     data: array{token: string, clave_nueva: string},
+     *     errors: array<string, string>,
+     *     message: ?string
+     * }
+     */
+    public function validateActivarCuenta(array $input): array
+    {
+        $token = trim((string) ($input['token'] ?? ''));
+        $claveNueva = (string) ($input['clave_nueva'] ?? '');
+        $confirmar = (string) ($input['confirmar_clave'] ?? '');
+        $errors = [];
+
+        if (!preg_match('/^[a-f0-9]{64}$/i', $token)) {
+            $errors['token'] = 'El enlace de activación no es válido.';
+        }
+
+        $errPass = $this->validarPoliticaClave($claveNueva);
+        if ($errPass !== null) {
+            $errors['clave_nueva'] = $errPass;
+        }
+
+        if ($confirmar === '') {
+            $errors['confirmar_clave'] = 'Confirma tu nueva contraseña.';
+        } elseif ($claveNueva !== '' && !hash_equals($claveNueva, $confirmar)) {
+            $errors['confirmar_clave'] = 'La confirmación no coincide con la nueva contraseña.';
+        }
+
+        return [
+            'valid'   => empty($errors),
+            'data'    => [
+                'token'       => $token,
+                'clave_nueva' => $claveNueva,
+            ],
+            'errors'  => $errors,
+            'message' => empty($errors) ? null : (reset($errors) ?: 'Revisa la contraseña ingresada.'),
         ];
     }
 
     private function validarPoliticaClave(string $password): ?string
     {
         if ($password === '') {
-            return 'Ingresa una contraseña temporal.';
+            return 'Ingresa una contraseña.';
         }
         if (strlen($password) < 8) {
             return 'La contraseña debe tener al menos 8 caracteres.';

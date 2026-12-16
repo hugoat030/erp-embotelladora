@@ -177,3 +177,4 @@ $permisosUi = [
 <?php require __DIR__ . '/partials/_modal_usuario.php'; ?>
 <?php require __DIR__ . '/partials/_modal_permisos_usuario.php'; ?>
 <?php require __DIR__ . '/partials/_modal_reset_clave.php'; ?>
+<?php require __DIR__ . '/partials/_modal_enlace_activacion.php'; ?>

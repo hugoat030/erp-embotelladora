@@ -13,6 +13,7 @@ class ForcePasswordChangeMiddleware implements MiddlewareInterface
         '/mi-cuenta/cambiar-clave',
         '/logout',
         '/sesion/ping',
+        '/sesion/estado',
     ];
 
     public function handle(string $route, string $method, array $options = []): void

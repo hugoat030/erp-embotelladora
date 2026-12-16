@@ -7,7 +7,9 @@ namespace App\Services\Seguridad;
 use App\Core\Database;
 use App\Repositories\Seguridad\PermisoRepository;
 use App\Repositories\Seguridad\UsuarioRolPermisoRepository;
+use DateTimeImmutable;
 use PDO;
+use Throwable;
 
 class PermisoResolverService
 {
@@ -49,7 +51,8 @@ class PermisoResolverService
      *     roles_resumen: string,
      *     roles_detalle: string,
      *     permisos: array<int, string>,
-     *     es_admin: bool
+     *     es_admin: bool,
+     *     proxima_expiracion_ts: ?int
      * }
      */
     public function resolverContextoUsuario(int $usuarioId): array
@@ -75,20 +78,21 @@ class PermisoResolverService
 
         if (empty($cargosActivos)) {
             return [
-                'cargos'          => [],
-                'cargo_ids'       => [],
-                'cargo_codigos'   => [],
-                'cargo_principal' => null,
-                'roles_resumen'   => '',
-                'roles_detalle'   => '',
-                'permisos'        => [],
-                'es_admin'        => false,
+                'cargos'                => [],
+                'cargo_ids'             => [],
+                'cargo_codigos'         => [],
+                'cargo_principal'       => null,
+                'roles_resumen'         => '',
+                'roles_detalle'         => '',
+                'permisos'              => [],
+                'es_admin'              => false,
+                'proxima_expiracion_ts' => null,
             ];
         }
 
         $catalogo = $this->permisoRepository->listarTodos();
         $heredadosRaw = $this->rolPermisoRepository->obtenerPermisosHeredadosDetallado($usuarioId);
-        $excepcionesRaw = $this->rolPermisoRepository->obtenerExcepcionesUsuario($usuarioId);
+        $excepcionesRaw = $this->rolPermisoRepository->obtenerExcepcionesUsuario($usuarioId, true);
 
         $heredadosSet = [];
         foreach ($heredadosRaw as $row) {
@@ -97,6 +101,7 @@ class PermisoResolverService
 
         $permitirSet = [];
         $denegarSet = [];
+        $proximaExpiracionTs = null;
         foreach ($excepcionesRaw as $exc) {
             $codigo = (string) $exc['codigo'];
             $tipo = strtoupper((string) $exc['tipo']);
@@ -104,6 +109,16 @@ class PermisoResolverService
                 $permitirSet[$codigo] = true;
             } elseif ($tipo === 'DENEGAR') {
                 $denegarSet[$codigo] = true;
+            }
+            if (!empty($exc['expira_at'])) {
+                try {
+                    $ts = (new DateTimeImmutable((string) $exc['expira_at']))->getTimestamp();
+                    if ($proximaExpiracionTs === null || $ts < $proximaExpiracionTs) {
+                        $proximaExpiracionTs = $ts;
+                    }
+                } catch (Throwable) {
+                    // Ignorar formato inválido
+                }
             }
         }
 
@@ -153,14 +168,15 @@ class PermisoResolverService
         }
 
         return [
-            'cargos'          => $cargosActivos,
-            'cargo_ids'       => $cargoIds,
-            'cargo_codigos'   => $cargoCodigos,
-            'cargo_principal' => $cargoPrincipal,
-            'roles_resumen'   => $rolesResumen,
-            'roles_detalle'   => $rolesDetalle,
-            'permisos'        => $permisosEfectivos,
-            'es_admin'        => $esAdmin,
+            'cargos'                => $cargosActivos,
+            'cargo_ids'             => $cargoIds,
+            'cargo_codigos'         => $cargoCodigos,
+            'cargo_principal'       => $cargoPrincipal,
+            'roles_resumen'         => $rolesResumen,
+            'roles_detalle'         => $rolesDetalle,
+            'permisos'              => $permisosEfectivos,
+            'es_admin'              => $esAdmin,
+            'proxima_expiracion_ts' => $proximaExpiracionTs,
         ];
     }
 
@@ -169,7 +185,7 @@ class PermisoResolverService
      *
      * @return array{
      *     modulos: array<int, array<string, mixed>>,
-     *     resumen: array{total_catalogo: int, heredados: int, permitir: int, denegar: int, efectivos: int},
+     *     resumen: array{total_catalogo: int, heredados: int, permitir: int, denegar: int, temporales: int, efectivos: int},
      *     permisos_protegidos_denegar: array<int, int>
      * }
      */
@@ -179,7 +195,7 @@ class PermisoResolverService
     ): array {
         $catalogo = $this->permisoRepository->listarTodos();
         $heredadosRaw = $this->rolPermisoRepository->obtenerPermisosHeredadosDetallado($usuarioId);
-        $excepcionesRaw = $this->rolPermisoRepository->obtenerExcepcionesUsuario($usuarioId);
+        $excepcionesRaw = $this->rolPermisoRepository->obtenerExcepcionesUsuario($usuarioId, true);
 
         $rolesPorPermisoId = [];
         foreach ($heredadosRaw as $row) {
@@ -189,9 +205,25 @@ class PermisoResolverService
 
         $excepcionPorPermisoId = [];
         foreach ($excepcionesRaw as $exc) {
+            $expiraDb = !empty($exc['expira_at']) ? (string) $exc['expira_at'] : null;
+            $expiraInput = '';
+            $expiraUi = '';
+            if ($expiraDb !== null) {
+                try {
+                    $dt = new DateTimeImmutable($expiraDb);
+                    $expiraInput = $dt->format('Y-m-d\TH:i');
+                    $expiraUi = $dt->format('d/m/Y H:i');
+                } catch (Throwable) {
+                    $expiraDb = null;
+                }
+            }
+
             $excepcionPorPermisoId[(int) $exc['permiso_id']] = [
-                'tipo'   => strtoupper((string) $exc['tipo']),
-                'motivo' => $exc['motivo'] !== null ? (string) $exc['motivo'] : '',
+                'tipo'         => strtoupper((string) $exc['tipo']),
+                'motivo'       => $exc['motivo'] !== null ? (string) $exc['motivo'] : '',
+                'expira_at'    => $expiraInput,
+                'expira_at_db' => $expiraDb,
+                'expira_at_ui' => $expiraUi,
             ];
         }
 
@@ -203,6 +235,7 @@ class PermisoResolverService
         $countHeredados = 0;
         $countPermitir = 0;
         $countDenegar = 0;
+        $countTemporales = 0;
 
         foreach ($catalogo as $p) {
             $pid = (int) $p['id'];
@@ -222,6 +255,9 @@ class PermisoResolverService
                 $countPermitir++;
             } elseif ($estadoExcepcion === 'DENEGAR') {
                 $countDenegar++;
+            }
+            if ($excData !== null && !empty($excData['expira_at_db'])) {
+                $countTemporales++;
             }
 
             $bloqueadoDenegar = $protegerAdminCore && in_array($codigo, self::PERMISOS_PROTEGIDOS_ADMIN, true);
@@ -255,6 +291,9 @@ class PermisoResolverService
                 'roles_origen'      => $rolesOrigen,
                 'excepcion'         => $estadoExcepcion,
                 'motivo'            => $excData['motivo'] ?? '',
+                'expira_at'         => $excData['expira_at'] ?? '',
+                'expira_at_db'      => $excData['expira_at_db'] ?? null,
+                'expira_at_ui'      => $excData['expira_at_ui'] ?? '',
                 'efectivo'          => isset($efectivosSet[$codigo]),
                 'bloqueado_denegar' => $bloqueadoDenegar,
             ];
@@ -273,6 +312,7 @@ class PermisoResolverService
                 'heredados'      => $countHeredados,
                 'permitir'       => $countPermitir,
                 'denegar'        => $countDenegar,
+                'temporales'     => $countTemporales,
                 'efectivos'      => count($efectivosSet),
             ],
             'permisos_protegidos_denegar' => $protegidosDenegar,

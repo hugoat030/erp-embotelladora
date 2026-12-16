@@ -203,9 +203,10 @@ class AuthService
                 'celular'            => $registro['celular'],
                 'cargo_codigo'       => $principal !== null ? (string) $principal['codigo'] : (string) ($registro['cargo_codigo'] ?? ''),
                 'cargo_nombre'       => $contextoRoles['roles_resumen'],
-                'roles_detalle'      => $contextoRoles['roles_detalle'],
-                'permisos_version'   => (int) ($registro['permisos_version'] ?? 1),
-                'debe_cambiar_clave' => (bool) $registro['debe_cambiar_clave'],
+                'roles_detalle'          => $contextoRoles['roles_detalle'],
+                'acceso_todos_almacenes' => (bool) ($registro['acceso_todos_almacenes'] ?? true),
+                'permisos_version'       => (int) ($registro['permisos_version'] ?? 1),
+                'debe_cambiar_clave'     => (bool) $registro['debe_cambiar_clave'],
             ],
         ];
     }

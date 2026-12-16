@@ -170,16 +170,15 @@ class UsuarioController
         $validation = $validator->validateResetClave($input);
 
         if (!$validation['valid']) {
-            Response::json(false, $validation['message'] ?? 'Revisa la contraseña ingresada.', [], $validation['errors'], null, 422);
+            Response::json(false, $validation['message'] ?? 'Revisa los datos ingresados.', [], $validation['errors'], null, 422);
         }
 
         try {
             $service = new UsuarioService();
-            $resultado = $service->resetearClave(
+            $resultado = $service->generarEnlaceRecuperacion(
                 $empresaId,
                 $validation['data']['id'],
-                $validation['data']['password_temporal'],
-                $validation['data']['debe_cambiar_clave'],
+                $validation['data']['vigencia_horas'],
                 $actorId
             );
 
@@ -189,8 +188,8 @@ class UsuarioController
 
             Response::json(true, $resultado['message'], $resultado['data']);
         } catch (Throwable $e) {
-            $this->logError('Error al restablecer clave de usuario: ' . $e->getMessage());
-            Response::json(false, 'No se pudo restablecer la contraseña del usuario.', [], [], null, 500);
+            $this->logError('Error al generar enlace de recuperación: ' . $e->getMessage());
+            Response::json(false, 'No se pudo generar el enlace de recuperación.', [], [], null, 500);
         }
     }
 

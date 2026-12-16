@@ -43,6 +43,7 @@ class AuthController
             $estado = (string) ($_GET['estado'] ?? '');
             $notice = match ($estado) {
                 'sesion_cerrada'  => ['tipo' => 'exito', 'mensaje' => 'Has cerrado sesión correctamente.'],
+                'cuenta_activada' => ['tipo' => 'exito', 'mensaje' => '¡Tu contraseña personal se configuró correctamente! Ya puedes iniciar sesión.'],
                 'sesion_expirada' => ['tipo' => 'advertencia', 'mensaje' => 'Tu sesión expiró por inactividad. Inicia sesión nuevamente.'],
                 'sesion_revocada' => ['tipo' => 'advertencia', 'mensaje' => 'Tu sesión fue cerrada desde otro dispositivo o por el Administrador.'],
                 default           => null,

@@ -6,11 +6,13 @@ namespace App\Services\Seguridad;
 
 use App\Core\Database;
 use App\Repositories\Configuracion\AlmacenRepository;
+use App\Repositories\Seguridad\ActivationTokenRepository;
 use App\Repositories\Seguridad\CargoRepository;
 use App\Repositories\Seguridad\PermisoRepository;
 use App\Repositories\Seguridad\SessionRepository;
 use App\Repositories\Seguridad\UsuarioRepository;
 use App\Repositories\Seguridad\UsuarioRolPermisoRepository;
+use App\Services\Configuracion\BrandingService;
 use DateTimeImmutable;
 use PDO;
 use Throwable;
@@ -26,6 +28,9 @@ class UsuarioService
     private AlmacenRepository $almacenRepository;
     private SessionRepository $sessionRepository;
     private SessionManager $sessionManager;
+    private ActivationTokenRepository $activationTokenRepository;
+    private ActivacionService $activacionService;
+    private BrandingService $brandingService;
     private AuditLogger $auditLogger;
 
     public function __construct(
@@ -38,7 +43,10 @@ class UsuarioService
         ?AlmacenRepository $almacenRepository = null,
         ?UsuarioRolPermisoRepository $rolPermisoRepository = null,
         ?PermisoRepository $permisoRepository = null,
-        ?PermisoResolverService $permisoResolver = null
+        ?PermisoResolverService $permisoResolver = null,
+        ?ActivationTokenRepository $activationTokenRepository = null,
+        ?ActivacionService $activacionService = null,
+        ?BrandingService $brandingService = null
     ) {
         $this->pdo = $pdo ?? Database::getConnection();
         $this->usuarioRepository = $usuarioRepository ?? new UsuarioRepository($this->pdo);
@@ -49,7 +57,17 @@ class UsuarioService
         $this->almacenRepository = $almacenRepository ?? new AlmacenRepository($this->pdo);
         $this->sessionRepository = $sessionRepository ?? new SessionRepository($this->pdo);
         $this->auditLogger = $auditLogger ?? new AuditLogger();
-        $this->sessionManager = $sessionManager ?? new SessionManager($this->sessionRepository, $this->auditLogger, $this->permisoResolver);
+        $this->sessionManager = $sessionManager ?? new SessionManager($this->sessionRepository, $this->auditLogger, $this->permisoResolver, $this->almacenRepository);
+        $this->activationTokenRepository = $activationTokenRepository ?? new ActivationTokenRepository($this->pdo);
+        $this->activacionService = $activacionService ?? new ActivacionService(
+            $this->activationTokenRepository,
+            $this->usuarioRepository,
+            $this->sessionRepository,
+            $this->permisoResolver,
+            $this->auditLogger,
+            $this->pdo
+        );
+        $this->brandingService = $brandingService ?? new BrandingService(null, null, $this->auditLogger, $this->pdo);
     }
 
     /**
@@ -73,6 +91,7 @@ class UsuarioService
         $userIds = array_map(static fn (array $r): int => (int) $r['id'], $resultado['items']);
         $cargosPorUsuario = $this->rolPermisoRepository->obtenerCargosPorUsuarios($userIds);
         $excPorUsuario = $this->rolPermisoRepository->obtenerResumenExcepcionesPorUsuarios($userIds);
+        $tokensPorUsuario = $this->activationTokenRepository->obtenerUltimoPendientePorUsuarios($userIds);
 
         $items = [];
         foreach ($resultado['items'] as $row) {
@@ -123,7 +142,21 @@ class UsuarioService
                 }
             }
 
-            $exc = $excPorUsuario[$uid] ?? ['permitir' => 0, 'denegar' => 0, 'total' => 0];
+            $exc = $excPorUsuario[$uid] ?? ['permitir' => 0, 'denegar' => 0, 'temporales' => 0, 'total' => 0];
+            $tokPend = $tokensPorUsuario[$uid] ?? null;
+            $activacionEstado = 'NINGUNA';
+            $activacionTipo = '';
+            $activacionExpiraUi = '';
+            if ($tokPend !== null) {
+                $activacionTipo = (string) ($tokPend['tipo'] ?? 'ALTA');
+                $activacionExpiraUi = self::formatearFechaUi((string) $tokPend['expira_at']);
+                try {
+                    $dtExp = new DateTimeImmutable((string) $tokPend['expira_at']);
+                    $activacionEstado = $dtExp > $ahora ? 'PENDIENTE' : 'VENCIDA';
+                } catch (Throwable) {
+                    $activacionEstado = 'VENCIDA';
+                }
+            }
 
             $items[] = [
                 'id'                     => $uid,
@@ -145,7 +178,11 @@ class UsuarioService
                 'roles_detalle'          => implode(', ', $nombresCargos),
                 'excepciones_permitir'   => $exc['permitir'],
                 'excepciones_denegar'    => $exc['denegar'],
+                'excepciones_temporales' => $exc['temporales'],
                 'excepciones_total'      => $exc['total'],
+                'activacion_estado'      => $activacionEstado,
+                'activacion_tipo'        => $activacionTipo,
+                'activacion_expira_ui'   => $activacionExpiraUi,
                 'estado'                 => (string) $row['estado'],
                 'acceso_todos_almacenes' => (bool) ($row['acceso_todos_almacenes'] ?? true),
                 'almacen_ids'            => $almacenIds,
@@ -256,7 +293,9 @@ class UsuarioService
             ];
         }
 
-        $passwordHash = password_hash((string) $data['password_temporal'], PASSWORD_DEFAULT);
+        $vigenciaHoras = (int) ($data['vigencia_horas'] ?? ActivacionService::VIGENCIA_DEFECTO);
+        // Hash aleatorio inusable hasta que el usuario configure su clave personal vía enlace de un solo uso
+        $passwordHash = password_hash(bin2hex(random_bytes(32)), PASSWORD_DEFAULT);
 
         $this->pdo->beginTransaction();
         try {
@@ -272,13 +311,14 @@ class UsuarioService
                 'correo'                 => $data['correo'],
                 'celular'                => $data['celular'],
                 'acceso_todos_almacenes' => $accesoTodos,
-                'debe_cambiar_clave'     => (bool) $data['debe_cambiar_clave'],
+                'debe_cambiar_clave'     => true,
                 'created_by'             => $actorId,
             ]);
             $this->rolPermisoRepository->sincronizarCargosUsuario($nuevoId, $cargoIdsValidos, $cargoPrincipalId, $actorId);
             if (!$accesoTodos) {
                 $this->almacenRepository->sincronizarAlmacenesUsuario($nuevoId, $almacenIdsValidos, $actorId);
             }
+            $enlace = $this->activacionService->emitirEnlace($empresaId, $nuevoId, 'ALTA', $vigenciaHoras, $actorId);
             $this->pdo->commit();
         } catch (Throwable $e) {
             if ($this->pdo->inTransaction()) {
@@ -288,6 +328,8 @@ class UsuarioService
         }
 
         $cargoCodigos = array_map(static fn (array $c): string => (string) $c['codigo'], $cargosValidos);
+        $cargoNombres = array_map(static fn (array $c): string => (string) $c['nombre'], $cargosValidos);
+        $nombreCompleto = trim((string) $data['nombres'] . ' ' . (string) $data['apellidos']);
 
         $this->auditLogger->registrar(
             'CREAR_USUARIO',
@@ -296,7 +338,7 @@ class UsuarioService
             null,
             [
                 'usuario'                => (string) $data['usuario'],
-                'nombre_completo'        => trim((string) $data['nombres'] . ' ' . (string) $data['apellidos']),
+                'nombre_completo'        => $nombreCompleto,
                 'documento_tipo'         => $docTipo,
                 'documento_numero'       => $docNum,
                 'cargo_principal_id'     => $cargoPrincipalId,
@@ -304,17 +346,39 @@ class UsuarioService
                 'cargo_codigos'          => $cargoCodigos,
                 'acceso_todos_almacenes' => $accesoTodos,
                 'almacen_ids'            => $almacenIdsValidos,
-                'debe_cambiar_clave'     => (bool) $data['debe_cambiar_clave'],
+                'activacion_metodo'      => 'ENLACE_UNICO',
+                'vigencia_horas'         => $enlace['vigencia_horas'],
+                'activacion_expira_at'   => $enlace['expira_at_db'],
             ],
             $actorId,
             $empresaId
         );
 
+        $branding = $this->brandingService->obtenerConfiguracion($empresaId);
+
         return [
             'ok'      => true,
-            'message' => sprintf('Usuario "@%s" creado correctamente.', (string) $data['usuario']),
+            'message' => sprintf('Usuario "@%s" creado. Entrega el enlace de activación (vigente %dh).', (string) $data['usuario'], $enlace['vigencia_horas']),
             'errors'  => [],
-            'data'    => ['id' => $nuevoId],
+            'data'    => [
+                'id'             => $nuevoId,
+                'entrega_enlace' => [
+                    'tipo'             => 'ALTA',
+                    'empresa_nombre'   => (string) ($branding['nombre_comercial'] ?? 'ERP Embotelladora'),
+                    'nombre_completo'  => $nombreCompleto,
+                    'usuario'          => (string) $data['usuario'],
+                    'correo'           => $data['correo'] !== null ? (string) $data['correo'] : '',
+                    'celular'          => $data['celular'] !== null ? (string) $data['celular'] : '',
+                    'roles_detalle'    => implode(', ', $cargoNombres),
+                    'url_activacion'   => $enlace['url_activacion'],
+                    'url_login'        => $enlace['url_login'],
+                    'vigencia_horas'   => $enlace['vigencia_horas'],
+                    'expira_at_ui'     => $enlace['expira_at_ui'],
+                    'soporte_nombre'   => (string) ($branding['soporte_nombre'] ?? ''),
+                    'soporte_telefono' => (string) ($branding['soporte_telefono'] ?? ''),
+                    'soporte_correo'   => (string) ($branding['soporte_correo'] ?? ''),
+                ],
+            ],
         ];
     }
 
@@ -414,6 +478,15 @@ class UsuarioService
         sort($antSorted);
         sort($nvoSorted);
         $rolesCambiaron = $antSorted !== $nvoSorted || (int) $actual['cargo_id'] !== $cargoPrincipalId;
+
+        $almAntSorted = $almacenIdsAnteriores;
+        $almNvoSorted = $accesoTodos ? [] : $almacenIdsValidos;
+        sort($almAntSorted);
+        sort($almNvoSorted);
+        $almacenesCambiaron = ((bool) ($actual['acceso_todos_almacenes'] ?? true)) !== $accesoTodos
+            || $almAntSorted !== $almNvoSorted;
+
+        $permisosOAlcanceCambiaron = $rolesCambiaron || $almacenesCambiaron;
         $nuevaVersion = max(1, (int) ($actual['permisos_version'] ?? 1));
 
         $this->pdo->beginTransaction();
@@ -436,7 +509,7 @@ class UsuarioService
                 $accesoTodos ? [] : $almacenIdsValidos,
                 $actorId
             );
-            if ($rolesCambiaron) {
+            if ($permisosOAlcanceCambiaron) {
                 $nuevaVersion = $this->rolPermisoRepository->incrementarVersionPermisosUsuario($usuarioId, $actorId);
             }
             $this->pdo->commit();
@@ -447,11 +520,11 @@ class UsuarioService
             throw $e;
         }
 
-        // Si el usuario se editó a sí mismo, actualizar datos básicos y permisos efectivos en sesión al instante
+        // Si el usuario se editó a sí mismo, actualizar datos básicos, permisos y alcance de almacenes al instante
         if ($usuarioId === $actorId) {
             $_SESSION['user_usuario'] = (string) $data['usuario'];
             $_SESSION['user_name'] = trim((string) $data['nombres'] . ' ' . (string) $data['apellidos']);
-            $this->sessionManager->refrescarContextoPermisosEnSesion($usuarioId, $nuevaVersion);
+            $this->sessionManager->refrescarContextoPermisosEnSesion($usuarioId, $nuevaVersion, $accesoTodos);
         }
 
         $cargoCodigosNuevos = array_map(static fn (array $c): string => (string) $c['codigo'], $cargosValidos);
@@ -495,8 +568,8 @@ class UsuarioService
 
         return [
             'ok'      => true,
-            'message' => $rolesCambiaron
-                ? 'Usuario y roles actualizados. Los cambios de permisos aplican de inmediato.'
+            'message' => $permisosOAlcanceCambiaron
+                ? 'Usuario, roles y alcance actualizados. Los cambios aplican de inmediato.'
                 : 'Datos del usuario actualizados correctamente.',
             'errors'  => [],
             'data'    => ['id' => $usuarioId, 'permisos_version' => $nuevaVersion],
@@ -635,10 +708,15 @@ class UsuarioService
                 ? mb_substr(trim((string) $item['motivo']), 0, 200, 'UTF-8')
                 : ($motivoGlobal !== null && trim($motivoGlobal) !== '' ? mb_substr(trim($motivoGlobal), 0, 200, 'UTF-8') : null);
 
+            $expiraAt = isset($item['expira_at']) && is_string($item['expira_at']) && trim($item['expira_at']) !== ''
+                ? trim($item['expira_at'])
+                : null;
+
             $mapaFinal[$pid] = [
                 'permiso_id' => $pid,
                 'tipo'       => $tipo,
                 'motivo'     => $motivoItem,
+                'expira_at'  => $expiraAt,
             ];
         }
 
@@ -664,18 +742,19 @@ class UsuarioService
                     'data'    => [],
                 ];
             }
-            // Si no hereda `.ver` ni lo tiene en PERMITIR, habilitar `.ver` automáticamente
+            // Si no hereda `.ver` ni lo tiene en PERMITIR, habilitar `.ver` automáticamente con la misma vigencia
             if (!isset($heredadosIds[$verId]) && !isset($mapaFinal[$verId])) {
                 $mapaFinal[$verId] = [
                     'permiso_id' => $verId,
                     'tipo'       => 'PERMITIR',
                     'motivo'     => $exc['motivo'],
+                    'expira_at'  => $exc['expira_at'],
                 ];
             }
         }
 
         // Snapshot ANTES para Auditoría Forense
-        $excepcionesAntesRaw = $this->rolPermisoRepository->obtenerExcepcionesUsuario($usuarioId);
+        $excepcionesAntesRaw = $this->rolPermisoRepository->obtenerExcepcionesUsuario($usuarioId, true);
         $contextoAntes = $this->permisoResolver->resolverContextoUsuario($usuarioId);
         $permitirAntes = [];
         $denegarAntes = [];
@@ -708,12 +787,16 @@ class UsuarioService
         $contextoDespues = $this->permisoResolver->resolverContextoUsuario($usuarioId);
         $permitirDespues = [];
         $denegarDespues = [];
+        $temporalesDespues = [];
         foreach ($listaGuardar as $e) {
             $codigo = (string) $porId[$e['permiso_id']]['codigo'];
             if ($e['tipo'] === 'PERMITIR') {
                 $permitirDespues[] = $codigo;
             } else {
                 $denegarDespues[] = $codigo;
+            }
+            if (!empty($e['expira_at'])) {
+                $temporalesDespues[$codigo] = (string) $e['expira_at'];
             }
         }
         sort($permitirDespues);
@@ -735,13 +818,14 @@ class UsuarioService
                 'total_efectivos'      => count($contextoAntes['permisos']),
             ],
             [
-                'usuario'              => (string) $usuario['usuario'],
-                'excepciones_permitir' => $permitirDespues,
-                'excepciones_denegar'  => $denegarDespues,
-                'permisos'             => $contextoDespues['permisos'],
-                'total_efectivos'      => count($contextoDespues['permisos']),
-                'motivo'               => $motivoGlobal,
-                'permisos_version'     => $nuevaVersion,
+                'usuario'                => (string) $usuario['usuario'],
+                'excepciones_permitir'   => $permitirDespues,
+                'excepciones_denegar'    => $denegarDespues,
+                'excepciones_temporales' => $temporalesDespues,
+                'permisos'               => $contextoDespues['permisos'],
+                'total_efectivos'        => count($contextoDespues['permisos']),
+                'motivo'                 => $motivoGlobal,
+                'permisos_version'       => $nuevaVersion,
             ],
             $actorId,
             $empresaId
@@ -750,16 +834,18 @@ class UsuarioService
         return [
             'ok'      => true,
             'message' => sprintf(
-                'Excepciones de "@%s" actualizadas (+%d permitir / -%d denegar). Aplican de inmediato.',
+                'Excepciones de "@%s" actualizadas (+%d permitir / -%d denegar%s). Aplican de inmediato.',
                 (string) $usuario['usuario'],
                 count($permitirDespues),
-                count($denegarDespues)
+                count($denegarDespues),
+                count($temporalesDespues) > 0 ? sprintf(', %d temporal(es)', count($temporalesDespues)) : ''
             ),
             'errors'  => [],
             'data'    => [
                 'usuario_id'       => $usuarioId,
                 'permitir'         => count($permitirDespues),
                 'denegar'          => count($denegarDespues),
+                'temporales'       => count($temporalesDespues),
                 'total_efectivos'  => count($contextoDespues['permisos']),
                 'permisos_version' => $nuevaVersion,
             ],
@@ -820,6 +906,7 @@ class UsuarioService
             $this->usuarioRepository->cambiarEstado($usuarioId, $empresaId, $nuevoEstado, $actorId);
             if ($nuevoEstado === 'INACTIVO') {
                 $sesionesRevocadas = $this->sessionRepository->revocarTodasDeUsuario($usuarioId, $ahora, null);
+                $this->activationTokenRepository->revocarPendientesDeUsuario($usuarioId, $ahora);
                 $this->rolPermisoRepository->incrementarVersionPermisosUsuario($usuarioId, $actorId);
             }
             $this->pdo->commit();
@@ -864,15 +951,15 @@ class UsuarioService
     }
 
     /**
-     * Asigna una contraseña temporal, activa cambio obligatorio y cierra todas las sesiones activas del usuario.
+     * Revoca sesiones activas y enlaces previos, invalida la contraseña anterior y genera un nuevo
+     * enlace de activación/recuperación de un solo uso (24h o 48h).
      *
      * @return array{ok: bool, message: string, data: array<string, mixed>}
      */
-    public function resetearClave(
+    public function generarEnlaceRecuperacion(
         int $empresaId,
         int $usuarioId,
-        string $passwordTemporal,
-        bool $debeCambiarClave,
+        int $vigenciaHoras,
         int $actorId
     ): array {
         $usuario = $this->usuarioRepository->buscarPorIdEmpresa($usuarioId, $empresaId);
@@ -880,6 +967,14 @@ class UsuarioService
             return [
                 'ok'      => false,
                 'message' => 'El usuario solicitado no existe.',
+                'data'    => [],
+            ];
+        }
+
+        if (($usuario['estado'] ?? '') !== 'ACTIVO') {
+            return [
+                'ok'      => false,
+                'message' => 'Activa primero la cuenta del usuario antes de generar un enlace de acceso.',
                 'data'    => [],
             ];
         }
@@ -892,13 +987,14 @@ class UsuarioService
             ];
         }
 
-        $hash = password_hash($passwordTemporal, PASSWORD_DEFAULT);
+        $hashAleatorio = password_hash(bin2hex(random_bytes(32)), PASSWORD_DEFAULT);
         $ahora = (new DateTimeImmutable('now'))->format('Y-m-d H:i:s');
 
         $this->pdo->beginTransaction();
         try {
-            $this->usuarioRepository->actualizarPassword($usuarioId, $hash, $debeCambiarClave, $actorId);
+            $this->usuarioRepository->actualizarPassword($usuarioId, $hashAleatorio, true, $actorId);
             $sesionesRevocadas = $this->sessionRepository->revocarTodasDeUsuario($usuarioId, $ahora, null);
+            $enlace = $this->activacionService->emitirEnlace($empresaId, $usuarioId, 'RECUPERACION', $vigenciaHoras, $actorId);
             $this->pdo->commit();
         } catch (Throwable $e) {
             if ($this->pdo->inTransaction()) {
@@ -907,30 +1003,53 @@ class UsuarioService
             throw $e;
         }
 
+        $contextoRoles = $this->permisoResolver->resolverContextoUsuario($usuarioId);
+        $nombreCompleto = trim((string) $usuario['nombres'] . ' ' . (string) $usuario['apellidos']);
+
         $this->auditLogger->registrar(
-            'RESETEAR_CLAVE_USUARIO',
+            'GENERAR_ENLACE_RECUPERACION',
             'usuarios',
             $usuarioId,
             ['debe_cambiar_clave' => (bool) $usuario['debe_cambiar_clave']],
             [
-                'usuario'            => (string) $usuario['usuario'],
-                'debe_cambiar_clave' => $debeCambiarClave,
-                'sesiones_revocadas' => $sesionesRevocadas,
+                'usuario'              => (string) $usuario['usuario'],
+                'vigencia_horas'       => $enlace['vigencia_horas'],
+                'activacion_expira_at' => $enlace['expira_at_db'],
+                'sesiones_revocadas'   => $sesionesRevocadas,
             ],
             $actorId,
             $empresaId
         );
 
+        $branding = $this->brandingService->obtenerConfiguracion($empresaId);
+
         return [
             'ok'      => true,
             'message' => sprintf(
-                'Contraseña temporal asignada a "@%s" (%d sesión(es) cerrada(s)).',
+                'Enlace de recuperación generado para "@%s" (vigente %dh%s).',
                 (string) $usuario['usuario'],
-                $sesionesRevocadas
+                $enlace['vigencia_horas'],
+                $sesionesRevocadas > 0 ? sprintf(', %d sesión(es) cerrada(s)', $sesionesRevocadas) : ''
             ),
             'data'    => [
                 'id'                 => $usuarioId,
                 'sesiones_revocadas' => $sesionesRevocadas,
+                'entrega_enlace'     => [
+                    'tipo'             => 'RECUPERACION',
+                    'empresa_nombre'   => (string) ($branding['nombre_comercial'] ?? 'ERP Embotelladora'),
+                    'nombre_completo'  => $nombreCompleto,
+                    'usuario'          => (string) $usuario['usuario'],
+                    'correo'           => $usuario['correo'] !== null ? (string) $usuario['correo'] : '',
+                    'celular'          => $usuario['celular'] !== null ? (string) $usuario['celular'] : '',
+                    'roles_detalle'    => $contextoRoles['roles_detalle'],
+                    'url_activacion'   => $enlace['url_activacion'],
+                    'url_login'        => $enlace['url_login'],
+                    'vigencia_horas'   => $enlace['vigencia_horas'],
+                    'expira_at_ui'     => $enlace['expira_at_ui'],
+                    'soporte_nombre'   => (string) ($branding['soporte_nombre'] ?? ''),
+                    'soporte_telefono' => (string) ($branding['soporte_telefono'] ?? ''),
+                    'soporte_correo'   => (string) ($branding['soporte_correo'] ?? ''),
+                ],
             ],
         ];
     }

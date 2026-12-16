@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Controllers\Seguridad\ActivacionController;
 use App\Controllers\Seguridad\AuditController;
 use App\Controllers\Seguridad\AuthController;
 use App\Controllers\Seguridad\CargoController;
@@ -21,8 +22,8 @@ $guardGet = static fn (string $permission): array => [
 ];
 
 $guardPost = static fn (string $permission): array => [
-    CsrfMiddleware::class,
     AuthMiddleware::class,
+    CsrfMiddleware::class,
     SessionTimeoutMiddleware::class,
     ForcePasswordChangeMiddleware::class,
     [PermissionMiddleware::class, ['permission' => $permission]],
@@ -36,6 +37,10 @@ return [
         ],
         '/login' => [
             'handler'    => [AuthController::class, 'showLogin'],
+            'middleware' => [],
+        ],
+        '/activar-cuenta' => [
+            'handler'    => [ActivacionController::class, 'mostrar'],
             'middleware' => [],
         ],
         '/mi-cuenta' => [
@@ -103,21 +108,25 @@ return [
             'handler'    => [AuthController::class, 'login'],
             'middleware' => [CsrfMiddleware::class],
         ],
+        '/activar-cuenta' => [
+            'handler'    => [ActivacionController::class, 'procesar'],
+            'middleware' => [CsrfMiddleware::class],
+        ],
         '/logout' => [
             'handler'    => [AuthController::class, 'logout'],
             'middleware' => [CsrfMiddleware::class],
         ],
         '/sesion/ping' => [
             'handler'    => [AuthController::class, 'ping'],
-            'middleware' => [CsrfMiddleware::class, AuthMiddleware::class, SessionTimeoutMiddleware::class],
+            'middleware' => [AuthMiddleware::class, CsrfMiddleware::class, SessionTimeoutMiddleware::class],
         ],
         '/mi-cuenta/cambiar-clave' => [
             'handler'    => [CuentaController::class, 'cambiarClave'],
-            'middleware' => [CsrfMiddleware::class, AuthMiddleware::class, SessionTimeoutMiddleware::class],
+            'middleware' => [AuthMiddleware::class, CsrfMiddleware::class, SessionTimeoutMiddleware::class],
         ],
         '/mi-cuenta/cerrar-dispositivos' => [
             'handler'    => [CuentaController::class, 'cerrarTodosLosDispositivos'],
-            'middleware' => [CsrfMiddleware::class, AuthMiddleware::class, SessionTimeoutMiddleware::class],
+            'middleware' => [AuthMiddleware::class, CsrfMiddleware::class, SessionTimeoutMiddleware::class],
         ],
 
         // Cargos y Permisos (RBAC)

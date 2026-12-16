@@ -79,6 +79,7 @@ class SessionRepository
                     u.estado AS usuario_estado,
                     u.deleted_at AS usuario_deleted_at,
                     u.debe_cambiar_clave,
+                    u.acceso_todos_almacenes,
                     u.cargo_id,
                     u.permisos_version AS usuario_permisos_version,
                     c.codigo AS cargo_codigo,

@@ -20,8 +20,8 @@ $guardGet = static fn (string $permission): array => [
 ];
 
 $guardPost = static fn (string $permission): array => [
-    CsrfMiddleware::class,
     AuthMiddleware::class,
+    CsrfMiddleware::class,
     SessionTimeoutMiddleware::class,
     ForcePasswordChangeMiddleware::class,
     [PermissionMiddleware::class, ['permission' => $permission]],

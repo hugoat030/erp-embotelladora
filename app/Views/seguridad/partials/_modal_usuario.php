@@ -17,7 +17,7 @@ foreach ($almacenesActivos as $alm) {
 ?>
 <div class="modal fade" id="modalUsuario" tabindex="-1" aria-labelledby="modalUsuarioTitle" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
-        <div class="modal-content">
+        <form id="formUsuario" class="modal-content" novalidate>
             <div class="modal-header">
                 <h2 class="modal-title h6 fw-bold d-flex align-items-center gap-2" id="modalUsuarioTitle">
                     <i class="<?= htmlspecialchars($icons['usuarios'] ?? '', ENT_QUOTES, 'UTF-8') ?> text-primary" aria-hidden="true"></i>
@@ -26,8 +26,7 @@ foreach ($almacenesActivos as $alm) {
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
             </div>
 
-            <form id="formUsuario" novalidate>
-                <div class="modal-body">
+            <div class="modal-body">
                     <input type="hidden" id="usr_id" name="id" value="">
 
                     <div class="row g-3">
@@ -232,38 +231,32 @@ foreach ($almacenesActivos as $alm) {
                         <div class="invalid-feedback d-block" data-error-for="almacen_ids"></div>
                     </div>
 
-                    <!-- Bloque de contraseña inicial (solo en creación) -->
-                    <div id="usrPasswordSection" class="mt-4 pt-3 border-top">
+                    <!-- Bloque de activación por enlace único (solo en creación) -->
+                    <div id="usrActivacionSection" class="mt-4 pt-3 border-top">
                         <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-                            <label for="usr_password_temporal" class="form-label small fw-semibold mb-0">
-                                Contraseña temporal inicial <span class="text-danger">*</span>
+                            <label for="usr_vigencia_horas" class="form-label small fw-semibold mb-0 d-flex align-items-center gap-2">
+                                <i class="<?= htmlspecialchars($icons['enlace'] ?? '', ENT_QUOTES, 'UTF-8') ?> text-primary" aria-hidden="true"></i>
+                                <span>Activación por enlace único (sin contraseña en texto plano)</span>
                             </label>
-                            <button type="button" class="btn btn-sm btn-outline-secondary" id="btnGenerarClaveCrear">
-                                <i class="<?= htmlspecialchars($icons['permisos'] ?? '', ENT_QUOTES, 'UTF-8') ?> me-1" aria-hidden="true"></i>
-                                Generar clave segura
-                            </button>
+                            <span class="badge erp-badge-info">1 solo uso</span>
                         </div>
 
-                        <div class="input-group">
-                            <input
-                                type="password"
-                                class="form-control erp-mono"
-                                id="usr_password_temporal"
-                                name="password_temporal"
-                                autocomplete="new-password"
-                                placeholder="Mínimo 8 caracteres (mayúscula, minúscula y número)"
-                            >
-                            <button type="button" class="btn btn-outline-secondary" data-erp-toggle-pass="usr_password_temporal" aria-label="Mostrar u ocultar contraseña">
-                                <i class="<?= htmlspecialchars($icons['ver'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
-                            </button>
-                        </div>
-                        <div class="invalid-feedback d-block" data-error-for="password_temporal"></div>
-
-                        <div class="form-check mt-3">
-                            <input class="form-check-input" type="checkbox" id="usr_debe_cambiar_clave" name="debe_cambiar_clave" value="1" checked>
-                            <label class="form-check-label small text-secondary" for="usr_debe_cambiar_clave">
-                                Exigir cambio de contraseña obligatorio en el primer inicio de sesión
-                            </label>
+                        <div class="border rounded p-3 bg-light">
+                            <div class="row g-2 align-items-center">
+                                <div class="col-12 col-sm-7">
+                                    <div class="small text-secondary">
+                                        Al crear la cuenta se generará un enlace seguro para que el colaborador configure su propia contraseña personal.
+                                    </div>
+                                </div>
+                                <div class="col-12 col-sm-5">
+                                    <label for="usr_vigencia_horas" class="form-label small fw-semibold mb-1">Vigencia del enlace</label>
+                                    <select class="form-select form-select-sm" id="usr_vigencia_horas" name="vigencia_horas">
+                                        <option value="24" selected>24 horas (Recomendado)</option>
+                                        <option value="48">48 horas</option>
+                                    </select>
+                                    <div class="invalid-feedback" data-error-for="vigencia_horas"></div>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -275,7 +268,6 @@ foreach ($almacenesActivos as $alm) {
                         <span>Guardar usuario</span>
                     </button>
                 </div>
-            </form>
-        </div>
+        </form>
     </div>
 </div>

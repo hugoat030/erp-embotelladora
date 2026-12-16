@@ -49,12 +49,10 @@ if (rootEl) {
     const selectUsrCargoPrincipal = document.getElementById('usr_cargo_principal_id');
     const inputUsrCorreo = document.getElementById('usr_correo');
     const inputUsrCelular = document.getElementById('usr_celular');
-    const usrPasswordSection = document.getElementById('usrPasswordSection');
-    const inputUsrPass = document.getElementById('usr_password_temporal');
-    const checkUsrDebeCambiar = document.getElementById('usr_debe_cambiar_clave');
+    const usrActivacionSection = document.getElementById('usrActivacionSection');
+    const selectUsrVigencia = document.getElementById('usr_vigencia_horas');
     const checkUsrTodosAlmacenes = document.getElementById('usr_acceso_todos_almacenes');
     const usrAlmacenesBox = document.getElementById('usrAlmacenesBox');
-    const btnGenerarClaveCrear = document.getElementById('btnGenerarClaveCrear');
     const btnGuardarUsuario = document.getElementById('btnGuardarUsuario');
 
     // Modal Excepciones individuales RBAC
@@ -68,23 +66,39 @@ if (rootEl) {
     const excBadgeHeredados = document.getElementById('excBadgeHeredados');
     const excBadgePermitir = document.getElementById('excBadgePermitir');
     const excBadgeDenegar = document.getElementById('excBadgeDenegar');
+    const excBadgeTemporales = document.getElementById('excBadgeTemporales');
     const excSoloExcepcionesToggle = document.getElementById('excSoloExcepcionesToggle');
     const btnExcRestablecerTodo = document.getElementById('btnExcRestablecerTodo');
     const inputExcMotivo = document.getElementById('exc_motivo');
+    const inputExcExpiraAt = document.getElementById('exc_expira_at');
+    const btnExcAplicarVigenciaTodas = document.getElementById('btnExcAplicarVigenciaTodas');
     const excMatrizContainer = document.getElementById('excMatrizContainer');
     const btnGuardarExcepciones = document.getElementById('btnGuardarExcepcionesUsuario');
 
-    // Modal Restablecer contraseña
+    // Modal Generar enlace de recuperación
     const modalResetEl = document.getElementById('modalResetClave');
     const modalReset = modalResetEl ? new window.bootstrap.Modal(modalResetEl) : null;
     const formReset = document.getElementById('formResetClave');
     const inputResetId = document.getElementById('reset_usr_id');
     const resetUsrNombre = document.getElementById('resetUsrNombre');
-    const inputResetPass = document.getElementById('reset_password_temporal');
-    const inputResetConfirm = document.getElementById('reset_confirmar_password');
-    const checkResetDebeCambiar = document.getElementById('reset_debe_cambiar_clave');
-    const btnGenerarClaveReset = document.getElementById('btnGenerarClaveReset');
+    const selectResetVigencia = document.getElementById('reset_vigencia_horas');
     const btnConfirmarReset = document.getElementById('btnConfirmarResetClave');
+
+    // Modal Vista Única de entrega de enlace de activación/recuperación
+    const modalEnlaceEl = document.getElementById('modalEnlaceActivacion');
+    const modalEnlace = modalEnlaceEl ? new window.bootstrap.Modal(modalEnlaceEl) : null;
+    const enlaceModalTitulo = document.getElementById('enlaceModalTitulo');
+    const enlaceInfoNombre = document.getElementById('enlaceInfoNombre');
+    const enlaceInfoUsuario = document.getElementById('enlaceInfoUsuario');
+    const enlaceInfoRoles = document.getElementById('enlaceInfoRoles');
+    const enlaceInfoVigencia = document.getElementById('enlaceInfoVigencia');
+    const enlaceUrlInput = document.getElementById('enlaceUrlInput');
+    const enlaceMensajePreview = document.getElementById('enlaceMensajePreview');
+    const btnCopiarSoloEnlace = document.getElementById('btnCopiarSoloEnlace');
+    const btnCopiarMensajeEnlace = document.getElementById('btnCopiarMensajeEnlace');
+    const btnEnviarWhatsappEnlace = document.getElementById('btnEnviarWhatsappEnlace');
+    const btnEnviarCorreoEnlace = document.getElementById('btnEnviarCorreoEnlace');
+    let enlaceActualMemoria = null;
 
     let usuarioFormDirty = false;
     let resetFormDirty = false;
@@ -93,8 +107,22 @@ if (rootEl) {
 
     // Estado en memoria de la matriz tri-estado del usuario abierto
     let excModulosData = [];
-    const excStateByPermId = new Map(); // permId -> 'HEREDADO' | 'PERMITIR' | 'DENEGAR'
-    const excMetaByPermId = new Map();  // permId -> permiso object + resourceKey
+    const excStateByPermId = new Map();  // permId -> 'HEREDADO' | 'PERMITIR' | 'DENEGAR'
+    const excExpiryByPermId = new Map(); // permId -> 'YYYY-MM-DDTHH:MM' | ''
+    const excMetaByPermId = new Map();   // permId -> permiso object + resourceKey
+
+    function toDatetimeLocalValue(dateObj) {
+        const pad = (n) => String(n).padStart(2, '0');
+        return `${dateObj.getFullYear()}-${pad(dateObj.getMonth() + 1)}-${pad(dateObj.getDate())}T${pad(dateObj.getHours())}:${pad(dateObj.getMinutes())}`;
+    }
+
+    function formatearExpiracionUi(isoLocal) {
+        if (!isoLocal || !isoLocal.includes('T')) return '';
+        const [fecha, hora] = isoLocal.split('T');
+        const [y, m, d] = fecha.split('-');
+        if (!y || !m || !d) return isoLocal;
+        return `${d}/${m}/${y} ${(hora || '').slice(0, 5)}`;
+    }
 
     function parseJsonSafe(raw, fallback) {
         try {
@@ -109,24 +137,116 @@ if (rootEl) {
         return partes.slice(0, 2).map((p) => p.charAt(0).toUpperCase()).join('') || 'U';
     }
 
-    function generarClaveSegura() {
-        const mayus = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
-        const minus = 'abcdefghijkmnopqrstuvwxyz';
-        const nums = '23456789';
-        const syms = '*#@!';
-        const pick = (pool) => pool.charAt(Math.floor(Math.random() * pool.length));
-        const chars = [
-            pick(mayus), pick(mayus),
-            pick(minus), pick(minus), pick(minus),
-            pick(nums), pick(nums), pick(nums),
-            pick(syms),
-        ];
-        for (let i = chars.length - 1; i > 0; i -= 1) {
-            const j = Math.floor(Math.random() * (i + 1));
-            [chars[i], chars[j]] = [chars[j], chars[i]];
+    async function copiarAlPortapapeles(texto, mensajeExito) {
+        if (!texto) return;
+        try {
+            if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+                await navigator.clipboard.writeText(texto);
+            } else {
+                const ta = document.createElement('textarea');
+                ta.value = texto;
+                ta.style.position = 'fixed';
+                ta.style.opacity = '0';
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand('copy');
+                document.body.removeChild(ta);
+            }
+            mostrarToast({ mensaje: mensajeExito, tipo: 'exito' });
+        } catch {
+            mostrarToast({ mensaje: 'No se pudo copiar automáticamente. Selecciona el texto y copia manualmente.', tipo: 'advertencia' });
         }
-        return chars.join('');
     }
+
+    function construirMensajeActivacion(entrega) {
+        const esRecup = entrega.tipo === 'RECUPERACION';
+        const titulo = esRecup
+            ? `Hola ${entrega.nombre_completo}, se ha generado un enlace para restablecer tu acceso a *${entrega.empresa_nombre}*.`
+            : `Hola ${entrega.nombre_completo}, ¡bienvenido(a) a *${entrega.empresa_nombre}*! Tu cuenta de usuario ya fue creada.`;
+
+        const lineas = [
+            titulo,
+            '',
+            `• Usuario: @${entrega.usuario}`,
+        ];
+        if (entrega.correo) {
+            lineas.push(`• Correo: ${entrega.correo}`);
+        }
+        if (entrega.roles_detalle) {
+            lineas.push(`• Rol(es): ${entrega.roles_detalle}`);
+        }
+        lineas.push(
+            '',
+            'Configura tu contraseña personal ingresando a este enlace único:',
+            entrega.url_activacion,
+            '',
+            `Importante: este enlace es de UN SOLO USO y vence en ${entrega.vigencia_horas} horas (hasta el ${entrega.expira_at_ui}).`,
+            `Una vez configurada tu clave, podrás ingresar siempre desde: ${entrega.url_login}`
+        );
+
+        return lineas.join('\n');
+    }
+
+    function abrirModalEntregaEnlace(entrega) {
+        if (!modalEnlace || !entrega) return;
+        enlaceActualMemoria = entrega;
+
+        const esRecup = entrega.tipo === 'RECUPERACION';
+        if (enlaceModalTitulo) {
+            enlaceModalTitulo.textContent = esRecup
+                ? 'Enlace de recuperación generado (Vista única)'
+                : 'Enlace de activación generado (Vista única)';
+        }
+        if (enlaceInfoNombre) enlaceInfoNombre.textContent = entrega.nombre_completo || '—';
+        if (enlaceInfoUsuario) enlaceInfoUsuario.textContent = `@${entrega.usuario || ''}`;
+        if (enlaceInfoRoles) enlaceInfoRoles.textContent = entrega.roles_detalle || '—';
+        if (enlaceInfoVigencia) {
+            enlaceInfoVigencia.textContent = `${entrega.vigencia_horas}h (hasta ${entrega.expira_at_ui})`;
+        }
+
+        const mensaje = construirMensajeActivacion(entrega);
+        if (enlaceUrlInput) enlaceUrlInput.value = entrega.url_activacion || '';
+        if (enlaceMensajePreview) enlaceMensajePreview.value = mensaje;
+
+        if (btnEnviarWhatsappEnlace) {
+            const digits = String(entrega.celular || '').replace(/[^0-9]/g, '');
+            const waBase = digits.length >= 9 ? `https://wa.me/${digits}` : 'https://wa.me/';
+            btnEnviarWhatsappEnlace.href = `${waBase}?text=${encodeURIComponent(mensaje)}`;
+        }
+
+        if (btnEnviarCorreoEnlace) {
+            const correo = String(entrega.correo || '').trim();
+            if (correo !== '') {
+                const asunto = esRecup
+                    ? `${entrega.empresa_nombre} — Enlace para restablecer tu acceso`
+                    : `${entrega.empresa_nombre} — Activación de tu cuenta de usuario`;
+                btnEnviarCorreoEnlace.href = `mailto:${encodeURIComponent(correo)}?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(mensaje)}`;
+                btnEnviarCorreoEnlace.classList.remove('d-none');
+            } else {
+                btnEnviarCorreoEnlace.href = '#';
+                btnEnviarCorreoEnlace.classList.add('d-none');
+            }
+        }
+
+        modalEnlace.show();
+    }
+
+    btnCopiarSoloEnlace?.addEventListener('click', () => {
+        void copiarAlPortapapeles(enlaceUrlInput?.value || '', 'Enlace de activación copiado al portapapeles.');
+    });
+
+    btnCopiarMensajeEnlace?.addEventListener('click', () => {
+        void copiarAlPortapapeles(enlaceMensajePreview?.value || '', 'Mensaje completo copiado al portapapeles.');
+    });
+
+    // Garantía de Vista Única: limpiar memoria y DOM al cerrar el modal
+    modalEnlaceEl?.addEventListener('hidden.bs.modal', () => {
+        enlaceActualMemoria = null;
+        if (enlaceUrlInput) enlaceUrlInput.value = '';
+        if (enlaceMensajePreview) enlaceMensajePreview.value = '';
+        if (btnEnviarWhatsappEnlace) btnEnviarWhatsappEnlace.href = '#';
+        if (btnEnviarCorreoEnlace) btnEnviarCorreoEnlace.href = '#';
+    });
 
     function clearFormErrors(form) {
         form.querySelectorAll('.is-invalid').forEach((el) => el.classList.remove('is-invalid'));
@@ -342,7 +462,7 @@ if (rootEl) {
         }
     });
 
-    // Mostrar/ocultar contraseñas
+    // Mostrar/ocultar contraseñas (si existen controles en pantalla)
     document.querySelectorAll('[data-erp-toggle-pass]').forEach((btn) => {
         btn.addEventListener('click', () => {
             const targetId = btn.getAttribute('data-erp-toggle-pass');
@@ -357,23 +477,6 @@ if (rootEl) {
                 icon.className = getIconClass(show ? 'ocultar' : 'ver');
             }
         });
-    });
-
-    btnGenerarClaveCrear?.addEventListener('click', () => {
-        if (!inputUsrPass) return;
-        inputUsrPass.value = generarClaveSegura();
-        inputUsrPass.type = 'text';
-        usuarioFormDirty = true;
-    });
-
-    btnGenerarClaveReset?.addEventListener('click', () => {
-        if (!inputResetPass || !inputResetConfirm) return;
-        const clave = generarClaveSegura();
-        inputResetPass.value = clave;
-        inputResetConfirm.value = clave;
-        inputResetPass.type = 'text';
-        inputResetConfirm.type = 'text';
-        resetFormDirty = true;
     });
 
     // ---------- Tabla paginada desde servidor ----------
@@ -418,8 +521,12 @@ if (rootEl) {
             if (esPropio) {
                 extraFlags.push('<span class="badge erp-badge-info ms-1">Tú</span>');
             }
-            if (item.debe_cambiar_clave) {
-                extraFlags.push('<span class="badge erp-badge-warning ms-1" title="Debe cambiar clave al ingresar">Clave temp.</span>');
+            if (item.activacion_estado === 'PENDIENTE') {
+                extraFlags.push(`<span class="badge erp-badge-warning ms-1" title="Enlace de activación vigente hasta ${escapeHtml(item.activacion_expira_ui || '')}">Pendiente activar</span>`);
+            } else if (item.activacion_estado === 'VENCIDA') {
+                extraFlags.push(`<span class="badge erp-badge-danger ms-1" title="Enlace venció el ${escapeHtml(item.activacion_expira_ui || '')} — genera uno nuevo">Enlace vencido</span>`);
+            } else if (item.debe_cambiar_clave) {
+                extraFlags.push('<span class="badge erp-badge-warning ms-1" title="Debe cambiar clave al ingresar">Cambio pendiente</span>');
             }
             if (item.bloqueado) {
                 extraFlags.push('<span class="badge erp-badge-danger ms-1" title="Bloqueado por intentos fallidos">Bloqueado</span>');
@@ -446,9 +553,11 @@ if (rootEl) {
 
             const excPermitir = Number(item.excepciones_permitir ?? 0);
             const excDenegar = Number(item.excepciones_denegar ?? 0);
+            const excTemporales = Number(item.excepciones_temporales ?? 0);
             const excTotal = Number(item.excepciones_total ?? 0);
+            const excTempSuffix = excTemporales > 0 ? ` · ${renderIcon('reloj')}${excTemporales}` : '';
             const excBadgeHtml = excTotal > 0
-                ? `<span class="badge erp-badge-warning erp-mono mt-1" title="Excepciones individuales (+${excPermitir} permitir / -${excDenegar} denegar)">${renderIcon('permisos', 'me-1')}+${excPermitir} / -${excDenegar} exc.</span>`
+                ? `<span class="badge erp-badge-warning erp-mono mt-1" title="Excepciones individuales (+${excPermitir} permitir / -${excDenegar} denegar${excTemporales > 0 ? `, ${excTemporales} temporal(es)` : ''})">${renderIcon('permisos', 'me-1')}+${excPermitir} / -${excDenegar} exc.${excTempSuffix}</span>`
                 : '';
 
             const contactoParts = [];
@@ -483,8 +592,8 @@ if (rootEl) {
             }
             if (perms.reset_clave && !esPropio) {
                 btns.push(`
-                    <button type="button" class="btn btn-outline-secondary erp-seg-action-btn" data-action="reset-clave" data-id="${id}" title="Asignar contraseña temporal">
-                        ${renderIcon('password')}
+                    <button type="button" class="btn btn-outline-secondary erp-seg-action-btn" data-action="reset-clave" data-id="${id}" title="Generar enlace de activación / recuperación">
+                        ${renderIcon('enlace')}
                     </button>
                 `);
             }
@@ -555,13 +664,12 @@ if (rootEl) {
         inputUsrId.value = '';
         if (selectUsrDocTipo) selectUsrDocTipo.value = '';
         if (inputUsrDocNumero) inputUsrDocNumero.value = '';
-        inputUsrPass.type = 'password';
-        checkUsrDebeCambiar.checked = true;
+        if (selectUsrVigencia) selectUsrVigencia.value = '24';
         setSelectedCargos([], null);
         if (checkUsrTodosAlmacenes) checkUsrTodosAlmacenes.checked = true;
         setSelectedAlmacenes([]);
         toggleAlmacenesBox();
-        usrPasswordSection?.classList.remove('d-none');
+        usrActivacionSection?.classList.remove('d-none');
         modalUsuarioTitleText.textContent = 'Nuevo usuario';
         usuarioFormDirty = false;
         modalUsuario.show();
@@ -601,8 +709,7 @@ if (rootEl) {
         };
 
         if (!esEdicion) {
-            payload.password_temporal = inputUsrPass.value;
-            payload.debe_cambiar_clave = checkUsrDebeCambiar.checked;
+            payload.vigencia_horas = Number(selectUsrVigencia?.value || 24);
         }
 
         setButtonBusy(btnGuardarUsuario, true, esEdicion ? 'Actualizando...' : 'Creando...');
@@ -620,6 +727,10 @@ if (rootEl) {
             modalUsuario?.hide();
             mostrarToast({ mensaje: res.message || 'Usuario guardado correctamente.', tipo: 'exito' });
             await tablaUsuarios.reload();
+
+            if (!esEdicion && res.data?.entrega_enlace) {
+                abrirModalEntregaEnlace(res.data.entrega_enlace);
+            }
         } catch {
             mostrarToast({ mensaje: 'Error de conexión al guardar el usuario.', tipo: 'error' });
         } finally {
@@ -655,12 +766,17 @@ if (rootEl) {
         let totalHeredados = 0;
         let totalPermitir = 0;
         let totalDenegar = 0;
+        let totalTemporales = 0;
 
         for (const meta of excMetaByPermId.values()) {
+            const pid = Number(meta.id);
             if (meta.heredado) totalHeredados += 1;
-            const st = excStateByPermId.get(Number(meta.id)) || 'HEREDADO';
+            const st = excStateByPermId.get(pid) || 'HEREDADO';
             if (st === 'PERMITIR') totalPermitir += 1;
             if (st === 'DENEGAR') totalDenegar += 1;
+            if (st !== 'HEREDADO' && (excExpiryByPermId.get(pid) || '') !== '') {
+                totalTemporales += 1;
+            }
             if (calcularEfectivoLocal(meta).efectivo) totalEfectivos += 1;
         }
 
@@ -668,6 +784,10 @@ if (rootEl) {
         if (excBadgeHeredados) excBadgeHeredados.textContent = `${totalHeredados} por rol`;
         if (excBadgePermitir) excBadgePermitir.textContent = `+${totalPermitir} permitir`;
         if (excBadgeDenegar) excBadgeDenegar.textContent = `-${totalDenegar} denegar`;
+        if (excBadgeTemporales) {
+            excBadgeTemporales.textContent = `${totalTemporales} temp.`;
+            excBadgeTemporales.classList.toggle('d-none', totalTemporales === 0);
+        }
 
         const modulosHtml = excModulosData.map((mod) => {
             const recursosHtml = (mod.recursos ?? []).map((rec) => {
@@ -703,6 +823,13 @@ if (rootEl) {
                         : `<span class="badge erp-badge-danger">${renderIcon('inactivo', 'me-1')}No</span>`;
 
                     const denyDisabled = p.bloqueado_denegar ? 'disabled title="Permiso crítico protegido (Anti-Lockout)"' : '';
+                    const expiraVal = st !== 'HEREDADO' ? (excExpiryByPermId.get(pid) || '') : '';
+                    const expiraHtml = expiraVal !== ''
+                        ? `<div class="d-flex align-items-center justify-content-between gap-1 small mt-1">
+                               <span class="badge erp-badge-warning erp-mono">${renderIcon('reloj', 'me-1')}Hasta ${escapeHtml(formatearExpiracionUi(expiraVal))}</span>
+                               <button type="button" class="btn btn-link btn-sm p-0 text-secondary text-decoration-none" data-exc-clear-exp="${pid}" title="Convertir en permanente">${renderIcon('cerrar')}</button>
+                           </div>`
+                        : '';
 
                     return `
                         <div class="${cardClasses}" title="${escapeHtml(p.descripcion || p.codigo)}">
@@ -722,6 +849,7 @@ if (rootEl) {
                                     − Denegar
                                 </button>
                             </div>
+                            ${expiraHtml}
                         </div>
                     `;
                 }).join('');
@@ -763,6 +891,7 @@ if (rootEl) {
         excFormDirty = false;
         inputExcUsuarioId.value = String(usuarioId);
         if (inputExcMotivo) inputExcMotivo.value = '';
+        if (inputExcExpiraAt) inputExcExpiraAt.value = '';
         if (excSoloExcepcionesToggle) excSoloExcepcionesToggle.checked = false;
         excAdminProtegidoAviso?.classList.add('d-none');
         excUsrNombre.textContent = 'Cargando...';
@@ -786,6 +915,7 @@ if (rootEl) {
             const modulos = Array.isArray(res.data.modulos) ? res.data.modulos : [];
             excModulosData = modulos;
             excStateByPermId.clear();
+            excExpiryByPermId.clear();
             excMetaByPermId.clear();
 
             modulos.forEach((mod) => {
@@ -796,6 +926,7 @@ if (rootEl) {
                     (rec.permisos ?? []).forEach((p) => {
                         const pid = Number(p.id);
                         excStateByPermId.set(pid, p.excepcion || 'HEREDADO');
+                        excExpiryByPermId.set(pid, p.expira_at || '');
                         excMetaByPermId.set(pid, { ...p, verId, recKey });
                     });
                 });
@@ -815,6 +946,15 @@ if (rootEl) {
     }
 
     excMatrizContainer?.addEventListener('click', (event) => {
+        const clearExpBtn = event.target.closest('button[data-exc-clear-exp]');
+        if (clearExpBtn) {
+            const pid = Number(clearExpBtn.dataset.excClearExp);
+            excExpiryByPermId.set(pid, '');
+            excFormDirty = true;
+            renderMatrizExcepciones();
+            return;
+        }
+
         const btn = event.target.closest('button[data-exc-perm]');
         if (!btn || btn.disabled) return;
 
@@ -826,7 +966,13 @@ if (rootEl) {
         const prevVal = excStateByPermId.get(pid) || 'HEREDADO';
         if (prevVal === nextVal) return;
 
+        const vigenciaActual = inputExcExpiraAt ? inputExcExpiraAt.value.trim() : '';
         excStateByPermId.set(pid, nextVal);
+        if (nextVal === 'HEREDADO') {
+            excExpiryByPermId.set(pid, '');
+        } else {
+            excExpiryByPermId.set(pid, vigenciaActual);
+        }
 
         // Coherencia: permitir acción hija habilita `.ver` si no era heredado o si estaba denegado
         if (nextVal === 'PERMITIR' && meta.accion !== 'ver' && meta.verId > 0) {
@@ -834,6 +980,7 @@ if (rootEl) {
             const verState = excStateByPermId.get(meta.verId) || 'HEREDADO';
             if (verMeta && (verState === 'DENEGAR' || (!verMeta.heredado && verState === 'HEREDADO'))) {
                 excStateByPermId.set(meta.verId, 'PERMITIR');
+                excExpiryByPermId.set(meta.verId, vigenciaActual);
             }
         }
 
@@ -843,6 +990,7 @@ if (rootEl) {
                 if (other.recKey === meta.recKey && Number(other.id) !== pid) {
                     if (excStateByPermId.get(Number(other.id)) === 'PERMITIR') {
                         excStateByPermId.set(Number(other.id), 'HEREDADO');
+                        excExpiryByPermId.set(Number(other.id), '');
                     }
                 }
             }
@@ -852,6 +1000,46 @@ if (rootEl) {
         renderMatrizExcepciones();
     });
 
+    // Presets rápidos de vigencia temporal
+    modalExcEl?.querySelectorAll('button[data-exc-preset]').forEach((presetBtn) => {
+        presetBtn.addEventListener('click', () => {
+            if (!inputExcExpiraAt) return;
+            const preset = presetBtn.dataset.excPreset;
+            if (preset === 'permanente') {
+                inputExcExpiraAt.value = '';
+                return;
+            }
+            const target = new Date();
+            if (preset === '24h') {
+                target.setHours(target.getHours() + 24);
+            } else if (preset === '7d') {
+                target.setDate(target.getDate() + 7);
+            }
+            inputExcExpiraAt.value = toDatetimeLocalValue(target);
+        });
+    });
+
+    btnExcAplicarVigenciaTodas?.addEventListener('click', () => {
+        const vigencia = inputExcExpiraAt ? inputExcExpiraAt.value.trim() : '';
+        let aplicadas = 0;
+        for (const [pid, st] of excStateByPermId.entries()) {
+            if (st === 'PERMITIR' || st === 'DENEGAR') {
+                excExpiryByPermId.set(pid, vigencia);
+                aplicadas += 1;
+            }
+        }
+        if (aplicadas > 0) {
+            excFormDirty = true;
+            renderMatrizExcepciones();
+            mostrarToast({
+                mensaje: vigencia !== ''
+                    ? `Vigencia aplicada a ${aplicadas} excepción(es) activa(s).`
+                    : `${aplicadas} excepción(es) marcada(s) como permanentes.`,
+                tipo: 'info',
+            });
+        }
+    });
+
     excSoloExcepcionesToggle?.addEventListener('change', renderMatrizExcepciones);
 
     btnExcRestablecerTodo?.addEventListener('click', () => {
@@ -859,6 +1047,7 @@ if (rootEl) {
         for (const [pid, st] of excStateByPermId.entries()) {
             if (st !== 'HEREDADO') {
                 excStateByPermId.set(pid, 'HEREDADO');
+                excExpiryByPermId.set(pid, '');
                 cambio = true;
             }
         }
@@ -875,7 +1064,12 @@ if (rootEl) {
         const excepciones = [];
         for (const [pid, tipo] of excStateByPermId.entries()) {
             if (tipo === 'PERMITIR' || tipo === 'DENEGAR') {
-                excepciones.push({ permiso_id: pid, tipo });
+                const expiraAt = (excExpiryByPermId.get(pid) || '').trim();
+                excepciones.push({
+                    permiso_id: pid,
+                    tipo,
+                    expira_at: expiraAt !== '' ? expiraAt : null,
+                });
             }
         }
 
@@ -906,19 +1100,17 @@ if (rootEl) {
         }
     });
 
-    // ---------- Guardar Restablecimiento de Contraseña Temporal ----------
+    // ---------- Generar enlace de recuperación ----------
     formReset?.addEventListener('submit', async (event) => {
         event.preventDefault();
         clearFormErrors(formReset);
 
         const payload = {
             id: Number(inputResetId.value || 0),
-            password_temporal: inputResetPass.value,
-            confirmar_password: inputResetConfirm.value,
-            debe_cambiar_clave: checkResetDebeCambiar.checked,
+            vigencia_horas: Number(selectResetVigencia?.value || 24),
         };
 
-        setButtonBusy(btnConfirmarReset, true, 'Aplicando...');
+        setButtonBusy(btnConfirmarReset, true, 'Generando...');
         try {
             const res = await apiFetch(`${baseUrl}/seguridad/usuarios/reset-clave`, {
                 method: 'POST',
@@ -927,7 +1119,7 @@ if (rootEl) {
             if (!res.ok) {
                 applyFormErrors(formReset, res.errors);
                 if (!res.errors || Object.keys(res.errors).length === 0) {
-                    mostrarToast({ mensaje: res.message || 'No se pudo restablecer la contraseña.', tipo: 'error' });
+                    mostrarToast({ mensaje: res.message || 'No se pudo generar el enlace de recuperación.', tipo: 'error' });
                 }
                 return;
             }
@@ -936,8 +1128,12 @@ if (rootEl) {
             modalReset?.hide();
             mostrarToast({ mensaje: res.message, tipo: 'exito' });
             await tablaUsuarios.reload();
+
+            if (res.data?.entrega_enlace) {
+                abrirModalEntregaEnlace(res.data.entrega_enlace);
+            }
         } catch {
-            mostrarToast({ mensaje: 'Error de conexión al restablecer la contraseña.', tipo: 'error' });
+            mostrarToast({ mensaje: 'Error de conexión al generar el enlace.', tipo: 'error' });
         } finally {
             setButtonBusy(btnConfirmarReset, false);
         }
@@ -972,7 +1168,7 @@ if (rootEl) {
             }
             setSelectedAlmacenes(Array.isArray(usr.almacen_ids) ? usr.almacen_ids : []);
             toggleAlmacenesBox();
-            usrPasswordSection?.classList.add('d-none');
+            usrActivacionSection?.classList.add('d-none');
             modalUsuarioTitleText.textContent = `Editar usuario — @${usr.usuario}`;
             usuarioFormDirty = false;
             modalUsuario?.show();
@@ -990,9 +1186,7 @@ if (rootEl) {
             clearFormErrors(formReset);
             inputResetId.value = String(usr.id);
             resetUsrNombre.textContent = `${usr.nombre_completo} (@${usr.usuario})`;
-            inputResetPass.type = 'password';
-            inputResetConfirm.type = 'password';
-            checkResetDebeCambiar.checked = true;
+            if (selectResetVigencia) selectResetVigencia.value = '24';
             resetFormDirty = false;
             modalReset?.show();
             return;
