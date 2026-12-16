@@ -4,18 +4,24 @@ declare(strict_types=1);
 
 namespace App\Services\Seguridad;
 
+use App\Repositories\Seguridad\PermisoRepository;
 use App\Repositories\Seguridad\SessionRepository;
 use DateTimeImmutable;
 
 class SessionManager
 {
     private SessionRepository $sessionRepository;
+    private PermisoRepository $permisoRepository;
     private AuditLogger $auditLogger;
 
-    public function __construct(?SessionRepository $sessionRepository = null, ?AuditLogger $auditLogger = null)
-    {
+    public function __construct(
+        ?SessionRepository $sessionRepository = null,
+        ?AuditLogger $auditLogger = null,
+        ?PermisoRepository $permisoRepository = null
+    ) {
         $this->sessionRepository = $sessionRepository ?? new SessionRepository();
         $this->auditLogger = $auditLogger ?? new AuditLogger();
+        $this->permisoRepository = $permisoRepository ?? new PermisoRepository();
     }
 
     /**
@@ -38,19 +44,24 @@ class SessionManager
             $ahora
         );
 
+        $cargoId = (int) $user['cargo_id'];
+        $permisosUsuario = $this->permisoRepository->obtenerCodigosPorCargo($cargoId);
+
         session_regenerate_id(true);
-        $_SESSION['user_id']            = (int) $user['id'];
-        $_SESSION['empresa_id']         = (int) ($user['empresa_id'] ?? 1);
-        $_SESSION['cargo_id']           = (int) $user['cargo_id'];
-        $_SESSION['user_usuario']       = (string) $user['usuario'];
-        $_SESSION['user_name']          = (string) $user['nombre_completo'];
-        $_SESSION['user_role']          = (string) $user['cargo_nombre'];
-        $_SESSION['user_cargo_codigo']  = (string) $user['cargo_codigo'];
-        $_SESSION['debe_cambiar_clave'] = (bool) ($user['debe_cambiar_clave'] ?? false);
-        $_SESSION['session_db_id']      = $sessionId;
-        $_SESSION['session_token']      = $rawToken;
-        $_SESSION['last_activity']      = time();
-        $_SESSION['csrf_token']         = bin2hex(random_bytes(32));
+        $_SESSION['user_id']                = (int) $user['id'];
+        $_SESSION['empresa_id']             = (int) ($user['empresa_id'] ?? 1);
+        $_SESSION['cargo_id']               = $cargoId;
+        $_SESSION['cargo_permisos_version'] = (int) ($user['cargo_permisos_version'] ?? 1);
+        $_SESSION['user_permissions']       = $permisosUsuario;
+        $_SESSION['user_usuario']           = (string) $user['usuario'];
+        $_SESSION['user_name']              = (string) $user['nombre_completo'];
+        $_SESSION['user_role']              = (string) $user['cargo_nombre'];
+        $_SESSION['user_cargo_codigo']      = (string) $user['cargo_codigo'];
+        $_SESSION['debe_cambiar_clave']     = (bool) ($user['debe_cambiar_clave'] ?? false);
+        $_SESSION['session_db_id']          = $sessionId;
+        $_SESSION['session_token']          = $rawToken;
+        $_SESSION['last_activity']          = time();
+        $_SESSION['csrf_token']             = bin2hex(random_bytes(32));
     }
 
     /**
@@ -134,7 +145,18 @@ class SessionManager
             ];
         }
 
-        // Sincronizar flags dinámicos desde BD (cambio de clave forzado o actualización de cargo/nombre)
+        // Sincronizar flags dinámicos y matriz RBAC en vivo desde BD si cambió el cargo o su versión de permisos
+        $cargoIdActual = (int) ($registro['cargo_id'] ?? 0);
+        $permisosVersionActual = (int) ($registro['cargo_permisos_version'] ?? 1);
+        $cargoCambio = (int) ($_SESSION['cargo_id'] ?? 0) !== $cargoIdActual;
+        $versionCambio = (int) ($_SESSION['cargo_permisos_version'] ?? 0) !== $permisosVersionActual;
+
+        if ($cargoCambio || $versionCambio || !isset($_SESSION['user_permissions']) || !is_array($_SESSION['user_permissions'])) {
+            $_SESSION['user_permissions'] = $this->permisoRepository->obtenerCodigosPorCargo($cargoIdActual);
+            $_SESSION['cargo_id'] = $cargoIdActual;
+            $_SESSION['cargo_permisos_version'] = $permisosVersionActual;
+        }
+
         $_SESSION['debe_cambiar_clave'] = (bool) ($registro['debe_cambiar_clave'] ?? false);
         $_SESSION['user_role']          = (string) $registro['cargo_nombre'];
         $_SESSION['user_cargo_codigo']  = (string) $registro['cargo_codigo'];

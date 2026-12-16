@@ -2,11 +2,31 @@
 
 declare(strict_types=1);
 
+use App\Controllers\Seguridad\AuditController;
 use App\Controllers\Seguridad\AuthController;
+use App\Controllers\Seguridad\CargoController;
 use App\Controllers\Seguridad\CuentaController;
+use App\Controllers\Seguridad\UsuarioController;
 use App\Middleware\AuthMiddleware;
 use App\Middleware\CsrfMiddleware;
+use App\Middleware\ForcePasswordChangeMiddleware;
+use App\Middleware\PermissionMiddleware;
 use App\Middleware\SessionTimeoutMiddleware;
+
+$guardGet = static fn (string $permission): array => [
+    AuthMiddleware::class,
+    SessionTimeoutMiddleware::class,
+    ForcePasswordChangeMiddleware::class,
+    [PermissionMiddleware::class, ['permission' => $permission]],
+];
+
+$guardPost = static fn (string $permission): array => [
+    CsrfMiddleware::class,
+    AuthMiddleware::class,
+    SessionTimeoutMiddleware::class,
+    ForcePasswordChangeMiddleware::class,
+    [PermissionMiddleware::class, ['permission' => $permission]],
+];
 
 return [
     'GET' => [
@@ -21,6 +41,48 @@ return [
         '/mi-cuenta' => [
             'handler'    => [CuentaController::class, 'index'],
             'middleware' => [AuthMiddleware::class, SessionTimeoutMiddleware::class],
+        ],
+
+        // Cargos y Permisos (RBAC)
+        '/seguridad/cargos' => [
+            'handler'    => [CargoController::class, 'index'],
+            'middleware' => $guardGet('seguridad.cargos.ver'),
+        ],
+        '/seguridad/cargos/listar' => [
+            'handler'    => [CargoController::class, 'listar'],
+            'middleware' => $guardGet('seguridad.cargos.ver'),
+        ],
+        '/seguridad/cargos/matriz' => [
+            'handler'    => [CargoController::class, 'matriz'],
+            'middleware' => $guardGet('seguridad.cargos.ver'),
+        ],
+
+        // Usuarios y Accesos
+        '/seguridad/usuarios' => [
+            'handler'    => [UsuarioController::class, 'index'],
+            'middleware' => $guardGet('seguridad.usuarios.ver'),
+        ],
+        '/seguridad/usuarios/listar' => [
+            'handler'    => [UsuarioController::class, 'listar'],
+            'middleware' => $guardGet('seguridad.usuarios.ver'),
+        ],
+
+        // Auditoría Forense (solo lectura + exportación)
+        '/seguridad/auditoria' => [
+            'handler'    => [AuditController::class, 'index'],
+            'middleware' => $guardGet('seguridad.auditoria.ver'),
+        ],
+        '/seguridad/auditoria/listar' => [
+            'handler'    => [AuditController::class, 'listar'],
+            'middleware' => $guardGet('seguridad.auditoria.ver'),
+        ],
+        '/seguridad/auditoria/detalle' => [
+            'handler'    => [AuditController::class, 'detalle'],
+            'middleware' => $guardGet('seguridad.auditoria.ver'),
+        ],
+        '/seguridad/auditoria/exportar' => [
+            'handler'    => [AuditController::class, 'exportar'],
+            'middleware' => $guardGet('seguridad.auditoria.exportar'),
         ],
     ],
     'POST' => [
@@ -43,6 +105,50 @@ return [
         '/mi-cuenta/cerrar-dispositivos' => [
             'handler'    => [CuentaController::class, 'cerrarTodosLosDispositivos'],
             'middleware' => [CsrfMiddleware::class, AuthMiddleware::class, SessionTimeoutMiddleware::class],
+        ],
+
+        // Cargos y Permisos (RBAC)
+        '/seguridad/cargos/crear' => [
+            'handler'    => [CargoController::class, 'crear'],
+            'middleware' => $guardPost('seguridad.cargos.crear'),
+        ],
+        '/seguridad/cargos/editar' => [
+            'handler'    => [CargoController::class, 'editar'],
+            'middleware' => $guardPost('seguridad.cargos.editar'),
+        ],
+        '/seguridad/cargos/duplicar' => [
+            'handler'    => [CargoController::class, 'duplicar'],
+            'middleware' => $guardPost('seguridad.cargos.duplicar'),
+        ],
+        '/seguridad/cargos/permisos' => [
+            'handler'    => [CargoController::class, 'guardarPermisos'],
+            'middleware' => $guardPost('seguridad.cargos.permisos'),
+        ],
+        '/seguridad/cargos/estado' => [
+            'handler'    => [CargoController::class, 'cambiarEstado'],
+            'middleware' => $guardPost('seguridad.cargos.estado'),
+        ],
+
+        // Usuarios y Accesos
+        '/seguridad/usuarios/crear' => [
+            'handler'    => [UsuarioController::class, 'crear'],
+            'middleware' => $guardPost('seguridad.usuarios.crear'),
+        ],
+        '/seguridad/usuarios/editar' => [
+            'handler'    => [UsuarioController::class, 'editar'],
+            'middleware' => $guardPost('seguridad.usuarios.editar'),
+        ],
+        '/seguridad/usuarios/estado' => [
+            'handler'    => [UsuarioController::class, 'cambiarEstado'],
+            'middleware' => $guardPost('seguridad.usuarios.estado'),
+        ],
+        '/seguridad/usuarios/reset-clave' => [
+            'handler'    => [UsuarioController::class, 'resetearClave'],
+            'middleware' => $guardPost('seguridad.usuarios.reset_clave'),
+        ],
+        '/seguridad/usuarios/cerrar-sesiones' => [
+            'handler'    => [UsuarioController::class, 'cerrarSesiones'],
+            'middleware' => $guardPost('seguridad.usuarios.cerrar_sesiones'),
         ],
     ],
 ];

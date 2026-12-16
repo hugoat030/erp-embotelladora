@@ -4,18 +4,11 @@ declare(strict_types=1);
 
 namespace App\Repositories\Seguridad;
 
-use App\Core\Database;
+use App\Repositories\BaseRepository;
 use PDO;
 
-class UsuarioRepository
+class UsuarioRepository extends BaseRepository
 {
-    private PDO $pdo;
-
-    public function __construct(?PDO $pdo = null)
-    {
-        $this->pdo = $pdo ?? Database::getConnection();
-    }
-
     /**
      * Busca un usuario activo o inactivo (no eliminado lógicamente) por su nombre de usuario.
      *
@@ -39,7 +32,9 @@ class UsuarioRepository
                     u.bloqueado_hasta,
                     c.codigo AS cargo_codigo,
                     c.nombre AS cargo_nombre,
-                    c.estado AS cargo_estado
+                    c.estado AS cargo_estado,
+                    c.es_sistema AS cargo_es_sistema,
+                    c.permisos_version AS cargo_permisos_version
                 FROM usuarios u
                 INNER JOIN cargos c ON c.id = u.cargo_id
                 WHERE u.usuario = :usuario
@@ -49,7 +44,7 @@ class UsuarioRepository
 
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute(['usuario' => $usuario]);
-        $row = $stmt->fetch();
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
         return $row !== false ? $row : null;
     }
@@ -103,11 +98,15 @@ class UsuarioRepository
                     u.celular,
                     u.estado,
                     u.debe_cambiar_clave,
+                    u.intentos_fallidos,
+                    u.bloqueado_hasta,
                     u.ultimo_acceso_at,
                     u.created_at,
                     c.codigo AS cargo_codigo,
                     c.nombre AS cargo_nombre,
-                    c.estado AS cargo_estado
+                    c.estado AS cargo_estado,
+                    c.es_sistema AS cargo_es_sistema,
+                    c.permisos_version AS cargo_permisos_version
                 FROM usuarios u
                 INNER JOIN cargos c ON c.id = u.cargo_id
                 WHERE u.id = :id
@@ -117,9 +116,366 @@ class UsuarioRepository
 
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute(['id' => $id]);
-        $row = $stmt->fetch();
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
         return $row !== false ? $row : null;
+    }
+
+    /**
+     * Busca un usuario verificando pertenencia a la empresa activa.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function buscarPorIdEmpresa(int $id, int $empresaId): ?array
+    {
+        $sql = 'SELECT
+                    u.id,
+                    u.empresa_id,
+                    u.cargo_id,
+                    u.usuario,
+                    u.nombres,
+                    u.apellidos,
+                    u.correo,
+                    u.celular,
+                    u.estado,
+                    u.acceso_todos_almacenes,
+                    u.debe_cambiar_clave,
+                    u.intentos_fallidos,
+                    u.bloqueado_hasta,
+                    u.ultimo_acceso_at,
+                    u.created_at,
+                    c.codigo AS cargo_codigo,
+                    c.nombre AS cargo_nombre,
+                    c.estado AS cargo_estado,
+                    c.es_sistema AS cargo_es_sistema
+                FROM usuarios u
+                INNER JOIN cargos c ON c.id = u.cargo_id
+                WHERE u.id = :id
+                  AND u.empresa_id = :empresa_id
+                  AND u.deleted_at IS NULL
+                  AND c.deleted_at IS NULL
+                LIMIT 1';
+
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute([
+            'id'         => $id,
+            'empresa_id' => $empresaId,
+        ]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        return $row !== false ? $row : null;
+    }
+
+    /**
+     * Lista usuarios paginados en servidor con filtros y conteo de sesiones activas (sin N+1).
+     *
+     * @param array{q?: string, cargo_id?: int, estado?: string} $filtros
+     * @return array{
+     *     items: array<int, array<string, mixed>>,
+     *     meta: array{page: int, per_page: int, total: int, last_page: int},
+     *     resumen: array{total: int, activos: int, inactivos: int, sesiones_activas: int}
+     * }
+     */
+    public function paginar(
+        int $empresaId,
+        array $filtros,
+        int $page,
+        int $perPage,
+        string $fechaLimiteSesion
+    ): array {
+        $pag = $this->normalizarPaginacion($page, $perPage);
+        $where = ['u.empresa_id = :empresa_id', 'u.deleted_at IS NULL', 'c.deleted_at IS NULL'];
+        $params = ['empresa_id' => $empresaId];
+
+        $q = trim((string) ($filtros['q'] ?? ''));
+        if ($q !== '') {
+            $where[] = "(u.usuario LIKE :q_user
+                OR u.nombres LIKE :q_nom
+                OR u.apellidos LIKE :q_ape
+                OR CONCAT(u.nombres, ' ', u.apellidos) LIKE :q_full
+                OR COALESCE(u.correo, '') LIKE :q_correo
+                OR COALESCE(u.celular, '') LIKE :q_cel)";
+            $like = '%' . $q . '%';
+            $params['q_user'] = $like;
+            $params['q_nom'] = $like;
+            $params['q_ape'] = $like;
+            $params['q_full'] = $like;
+            $params['q_correo'] = $like;
+            $params['q_cel'] = $like;
+        }
+
+        $cargoId = (int) ($filtros['cargo_id'] ?? 0);
+        if ($cargoId > 0) {
+            $where[] = 'u.cargo_id = :cargo_id';
+            $params['cargo_id'] = $cargoId;
+        }
+
+        $estado = strtoupper(trim((string) ($filtros['estado'] ?? '')));
+        if (in_array($estado, ['ACTIVO', 'INACTIVO'], true)) {
+            $where[] = 'u.estado = :estado';
+            $params['estado'] = $estado;
+        }
+
+        $whereSql = implode(' AND ', $where);
+
+        $stmtTotal = $this->pdo->prepare(
+            "SELECT COUNT(*)
+             FROM usuarios u
+             INNER JOIN cargos c ON c.id = u.cargo_id
+             WHERE {$whereSql}"
+        );
+        $stmtTotal->execute($params);
+        $total = (int) $stmtTotal->fetchColumn();
+
+        $meta = $this->construirMetaPaginacion($pag['page'], $pag['per_page'], $total);
+        $offset = ($meta['page'] - 1) * $meta['per_page'];
+
+        $sql = "SELECT
+                    u.id,
+                    u.empresa_id,
+                    u.cargo_id,
+                    u.usuario,
+                    u.nombres,
+                    u.apellidos,
+                    u.correo,
+                    u.celular,
+                    u.estado,
+                    u.acceso_todos_almacenes,
+                    u.debe_cambiar_clave,
+                    u.bloqueado_hasta,
+                    u.ultimo_acceso_at,
+                    u.created_at,
+                    c.codigo AS cargo_codigo,
+                    c.nombre AS cargo_nombre,
+                    c.estado AS cargo_estado,
+                    c.es_sistema AS cargo_es_sistema,
+                    COALESCE(s_cnt.sesiones_activas, 0) AS sesiones_activas,
+                    ua_grp.almacen_ids_csv
+                FROM usuarios u
+                INNER JOIN cargos c ON c.id = u.cargo_id
+                LEFT JOIN (
+                    SELECT usuario_id, COUNT(*) AS sesiones_activas
+                    FROM user_sessions
+                    WHERE revocada_at IS NULL
+                      AND ultima_actividad >= :fecha_limite_sesion
+                    GROUP BY usuario_id
+                ) s_cnt ON s_cnt.usuario_id = u.id
+                LEFT JOIN (
+                    SELECT usuario_id, GROUP_CONCAT(almacen_id ORDER BY almacen_id ASC) AS almacen_ids_csv
+                    FROM usuario_almacenes
+                    GROUP BY usuario_id
+                ) ua_grp ON ua_grp.usuario_id = u.id
+                WHERE {$whereSql}
+                ORDER BY u.estado ASC, c.es_sistema DESC, u.nombres ASC, u.apellidos ASC
+                LIMIT :limit OFFSET :offset";
+
+        $stmt = $this->pdo->prepare($sql);
+        foreach ($params as $key => $value) {
+            $stmt->bindValue(':' . $key, $value);
+        }
+        $stmt->bindValue(':fecha_limite_sesion', $fechaLimiteSesion);
+        $stmt->bindValue(':limit', $meta['per_page'], PDO::PARAM_INT);
+        $stmt->bindValue(':offset', $offset, PDO::PARAM_INT);
+        $stmt->execute();
+
+        $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        $stmtResumen = $this->pdo->prepare(
+            "SELECT
+                COUNT(*) AS total,
+                SUM(CASE WHEN estado = 'ACTIVO' THEN 1 ELSE 0 END) AS activos,
+                SUM(CASE WHEN estado = 'INACTIVO' THEN 1 ELSE 0 END) AS inactivos
+             FROM usuarios
+             WHERE empresa_id = :empresa_id
+               AND deleted_at IS NULL"
+        );
+        $stmtResumen->execute(['empresa_id' => $empresaId]);
+        $resRow = $stmtResumen->fetch(PDO::FETCH_ASSOC) ?: [];
+
+        $stmtSes = $this->pdo->prepare(
+            'SELECT COUNT(*)
+             FROM user_sessions
+             WHERE empresa_id = :empresa_id
+               AND revocada_at IS NULL
+               AND ultima_actividad >= :fecha_limite'
+        );
+        $stmtSes->execute([
+            'empresa_id'   => $empresaId,
+            'fecha_limite' => $fechaLimiteSesion,
+        ]);
+        $sesionesActivasTotal = (int) $stmtSes->fetchColumn();
+
+        return [
+            'items'   => $items,
+            'meta'    => $meta,
+            'resumen' => [
+                'total'            => (int) ($resRow['total'] ?? 0),
+                'activos'          => (int) ($resRow['activos'] ?? 0),
+                'inactivos'        => (int) ($resRow['inactivos'] ?? 0),
+                'sesiones_activas' => $sesionesActivasTotal,
+            ],
+        ];
+    }
+
+    public function existeUsuario(string $usuario, ?int $excluirId = null): bool
+    {
+        $sql = 'SELECT COUNT(*) FROM usuarios WHERE usuario = :usuario AND deleted_at IS NULL';
+        $params = ['usuario' => $usuario];
+        if ($excluirId !== null && $excluirId > 0) {
+            $sql .= ' AND id <> :excluir_id';
+            $params['excluir_id'] = $excluirId;
+        }
+
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute($params);
+
+        return (int) $stmt->fetchColumn() > 0;
+    }
+
+    public function existeCorreo(string $correo, ?int $excluirId = null): bool
+    {
+        $sql = 'SELECT COUNT(*) FROM usuarios WHERE correo = :correo AND deleted_at IS NULL';
+        $params = ['correo' => $correo];
+        if ($excluirId !== null && $excluirId > 0) {
+            $sql .= ' AND id <> :excluir_id';
+            $params['excluir_id'] = $excluirId;
+        }
+
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute($params);
+
+        return (int) $stmt->fetchColumn() > 0;
+    }
+
+    public function contarAdminsActivos(int $empresaId, ?int $excluirId = null): int
+    {
+        $sql = "SELECT COUNT(*)
+                FROM usuarios u
+                INNER JOIN cargos c ON c.id = u.cargo_id
+                WHERE u.empresa_id = :empresa_id
+                  AND u.estado = 'ACTIVO'
+                  AND u.deleted_at IS NULL
+                  AND c.es_sistema = 1
+                  AND c.estado = 'ACTIVO'
+                  AND c.deleted_at IS NULL";
+        $params = ['empresa_id' => $empresaId];
+
+        if ($excluirId !== null && $excluirId > 0) {
+            $sql .= ' AND u.id <> :excluir_id';
+            $params['excluir_id'] = $excluirId;
+        }
+
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute($params);
+
+        return (int) $stmt->fetchColumn();
+    }
+
+    /**
+     * @param array{
+     *     empresa_id: int,
+     *     cargo_id: int,
+     *     usuario: string,
+     *     password_hash: string,
+     *     nombres: string,
+     *     apellidos: string,
+     *     correo: ?string,
+     *     celular: ?string,
+     *     debe_cambiar_clave: bool,
+     *     created_by: int
+     * } $data
+     */
+    public function crear(array $data): int
+    {
+        $sql = "INSERT INTO usuarios (
+                    empresa_id, cargo_id, usuario, password_hash, nombres, apellidos, correo, celular,
+                    estado, acceso_todos_almacenes, debe_cambiar_clave, intentos_fallidos, created_by, updated_by
+                ) VALUES (
+                    :empresa_id, :cargo_id, :usuario, :password_hash, :nombres, :apellidos, :correo, :celular,
+                    'ACTIVO', :acceso_todos_almacenes, :debe_cambiar_clave, 0, :created_by, :updated_by
+                )";
+
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute([
+            'empresa_id'             => $data['empresa_id'],
+            'cargo_id'               => $data['cargo_id'],
+            'usuario'                => $data['usuario'],
+            'password_hash'          => $data['password_hash'],
+            'nombres'                => $data['nombres'],
+            'apellidos'              => $data['apellidos'],
+            'correo'                 => $data['correo'],
+            'celular'                => $data['celular'],
+            'acceso_todos_almacenes' => !empty($data['acceso_todos_almacenes']) ? 1 : 0,
+            'debe_cambiar_clave'     => $data['debe_cambiar_clave'] ? 1 : 0,
+            'created_by'             => $data['created_by'],
+            'updated_by'             => $data['created_by'],
+        ]);
+
+        return (int) $this->pdo->lastInsertId();
+    }
+
+    /**
+     * @param array{
+     *     cargo_id: int,
+     *     usuario: string,
+     *     nombres: string,
+     *     apellidos: string,
+     *     correo: ?string,
+     *     celular: ?string,
+     *     acceso_todos_almacenes: bool,
+     *     updated_by: int
+     * } $data
+     */
+    public function actualizar(int $id, int $empresaId, array $data): void
+    {
+        $sql = 'UPDATE usuarios
+                SET cargo_id = :cargo_id,
+                    usuario = :usuario,
+                    nombres = :nombres,
+                    apellidos = :apellidos,
+                    correo = :correo,
+                    celular = :celular,
+                    acceso_todos_almacenes = :acceso_todos_almacenes,
+                    updated_by = :updated_by
+                WHERE id = :id
+                  AND empresa_id = :empresa_id
+                  AND deleted_at IS NULL';
+
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute([
+            'cargo_id'               => $data['cargo_id'],
+            'usuario'                => $data['usuario'],
+            'nombres'                => $data['nombres'],
+            'apellidos'              => $data['apellidos'],
+            'correo'                 => $data['correo'],
+            'celular'                => $data['celular'],
+            'acceso_todos_almacenes' => !empty($data['acceso_todos_almacenes']) ? 1 : 0,
+            'updated_by'             => $data['updated_by'],
+            'id'                     => $id,
+            'empresa_id'             => $empresaId,
+        ]);
+    }
+
+    public function cambiarEstado(int $id, int $empresaId, string $estado, int $updatedBy): void
+    {
+        $sql = 'UPDATE usuarios
+                SET estado = :estado,
+                    intentos_fallidos = CASE WHEN :estado_reset = \'ACTIVO\' THEN 0 ELSE intentos_fallidos END,
+                    bloqueado_hasta = CASE WHEN :estado_unlock = \'ACTIVO\' THEN NULL ELSE bloqueado_hasta END,
+                    updated_by = :updated_by
+                WHERE id = :id
+                  AND empresa_id = :empresa_id
+                  AND deleted_at IS NULL';
+
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute([
+            'estado'        => $estado,
+            'estado_reset'  => $estado,
+            'estado_unlock' => $estado,
+            'updated_by'    => $updatedBy,
+            'id'            => $id,
+            'empresa_id'    => $empresaId,
+        ]);
     }
 
     public function actualizarPassword(
@@ -131,6 +487,8 @@ class UsuarioRepository
         $sql = 'UPDATE usuarios
                 SET password_hash = :password_hash,
                     debe_cambiar_clave = :debe_cambiar_clave,
+                    intentos_fallidos = 0,
+                    bloqueado_hasta = NULL,
                     updated_by = :updated_by
                 WHERE id = :id
                   AND deleted_at IS NULL';

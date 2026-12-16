@@ -1,0 +1,122 @@
+/* ==========================================================================
+   ERP Embotelladora — Configuración Organizacional (Empresas, Sucursales, Almacenes)
+   Cumple 100% DESIGN_SYSTEM.md usando únicamente variables var(--erp-...)
+   ========================================================================== */
+
+.erp-org-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--erp-space-3);
+    margin-bottom: var(--erp-space-4);
+}
+
+.erp-org-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: var(--erp-space-3);
+    margin-bottom: var(--erp-space-4);
+}
+
+.erp-org-kpi {
+    background-color: var(--erp-bg-surface);
+    border: 1px solid var(--erp-border-color);
+    border-radius: var(--erp-radius-lg);
+    padding: var(--erp-space-3) var(--erp-space-4);
+    box-shadow: var(--erp-shadow-sm);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--erp-space-3);
+}
+
+.erp-org-kpi-label {
+    font-size: var(--erp-font-size-xs);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--erp-text-muted);
+    margin-bottom: var(--erp-space-1);
+}
+
+.erp-org-kpi-value {
+    font-family: var(--erp-font-mono);
+    font-size: var(--erp-font-size-xl);
+    font-weight: 700;
+    line-height: 1.1;
+    color: var(--erp-text-primary);
+}
+
+.erp-org-kpi-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: var(--erp-radius-md);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.15rem;
+    flex-shrink: 0;
+}
+
+.erp-org-kpi-icon.is-primary {
+    background-color: var(--erp-primary-soft);
+    color: var(--erp-primary);
+}
+
+.erp-org-kpi-icon.is-success {
+    background-color: var(--erp-success-soft);
+    color: var(--erp-success);
+}
+
+.erp-org-kpi-icon.is-danger {
+    background-color: var(--erp-danger-soft);
+    color: var(--erp-danger);
+}
+
+.erp-org-kpi-icon.is-info {
+    background-color: var(--erp-info-soft);
+    color: var(--erp-info);
+}
+
+.erp-org-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--erp-space-2);
+    flex: 1 1 auto;
+}
+
+.erp-org-search {
+    min-width: 240px;
+    max-width: 340px;
+    flex: 1 1 240px;
+}
+
+.erp-org-filter-select {
+    width: auto;
+    min-width: 170px;
+}
+
+.erp-org-actions {
+    display: inline-flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: var(--erp-space-1);
+}
+
+.erp-org-action-btn {
+    padding: 0.25rem 0.5rem;
+    font-size: var(--erp-font-size-xs);
+    line-height: 1.3;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    white-space: nowrap;
+}
+
+@media (max-width: 767.98px) {
+    .erp-org-search {
+        max-width: 100%;
+    }
+}

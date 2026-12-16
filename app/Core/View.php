@@ -51,14 +51,24 @@ class View
         $sidebarService = new SidebarService();
         $sidebarMenu = $sidebarService->obtenerMenu($cargoCodigo, $rutaActual, $permisos);
 
+        $permisosLista = $permisos ?? [];
+        $tienePermiso = static function (string $codigo) use ($permisos, $cargoCodigo): bool {
+            if ($permisos !== null) {
+                return in_array($codigo, $permisos, true);
+            }
+            return strtoupper($cargoCodigo) === 'ADMIN';
+        };
+
         $shared = [
-            'branding'      => $branding,
-            'sessionConfig' => $sessionConfig,
-            'icons'         => $icons,
-            'sidebarMenu'   => $sidebarMenu,
-            'rutaActual'    => $rutaActual,
-            'csrfToken'     => (string) ($_SESSION['csrf_token'] ?? ''),
-            'usuarioActual' => [
+            'branding'        => $branding,
+            'sessionConfig'   => $sessionConfig,
+            'icons'           => $icons,
+            'sidebarMenu'     => $sidebarMenu,
+            'rutaActual'      => $rutaActual,
+            'csrfToken'       => (string) ($_SESSION['csrf_token'] ?? ''),
+            'permisosUsuario' => $permisosLista,
+            'tienePermiso'    => $tienePermiso,
+            'usuarioActual'   => [
                 'id'           => (int) ($_SESSION['user_id'] ?? 0),
                 'usuario'      => (string) ($_SESSION['user_usuario'] ?? ''),
                 'nombre'       => (string) ($_SESSION['user_name'] ?? 'Usuario'),

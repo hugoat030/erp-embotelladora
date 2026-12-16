@@ -37,6 +37,8 @@ return [
     'ocultar'          => 'bi bi-eye-slash',
     'eliminar'         => 'bi bi-trash',
     'anular'           => 'bi bi-x-octagon',
+    'duplicar'         => 'bi bi-copy',
+    'bloquear'         => 'bi bi-shield-slash',
     'guardar'          => 'bi bi-check2-circle',
     'cancelar'         => 'bi bi-x-lg',
     'buscar'           => 'bi bi-search',

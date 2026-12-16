@@ -182,9 +182,10 @@ class AuthService
                 'nombre_completo'    => $nombreCompleto,
                 'correo'             => $registro['correo'],
                 'celular'            => $registro['celular'],
-                'cargo_codigo'       => (string) $registro['cargo_codigo'],
-                'cargo_nombre'       => (string) $registro['cargo_nombre'],
-                'debe_cambiar_clave' => (bool) $registro['debe_cambiar_clave'],
+                'cargo_codigo'           => (string) $registro['cargo_codigo'],
+                'cargo_nombre'           => (string) $registro['cargo_nombre'],
+                'cargo_permisos_version' => (int) ($registro['cargo_permisos_version'] ?? 1),
+                'debe_cambiar_clave'     => (bool) $registro['debe_cambiar_clave'],
             ],
         ];
     }

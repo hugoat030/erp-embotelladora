@@ -51,6 +51,7 @@ $assetUrl = static function (string $relativePath): string {
     <link href="<?= htmlspecialchars($assetUrl('/assets/css/core/layout.css'), ENT_QUOTES, 'UTF-8') ?>" rel="stylesheet">
     <link href="<?= htmlspecialchars($assetUrl('/assets/css/core/sidebar.css'), ENT_QUOTES, 'UTF-8') ?>" rel="stylesheet">
     <link href="<?= htmlspecialchars($assetUrl('/assets/css/core/components.css'), ENT_QUOTES, 'UTF-8') ?>" rel="stylesheet">
+    <link href="<?= htmlspecialchars($assetUrl('/assets/css/core/tables.css'), ENT_QUOTES, 'UTF-8') ?>" rel="stylesheet">
     <?php foreach ($pageStyles as $stylePath): ?>
         <link href="<?= htmlspecialchars($assetUrl((string) $stylePath), ENT_QUOTES, 'UTF-8') ?>" rel="stylesheet">
     <?php endforeach; ?>

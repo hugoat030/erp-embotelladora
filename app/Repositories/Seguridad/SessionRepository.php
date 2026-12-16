@@ -76,9 +76,12 @@ class SessionRepository
                     u.estado AS usuario_estado,
                     u.deleted_at AS usuario_deleted_at,
                     u.debe_cambiar_clave,
+                    u.cargo_id,
                     c.codigo AS cargo_codigo,
                     c.nombre AS cargo_nombre,
                     c.estado AS cargo_estado,
+                    c.es_sistema AS cargo_es_sistema,
+                    c.permisos_version AS cargo_permisos_version,
                     c.deleted_at AS cargo_deleted_at
                 FROM user_sessions s
                 INNER JOIN usuarios u ON u.id = s.usuario_id
