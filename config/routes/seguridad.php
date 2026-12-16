@@ -42,6 +42,11 @@ return [
             'handler'    => [CuentaController::class, 'index'],
             'middleware' => [AuthMiddleware::class, SessionTimeoutMiddleware::class],
         ],
+        // Verificación ligera de sesión y permisos en vivo (NO incluye SessionTimeoutMiddleware para no reiniciar inactividad)
+        '/sesion/estado' => [
+            'handler'    => [AuthController::class, 'estadoSesion'],
+            'middleware' => [AuthMiddleware::class],
+        ],
 
         // Cargos y Permisos (RBAC)
         '/seguridad/cargos' => [
@@ -65,6 +70,14 @@ return [
         '/seguridad/usuarios/listar' => [
             'handler'    => [UsuarioController::class, 'listar'],
             'middleware' => $guardGet('seguridad.usuarios.ver'),
+        ],
+        '/seguridad/usuarios/homonimos' => [
+            'handler'    => [UsuarioController::class, 'verificarHomonimos'],
+            'middleware' => $guardGet('seguridad.usuarios.ver'),
+        ],
+        '/seguridad/usuarios/permisos' => [
+            'handler'    => [UsuarioController::class, 'obtenerExcepciones'],
+            'middleware' => $guardGet('seguridad.usuarios.permisos'),
         ],
 
         // Auditoría Forense (solo lectura + exportación)
@@ -137,6 +150,10 @@ return [
         '/seguridad/usuarios/editar' => [
             'handler'    => [UsuarioController::class, 'editar'],
             'middleware' => $guardPost('seguridad.usuarios.editar'),
+        ],
+        '/seguridad/usuarios/permisos' => [
+            'handler'    => [UsuarioController::class, 'guardarExcepciones'],
+            'middleware' => $guardPost('seguridad.usuarios.permisos'),
         ],
         '/seguridad/usuarios/estado' => [
             'handler'    => [UsuarioController::class, 'cambiarEstado'],

@@ -10,6 +10,7 @@ use DateTimeImmutable;
 class AuthService
 {
     private UsuarioRepository $usuarioRepository;
+    private PermisoResolverService $permisoResolver;
     private AuditLogger $auditLogger;
     private int $maxIntentos;
     private int $minutosBloqueo;
@@ -18,10 +19,12 @@ class AuthService
         ?UsuarioRepository $usuarioRepository = null,
         int $maxIntentos = 5,
         int $minutosBloqueo = 15,
-        ?AuditLogger $auditLogger = null
+        ?AuditLogger $auditLogger = null,
+        ?PermisoResolverService $permisoResolver = null
     ) {
         $this->usuarioRepository = $usuarioRepository ?? new UsuarioRepository();
         $this->auditLogger = $auditLogger ?? new AuditLogger();
+        $this->permisoResolver = $permisoResolver ?? new PermisoResolverService();
         $this->maxIntentos = $maxIntentos;
         $this->minutosBloqueo = $minutosBloqueo;
     }
@@ -35,12 +38,21 @@ class AuthService
     public function autenticar(string $usuario, string $password): array
     {
         $registro = $this->usuarioRepository->buscarPorUsuario($usuario);
+        $contextoRoles = $registro !== null
+            ? $this->permisoResolver->resolverContextoUsuario((int) $registro['id'])
+            : null;
+        $tieneRolesActivos = $contextoRoles !== null && !empty($contextoRoles['cargos']);
 
         if (
             $registro === null
             || ($registro['estado'] ?? '') !== 'ACTIVO'
-            || ($registro['cargo_estado'] ?? '') !== 'ACTIVO'
+            || !$tieneRolesActivos
         ) {
+            $motivo = 'usuario_no_encontrado';
+            if ($registro !== null) {
+                $motivo = ($registro['estado'] ?? '') !== 'ACTIVO' ? 'usuario_inactivo' : 'sin_roles_activos';
+            }
+
             $this->auditLogger->registrar(
                 'LOGIN_FALLIDO',
                 'usuarios',
@@ -48,7 +60,7 @@ class AuthService
                 null,
                 [
                     'usuario_intentado' => $usuario,
-                    'motivo'            => $registro === null ? 'usuario_no_encontrado' : 'usuario_o_cargo_inactivo',
+                    'motivo'            => $motivo,
                 ],
                 $registro !== null ? (int) $registro['id'] : null,
                 $registro !== null ? (int) $registro['empresa_id'] : 1
@@ -157,12 +169,17 @@ class AuthService
             $ahora->format('Y-m-d H:i:s')
         );
 
+        $principal = $contextoRoles['cargo_principal'] ?? null;
+
         $this->auditLogger->registrar(
             'LOGIN_EXITOSO',
             'usuarios',
             (int) $registro['id'],
             null,
-            ['usuario' => (string) $registro['usuario'], 'cargo' => (string) $registro['cargo_codigo']],
+            [
+                'usuario' => (string) $registro['usuario'],
+                'cargos'  => $contextoRoles['cargo_codigos'],
+            ],
             (int) $registro['id'],
             (int) $registro['empresa_id']
         );
@@ -175,17 +192,20 @@ class AuthService
             'user'    => [
                 'id'                 => (int) $registro['id'],
                 'empresa_id'         => (int) $registro['empresa_id'],
-                'cargo_id'           => (int) $registro['cargo_id'],
+                'cargo_id'           => $principal !== null ? (int) $principal['id'] : (int) $registro['cargo_id'],
+                'cargo_ids'          => $contextoRoles['cargo_ids'],
+                'cargo_codigos'      => $contextoRoles['cargo_codigos'],
                 'usuario'            => (string) $registro['usuario'],
                 'nombres'            => (string) $registro['nombres'],
                 'apellidos'          => (string) $registro['apellidos'],
                 'nombre_completo'    => $nombreCompleto,
                 'correo'             => $registro['correo'],
                 'celular'            => $registro['celular'],
-                'cargo_codigo'           => (string) $registro['cargo_codigo'],
-                'cargo_nombre'           => (string) $registro['cargo_nombre'],
-                'cargo_permisos_version' => (int) ($registro['cargo_permisos_version'] ?? 1),
-                'debe_cambiar_clave'     => (bool) $registro['debe_cambiar_clave'],
+                'cargo_codigo'       => $principal !== null ? (string) $principal['codigo'] : (string) ($registro['cargo_codigo'] ?? ''),
+                'cargo_nombre'       => $contextoRoles['roles_resumen'],
+                'roles_detalle'      => $contextoRoles['roles_detalle'],
+                'permisos_version'   => (int) ($registro['permisos_version'] ?? 1),
+                'debe_cambiar_clave' => (bool) $registro['debe_cambiar_clave'],
             ],
         ];
     }

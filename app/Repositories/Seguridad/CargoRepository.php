@@ -66,12 +66,13 @@ class CargoRepository extends BaseRepository
                 FROM cargos c
                 LEFT JOIN (
                     SELECT
-                        cargo_id,
-                        COUNT(*) AS total_usuarios,
-                        SUM(CASE WHEN estado = 'ACTIVO' THEN 1 ELSE 0 END) AS usuarios_activos
-                    FROM usuarios
-                    WHERE deleted_at IS NULL
-                    GROUP BY cargo_id
+                        uc.cargo_id,
+                        COUNT(DISTINCT u.id) AS total_usuarios,
+                        COUNT(DISTINCT CASE WHEN u.estado = 'ACTIVO' THEN u.id ELSE NULL END) AS usuarios_activos
+                    FROM usuario_cargos uc
+                    INNER JOIN usuarios u ON u.id = uc.usuario_id
+                    WHERE u.deleted_at IS NULL
+                    GROUP BY uc.cargo_id
                 ) u_cnt ON u_cnt.cargo_id = c.id
                 LEFT JOIN (
                     SELECT cargo_id, COUNT(*) AS total_permisos
@@ -214,16 +215,49 @@ class CargoRepository extends BaseRepository
 
     public function contarUsuariosActivos(int $cargoId): int
     {
-        $sql = "SELECT COUNT(*)
-                FROM usuarios
-                WHERE cargo_id = :cargo_id
-                  AND estado = 'ACTIVO'
-                  AND deleted_at IS NULL";
+        $sql = "SELECT COUNT(DISTINCT u.id)
+                FROM usuario_cargos uc
+                INNER JOIN usuarios u ON u.id = uc.usuario_id
+                WHERE uc.cargo_id = :cargo_id
+                  AND u.estado = 'ACTIVO'
+                  AND u.deleted_at IS NULL";
 
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute(['cargo_id' => $cargoId]);
 
         return (int) $stmt->fetchColumn();
+    }
+
+    /**
+     * Devuelve los cargos ACTIVOS de una empresa que coinciden con los IDs solicitados.
+     *
+     * @param array<int, int> $cargoIds
+     * @return array<int, array<string, mixed>>
+     */
+    public function buscarActivosPorIds(int $empresaId, array $cargoIds): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $cargoIds), static fn (int $id): bool => $id > 0)));
+        if (empty($ids)) {
+            return [];
+        }
+
+        $placeholders = implode(', ', array_fill(0, count($ids), '?'));
+        $sql = "SELECT id, codigo, nombre, es_sistema, estado
+                FROM cargos
+                WHERE empresa_id = ?
+                  AND estado = 'ACTIVO'
+                  AND deleted_at IS NULL
+                  AND id IN ({$placeholders})
+                ORDER BY es_sistema DESC, nombre ASC";
+
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->bindValue(1, $empresaId, PDO::PARAM_INT);
+        foreach ($ids as $index => $cid) {
+            $stmt->bindValue($index + 2, $cid, PDO::PARAM_INT);
+        }
+        $stmt->execute();
+
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
     /**

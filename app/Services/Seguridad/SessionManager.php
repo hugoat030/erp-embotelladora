@@ -4,28 +4,27 @@ declare(strict_types=1);
 
 namespace App\Services\Seguridad;
 
-use App\Repositories\Seguridad\PermisoRepository;
 use App\Repositories\Seguridad\SessionRepository;
 use DateTimeImmutable;
 
 class SessionManager
 {
     private SessionRepository $sessionRepository;
-    private PermisoRepository $permisoRepository;
+    private PermisoResolverService $permisoResolver;
     private AuditLogger $auditLogger;
 
     public function __construct(
         ?SessionRepository $sessionRepository = null,
         ?AuditLogger $auditLogger = null,
-        ?PermisoRepository $permisoRepository = null
+        ?PermisoResolverService $permisoResolver = null
     ) {
         $this->sessionRepository = $sessionRepository ?? new SessionRepository();
         $this->auditLogger = $auditLogger ?? new AuditLogger();
-        $this->permisoRepository = $permisoRepository ?? new PermisoRepository();
+        $this->permisoResolver = $permisoResolver ?? new PermisoResolverService();
     }
 
     /**
-     * Inicia sesión en PHP y registra el token seguro en `user_sessions`.
+     * Inicia sesión en PHP, carga roles múltiples + excepciones efectivas y registra el token en `user_sessions`.
      *
      * @param array<string, mixed> $user
      */
@@ -34,88 +33,135 @@ class SessionManager
         $rawToken = bin2hex(random_bytes(32));
         $tokenHash = hash('sha256', $rawToken);
         $ahora = (new DateTimeImmutable('now'))->format('Y-m-d H:i:s');
+        $usuarioId = (int) $user['id'];
 
         $sessionId = $this->sessionRepository->crear(
             (int) ($user['empresa_id'] ?? 1),
-            (int) $user['id'],
+            $usuarioId,
             $tokenHash,
             AuditLogger::obtenerIpCliente(),
             AuditLogger::obtenerUserAgent(),
             $ahora
         );
 
-        $cargoId = (int) $user['cargo_id'];
-        $permisosUsuario = $this->permisoRepository->obtenerCodigosPorCargo($cargoId);
-
         session_regenerate_id(true);
-        $_SESSION['user_id']                = (int) $user['id'];
+        $_SESSION['user_id']                = $usuarioId;
         $_SESSION['empresa_id']             = (int) ($user['empresa_id'] ?? 1);
-        $_SESSION['cargo_id']               = $cargoId;
-        $_SESSION['cargo_permisos_version'] = (int) ($user['cargo_permisos_version'] ?? 1);
-        $_SESSION['user_permissions']       = $permisosUsuario;
         $_SESSION['user_usuario']           = (string) $user['usuario'];
         $_SESSION['user_name']              = (string) $user['nombre_completo'];
-        $_SESSION['user_role']              = (string) $user['cargo_nombre'];
-        $_SESSION['user_cargo_codigo']      = (string) $user['cargo_codigo'];
         $_SESSION['debe_cambiar_clave']     = (bool) ($user['debe_cambiar_clave'] ?? false);
         $_SESSION['session_db_id']          = $sessionId;
         $_SESSION['session_token']          = $rawToken;
         $_SESSION['last_activity']          = time();
         $_SESSION['csrf_token']             = bin2hex(random_bytes(32));
+
+        $permisosVersion = (int) ($user['permisos_version'] ?? 1);
+        $this->refrescarContextoPermisosEnSesion($usuarioId, $permisosVersion);
     }
 
     /**
-     * Valida en servidor que la sesión siga activa en `user_sessions`, que el usuario/cargo
-     * sigan ACTIVOS (Kill Switch) y que no haya vencido la inactividad.
+     * Recalcula y sincroniza en `$_SESSION` los cargos activos, permisos efectivos y versión del usuario.
+     *
+     * @return array<string, mixed>
+     */
+    public function refrescarContextoPermisosEnSesion(int $usuarioId, int $permisosVersion): array
+    {
+        $contexto = $this->permisoResolver->resolverContextoUsuario($usuarioId);
+        $principal = $contexto['cargo_principal'];
+
+        $_SESSION['cargo_id']               = $principal !== null ? (int) $principal['id'] : 0;
+        $_SESSION['user_cargo_ids']         = $contexto['cargo_ids'];
+        $_SESSION['user_cargo_codigos']     = $contexto['cargo_codigos'];
+        $_SESSION['user_cargo_codigo']      = $principal !== null ? (string) $principal['codigo'] : '';
+        $_SESSION['user_role']              = $contexto['roles_resumen'];
+        $_SESSION['user_roles_detalle']     = $contexto['roles_detalle'];
+        $_SESSION['user_es_admin']          = $contexto['es_admin'];
+        $_SESSION['user_permissions']       = $contexto['permisos'];
+        $_SESSION['user_permisos_version']  = max(1, $permisosVersion);
+
+        return $contexto;
+    }
+
+    /**
+     * Valida en servidor que la sesión siga activa en `user_sessions`, que el usuario siga ACTIVO
+     * con al menos un rol activo (Kill Switch), que no haya vencido la inactividad y sincroniza
+     * permisos efectivos en vivo si cambió `usuarios.permisos_version`.
      *
      * @return array{
      *     valid: bool,
      *     reason: ?string,
      *     session_id: ?int,
-     *     remaining_seconds: int
+     *     remaining_seconds: int,
+     *     permisos_version: int,
+     *     permisos_cambiaron: bool
      * }
      */
     public function validarSesionActiva(int $timeoutMinutes): array
     {
         if (empty($_SESSION['user_id']) || empty($_SESSION['session_token'])) {
             return [
-                'valid'             => false,
-                'reason'            => 'no_autenticado',
-                'session_id'        => null,
-                'remaining_seconds' => 0,
+                'valid'              => false,
+                'reason'             => 'no_autenticado',
+                'session_id'         => null,
+                'remaining_seconds'  => 0,
+                'permisos_version'   => 0,
+                'permisos_cambiaron' => false,
             ];
         }
 
         $tokenHash = $this->obtenerHashTokenActual();
         if ($tokenHash === null) {
             return [
-                'valid'             => false,
-                'reason'            => 'no_autenticado',
-                'session_id'        => null,
-                'remaining_seconds' => 0,
+                'valid'              => false,
+                'reason'             => 'no_autenticado',
+                'session_id'         => null,
+                'remaining_seconds'  => 0,
+                'permisos_version'   => 0,
+                'permisos_cambiaron' => false,
             ];
         }
 
         $registro = $this->sessionRepository->buscarActivaPorToken($tokenHash);
 
-        // Kill Switch: sesión revocada, usuario inactivo/eliminado o cargo inactivo/eliminado
-        if (
-            $registro === null
-            || ($registro['usuario_estado'] ?? '') !== 'ACTIVO'
-            || !empty($registro['usuario_deleted_at'])
-            || ($registro['cargo_estado'] ?? '') !== 'ACTIVO'
-            || !empty($registro['cargo_deleted_at'])
-        ) {
+        // Kill Switch: sesión revocada, usuario inactivo/eliminado o sin ningún rol activo
+        $motivoRevocacion = null;
+        if ($registro === null) {
+            $motivoRevocacion = 'sesion_revocada_o_inexistente';
+        } elseif (($registro['usuario_estado'] ?? '') !== 'ACTIVO') {
+            $motivoRevocacion = 'usuario_inactivo';
+        } elseif (!empty($registro['usuario_deleted_at'])) {
+            $motivoRevocacion = 'usuario_eliminado';
+        } elseif ((int) ($registro['cargos_activos_count'] ?? 0) <= 0) {
+            $motivoRevocacion = 'sin_roles_activos';
+        }
+
+        if ($motivoRevocacion !== null) {
+            $ahora = (new DateTimeImmutable('now'))->format('Y-m-d H:i:s');
             if ($registro !== null) {
-                $this->sessionRepository->revocarPorToken($tokenHash, (new DateTimeImmutable('now'))->format('Y-m-d H:i:s'));
+                $this->sessionRepository->revocarPorToken($tokenHash, $ahora);
+                $this->auditLogger->registrar(
+                    'SESION_REVOCADA_EN_VIVO',
+                    'user_sessions',
+                    (int) $registro['id'],
+                    null,
+                    [
+                        'motivo'  => $motivoRevocacion,
+                        'usuario' => (string) $registro['usuario'],
+                        'ruta'    => (string) ($_SERVER['REQUEST_URI'] ?? ''),
+                    ],
+                    (int) $registro['usuario_id'],
+                    (int) $registro['empresa_id']
+                );
             }
             $this->destruirSesionLocal();
 
             return [
-                'valid'             => false,
-                'reason'            => 'revocada',
-                'session_id'        => null,
-                'remaining_seconds' => 0,
+                'valid'              => false,
+                'reason'             => 'revocada',
+                'session_id'         => null,
+                'remaining_seconds'  => 0,
+                'permisos_version'   => 0,
+                'permisos_cambiaron' => false,
             ];
         }
 
@@ -138,36 +184,41 @@ class SessionManager
             $this->destruirSesionLocal();
 
             return [
-                'valid'             => false,
-                'reason'            => 'expirada',
-                'session_id'        => null,
-                'remaining_seconds' => 0,
+                'valid'              => false,
+                'reason'             => 'expirada',
+                'session_id'         => null,
+                'remaining_seconds'  => 0,
+                'permisos_version'   => 0,
+                'permisos_cambiaron' => false,
             ];
         }
 
-        // Sincronizar flags dinámicos y matriz RBAC en vivo desde BD si cambió el cargo o su versión de permisos
-        $cargoIdActual = (int) ($registro['cargo_id'] ?? 0);
-        $permisosVersionActual = (int) ($registro['cargo_permisos_version'] ?? 1);
-        $cargoCambio = (int) ($_SESSION['cargo_id'] ?? 0) !== $cargoIdActual;
-        $versionCambio = (int) ($_SESSION['cargo_permisos_version'] ?? 0) !== $permisosVersionActual;
+        // Sincronizar matriz RBAC efectiva (multi-rol + excepciones) en O(1) si cambió `usuarios.permisos_version`
+        $usuarioId = (int) $registro['usuario_id'];
+        $versionDb = max(1, (int) ($registro['usuario_permisos_version'] ?? 1));
+        $versionSesion = (int) ($_SESSION['user_permisos_version'] ?? 0);
+        $versionCambio = $versionSesion !== $versionDb;
+        $sesionIncompleta = !isset($_SESSION['user_permissions'])
+            || !is_array($_SESSION['user_permissions'])
+            || !isset($_SESSION['user_cargo_ids'])
+            || !is_array($_SESSION['user_cargo_ids']);
 
-        if ($cargoCambio || $versionCambio || !isset($_SESSION['user_permissions']) || !is_array($_SESSION['user_permissions'])) {
-            $_SESSION['user_permissions'] = $this->permisoRepository->obtenerCodigosPorCargo($cargoIdActual);
-            $_SESSION['cargo_id'] = $cargoIdActual;
-            $_SESSION['cargo_permisos_version'] = $permisosVersionActual;
+        if ($versionCambio || $sesionIncompleta) {
+            $this->refrescarContextoPermisosEnSesion($usuarioId, $versionDb);
         }
 
         $_SESSION['debe_cambiar_clave'] = (bool) ($registro['debe_cambiar_clave'] ?? false);
-        $_SESSION['user_role']          = (string) $registro['cargo_nombre'];
-        $_SESSION['user_cargo_codigo']  = (string) $registro['cargo_codigo'];
+        $_SESSION['user_usuario']       = (string) $registro['usuario'];
         $_SESSION['user_name']          = trim((string) $registro['nombres'] . ' ' . (string) $registro['apellidos']);
         $_SESSION['session_db_id']      = (int) $registro['id'];
 
         return [
-            'valid'             => true,
-            'reason'            => null,
-            'session_id'        => (int) $registro['id'],
-            'remaining_seconds' => max(0, $timeoutSeconds - $transcurridos),
+            'valid'              => true,
+            'reason'             => null,
+            'session_id'         => (int) $registro['id'],
+            'remaining_seconds'  => max(0, $timeoutSeconds - $transcurridos),
+            'permisos_version'   => $versionDb,
+            'permisos_cambiaron' => $versionCambio,
         ];
     }
 

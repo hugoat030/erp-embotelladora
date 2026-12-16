@@ -7,6 +7,7 @@ namespace App\Services\Seguridad;
 use App\Core\Database;
 use App\Repositories\Seguridad\CargoRepository;
 use App\Repositories\Seguridad\PermisoRepository;
+use App\Repositories\Seguridad\UsuarioRolPermisoRepository;
 use PDO;
 use Throwable;
 
@@ -15,28 +16,25 @@ class CargoService
     /**
      * Permisos críticos que nunca pueden retirarse del cargo de sistema (ADMIN) — protección Anti-Lockout.
      */
-    private const PERMISOS_PROTEGIDOS_ADMIN = [
-        'seguridad.cargos.ver',
-        'seguridad.cargos.permisos',
-        'seguridad.usuarios.ver',
-        'seguridad.usuarios.editar',
-        'seguridad.usuarios.estado',
-    ];
+    private const PERMISOS_PROTEGIDOS_ADMIN = PermisoResolverService::PERMISOS_PROTEGIDOS_ADMIN;
 
     private PDO $pdo;
     private CargoRepository $cargoRepository;
     private PermisoRepository $permisoRepository;
+    private UsuarioRolPermisoRepository $rolPermisoRepository;
     private AuditLogger $auditLogger;
 
     public function __construct(
         ?CargoRepository $cargoRepository = null,
         ?PermisoRepository $permisoRepository = null,
         ?AuditLogger $auditLogger = null,
-        ?PDO $pdo = null
+        ?PDO $pdo = null,
+        ?UsuarioRolPermisoRepository $rolPermisoRepository = null
     ) {
         $this->pdo = $pdo ?? Database::getConnection();
         $this->cargoRepository = $cargoRepository ?? new CargoRepository($this->pdo);
         $this->permisoRepository = $permisoRepository ?? new PermisoRepository($this->pdo);
+        $this->rolPermisoRepository = $rolPermisoRepository ?? new UsuarioRolPermisoRepository($this->pdo);
         $this->auditLogger = $auditLogger ?? new AuditLogger();
     }
 
@@ -431,6 +429,7 @@ class CargoService
         try {
             $this->permisoRepository->sincronizarPermisosCargo($cargoId, $listaFinalIds, $actorId);
             $nuevaVersion = $this->cargoRepository->incrementarVersionPermisos($cargoId, $empresaId, $actorId);
+            $usuariosAfectados = $this->rolPermisoRepository->incrementarVersionPermisosPorCargo($cargoId, $empresaId);
             $this->pdo->commit();
         } catch (Throwable $e) {
             if ($this->pdo->inTransaction()) {
@@ -441,10 +440,14 @@ class CargoService
 
         $codigosNuevos = $this->permisoRepository->obtenerCodigosPorCargo($cargoId);
 
-        // Si el administrador editó su propio cargo, refrescar su sesión de inmediato
-        if ((int) ($_SESSION['cargo_id'] ?? 0) === $cargoId) {
-            $_SESSION['user_permissions'] = $codigosNuevos;
-            $_SESSION['cargo_permisos_version'] = $nuevaVersion;
+        // Si el administrador tiene asignado este cargo (principal o secundario), refrescar su sesión de inmediato
+        $actorCargoIds = is_array($_SESSION['user_cargo_ids'] ?? null)
+            ? array_map('intval', $_SESSION['user_cargo_ids'])
+            : [(int) ($_SESSION['cargo_id'] ?? 0)];
+        if (in_array($cargoId, $actorCargoIds, true) && !empty($_SESSION['user_id'])) {
+            $sessionManager = new SessionManager(null, $this->auditLogger);
+            $nuevaVerActor = (int) ($_SESSION['user_permisos_version'] ?? 1) + 1;
+            $sessionManager->refrescarContextoPermisosEnSesion((int) $_SESSION['user_id'], $nuevaVerActor);
         }
 
         $this->auditLogger->registrar(
@@ -452,7 +455,12 @@ class CargoService
             'cargos',
             $cargoId,
             ['permisos' => $codigosAnteriores, 'total' => count($codigosAnteriores)],
-            ['permisos' => $codigosNuevos, 'total' => count($codigosNuevos), 'permisos_version' => $nuevaVersion],
+            [
+                'permisos'           => $codigosNuevos,
+                'total'              => count($codigosNuevos),
+                'permisos_version'   => $nuevaVersion,
+                'usuarios_afectados' => $usuariosAfectados,
+            ],
             $actorId,
             $empresaId
         );
@@ -522,6 +530,7 @@ class CargoService
         $this->pdo->beginTransaction();
         try {
             $this->cargoRepository->cambiarEstado($cargoId, $empresaId, $nuevoEstado, $actorId);
+            $this->rolPermisoRepository->incrementarVersionPermisosPorCargo($cargoId, $empresaId);
             $this->pdo->commit();
         } catch (Throwable $e) {
             if ($this->pdo->inTransaction()) {

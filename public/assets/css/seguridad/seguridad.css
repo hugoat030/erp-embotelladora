@@ -341,3 +341,109 @@
     white-space: pre-wrap;
     word-break: break-word;
 }
+
+/* Excepciones individuales RBAC (Tri-estado: Heredado / Permitir / Denegar) */
+.erp-exc-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(265px, 1fr));
+    gap: var(--erp-space-2);
+}
+
+.erp-exc-card {
+    border: 1px solid var(--erp-border-color);
+    border-radius: var(--erp-radius-sm);
+    background-color: var(--erp-bg-surface);
+    padding: var(--erp-space-2) var(--erp-space-3);
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.erp-exc-card.is-state-permitir {
+    border-color: var(--erp-success-border);
+    background-color: var(--erp-success-soft);
+}
+
+.erp-exc-card.is-state-denegar {
+    border-color: var(--erp-danger-border);
+    background-color: var(--erp-danger-soft);
+}
+
+.erp-exc-card.is-cascaded-deny {
+    opacity: 0.65;
+    border-style: dashed;
+}
+
+.erp-exc-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--erp-space-2);
+}
+
+.erp-exc-title {
+    font-size: var(--erp-font-size-xs);
+    font-weight: 600;
+    color: var(--erp-text-primary);
+}
+
+.erp-exc-origin {
+    font-size: 0.7rem;
+    color: var(--erp-text-muted);
+    line-height: 1.25;
+}
+
+.erp-exc-tri-group {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 2px;
+    background-color: var(--erp-bg-surface-alt);
+    border: 1px solid var(--erp-border-color);
+    border-radius: var(--erp-radius-sm);
+    padding: 2px;
+}
+
+.erp-exc-tri-btn {
+    border: 0;
+    background: transparent;
+    color: var(--erp-text-secondary);
+    font-size: 0.7rem;
+    font-weight: 600;
+    padding: 0.22rem 0.35rem;
+    border-radius: calc(var(--erp-radius-sm) - 2px);
+    cursor: pointer;
+    transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.erp-exc-tri-btn:hover:not(:disabled) {
+    background-color: var(--erp-border-color);
+    color: var(--erp-text-primary);
+}
+
+.erp-exc-tri-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.erp-exc-tri-btn.is-active-heredado {
+    background-color: var(--erp-bg-surface);
+    color: var(--erp-text-primary);
+    box-shadow: var(--erp-shadow-sm);
+}
+
+.erp-exc-tri-btn.is-active-permitir {
+    background-color: var(--erp-success);
+    color: var(--erp-text-inverse);
+}
+
+.erp-exc-tri-btn.is-active-denegar {
+    background-color: var(--erp-danger);
+    color: var(--erp-text-inverse);
+}
+
+.erp-roles-pills-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+}

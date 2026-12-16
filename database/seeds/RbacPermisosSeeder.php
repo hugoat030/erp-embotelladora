@@ -63,10 +63,11 @@ class RbacPermisosSeeder extends AbstractSeed
             // --- SEGURIDAD ---
             ['SEGURIDAD', 'Seguridad', 'usuarios', 'Usuarios', 'ver', 'Ver módulo', 'seguridad.usuarios.ver', 'Listar y consultar cuentas de usuario del sistema', 300],
             ['SEGURIDAD', 'Seguridad', 'usuarios', 'Usuarios', 'crear', 'Crear', 'seguridad.usuarios.crear', 'Crear nuevos usuarios y asignar cargo inicial', 301],
-            ['SEGURIDAD', 'Seguridad', 'usuarios', 'Usuarios', 'editar', 'Editar', 'seguridad.usuarios.editar', 'Editar perfil y reasignar cargo de usuarios', 302],
-            ['SEGURIDAD', 'Seguridad', 'usuarios', 'Usuarios', 'estado', 'Activar / Desactivar', 'seguridad.usuarios.estado', 'Activar o inhabilitar acceso de usuarios (Kill Switch)', 303],
-            ['SEGURIDAD', 'Seguridad', 'usuarios', 'Usuarios', 'reset_clave', 'Restablecer clave', 'seguridad.usuarios.reset_clave', 'Asignar contraseña temporal y cerrar sesiones activas', 304],
-            ['SEGURIDAD', 'Seguridad', 'usuarios', 'Usuarios', 'cerrar_sesiones', 'Cerrar sesiones', 'seguridad.usuarios.cerrar_sesiones', 'Revocar remotamente todas las sesiones activas de un usuario', 305],
+            ['SEGURIDAD', 'Seguridad', 'usuarios', 'Usuarios', 'editar', 'Editar', 'seguridad.usuarios.editar', 'Editar perfil y reasignar roles de usuarios', 302],
+            ['SEGURIDAD', 'Seguridad', 'usuarios', 'Usuarios', 'permisos', 'Excepciones RBAC', 'seguridad.usuarios.permisos', 'Otorgar o denegar excepciones individuales de permisos a un usuario', 303],
+            ['SEGURIDAD', 'Seguridad', 'usuarios', 'Usuarios', 'estado', 'Activar / Desactivar', 'seguridad.usuarios.estado', 'Activar o inhabilitar acceso de usuarios (Kill Switch)', 304],
+            ['SEGURIDAD', 'Seguridad', 'usuarios', 'Usuarios', 'reset_clave', 'Restablecer clave', 'seguridad.usuarios.reset_clave', 'Asignar contraseña temporal y cerrar sesiones activas', 305],
+            ['SEGURIDAD', 'Seguridad', 'usuarios', 'Usuarios', 'cerrar_sesiones', 'Cerrar sesiones', 'seguridad.usuarios.cerrar_sesiones', 'Revocar remotamente todas las sesiones activas de un usuario', 306],
 
             ['SEGURIDAD', 'Seguridad', 'cargos', 'Cargos y Permisos', 'ver', 'Ver módulo', 'seguridad.cargos.ver', 'Visualizar cargos/roles y su resumen de accesos', 310],
             ['SEGURIDAD', 'Seguridad', 'cargos', 'Cargos y Permisos', 'crear', 'Crear', 'seguridad.cargos.crear', 'Crear nuevos cargos o perfiles RBAC', 311],

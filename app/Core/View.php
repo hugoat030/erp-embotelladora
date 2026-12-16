@@ -52,6 +52,11 @@ class View
         $sidebarMenu = $sidebarService->obtenerMenu($cargoCodigo, $rutaActual, $permisos);
 
         $permisosLista = $permisos ?? [];
+        $permisosOrdenados = $permisosLista;
+        sort($permisosOrdenados);
+        $permisosHash = hash('sha256', implode('|', $permisosOrdenados));
+        $permisosVersion = max(1, (int) ($_SESSION['user_permisos_version'] ?? 1));
+
         $tienePermiso = static function (string $codigo) use ($permisos, $cargoCodigo): bool {
             if ($permisos !== null) {
                 return in_array($codigo, $permisos, true);
@@ -67,13 +72,16 @@ class View
             'rutaActual'      => $rutaActual,
             'csrfToken'       => (string) ($_SESSION['csrf_token'] ?? ''),
             'permisosUsuario' => $permisosLista,
+            'permisosVersion' => $permisosVersion,
+            'permisosHash'    => $permisosHash,
             'tienePermiso'    => $tienePermiso,
             'usuarioActual'   => [
-                'id'           => (int) ($_SESSION['user_id'] ?? 0),
-                'usuario'      => (string) ($_SESSION['user_usuario'] ?? ''),
-                'nombre'       => (string) ($_SESSION['user_name'] ?? 'Usuario'),
-                'cargo_nombre' => (string) ($_SESSION['user_role'] ?? ''),
-                'cargo_codigo' => $cargoCodigo,
+                'id'            => (int) ($_SESSION['user_id'] ?? 0),
+                'usuario'       => (string) ($_SESSION['user_usuario'] ?? ''),
+                'nombre'        => (string) ($_SESSION['user_name'] ?? 'Usuario'),
+                'cargo_nombre'  => (string) ($_SESSION['user_role'] ?? ''),
+                'roles_detalle' => (string) ($_SESSION['user_roles_detalle'] ?? ($_SESSION['user_role'] ?? '')),
+                'cargo_codigo'  => $cargoCodigo,
             ],
         ];
 

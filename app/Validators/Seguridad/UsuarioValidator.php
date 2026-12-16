@@ -6,8 +6,10 @@ namespace App\Validators\Seguridad;
 
 class UsuarioValidator
 {
+    private const TIPOS_DOCUMENTO = ['DNI', 'CE', 'PASAPORTE'];
+
     /**
-     * Valida datos de creación o edición de usuario.
+     * Valida datos de creación o edición de usuario (soporta multi-rol y documento opcional).
      *
      * @param array<string, mixed> $input
      * @return array{
@@ -21,12 +23,37 @@ class UsuarioValidator
     {
         $id = (int) ($input['id'] ?? 0);
         $usuario = strtolower(trim((string) ($input['usuario'] ?? '')));
-        $nombres = trim((string) ($input['nombres'] ?? ''));
-        $apellidos = trim((string) ($input['apellidos'] ?? ''));
+        $nombres = preg_replace('/\s+/', ' ', trim((string) ($input['nombres'] ?? ''))) ?? '';
+        $apellidos = preg_replace('/\s+/', ' ', trim((string) ($input['apellidos'] ?? ''))) ?? '';
+        $docTipoRaw = strtoupper(trim((string) ($input['documento_tipo'] ?? '')));
+        $docNumRaw = strtoupper(preg_replace('/\s+/', '', trim((string) ($input['documento_numero'] ?? ''))) ?? '');
+        $docTipo = $docTipoRaw !== '' ? $docTipoRaw : null;
+        $docNum = $docNumRaw !== '' ? $docNumRaw : null;
         $correoRaw = strtolower(trim((string) ($input['correo'] ?? '')));
         $correo = $correoRaw !== '' ? $correoRaw : null;
         $celular = $this->normalizarCelular((string) ($input['celular'] ?? ''));
-        $cargoId = (int) ($input['cargo_id'] ?? 0);
+
+        // Aceptar `cargo_ids[]` (multi-rol) con retrocompatibilidad para `cargo_id`
+        $cargoIds = [];
+        if (isset($input['cargo_ids']) && is_array($input['cargo_ids'])) {
+            foreach ($input['cargo_ids'] as $cid) {
+                $num = (int) $cid;
+                if ($num > 0) {
+                    $cargoIds[$num] = $num;
+                }
+            }
+        }
+        $cargoIdSimple = (int) ($input['cargo_id'] ?? 0);
+        if (empty($cargoIds) && $cargoIdSimple > 0) {
+            $cargoIds[$cargoIdSimple] = $cargoIdSimple;
+        }
+        $cargoIds = array_values($cargoIds);
+
+        $cargoPrincipalId = (int) ($input['cargo_principal_id'] ?? ($cargoIdSimple > 0 ? $cargoIdSimple : ($cargoIds[0] ?? 0)));
+        if (!empty($cargoIds) && !in_array($cargoPrincipalId, $cargoIds, true)) {
+            $cargoPrincipalId = $cargoIds[0];
+        }
+
         $password = (string) ($input['password_temporal'] ?? '');
         $debeCambiarClave = array_key_exists('debe_cambiar_clave', $input)
             ? filter_var($input['debe_cambiar_clave'], FILTER_VALIDATE_BOOLEAN)
@@ -70,6 +97,23 @@ class UsuarioValidator
             $errors['apellidos'] = 'Los apellidos deben tener entre 2 y 100 caracteres.';
         }
 
+        // Validación coherente de documento de identidad (opcional)
+        if ($docTipo !== null && $docNum === null) {
+            $errors['documento_numero'] = 'Ingresa el número de documento o deja el tipo vacío.';
+        } elseif ($docTipo === null && $docNum !== null) {
+            $errors['documento_tipo'] = 'Selecciona el tipo de documento (DNI, CE o Pasaporte).';
+        } elseif ($docTipo !== null && $docNum !== null) {
+            if (!in_array($docTipo, self::TIPOS_DOCUMENTO, true)) {
+                $errors['documento_tipo'] = 'Tipo de documento no válido.';
+            } elseif ($docTipo === 'DNI' && !preg_match('/^[0-9]{8}$/', $docNum)) {
+                $errors['documento_numero'] = 'El DNI debe contener exactamente 8 dígitos numéricos.';
+            } elseif ($docTipo === 'CE' && !preg_match('/^[A-Z0-9]{8,12}$/', $docNum)) {
+                $errors['documento_numero'] = 'El Carné de Extranjería debe tener entre 8 y 12 caracteres alfanuméricos.';
+            } elseif ($docTipo === 'PASAPORTE' && !preg_match('/^[A-Z0-9]{6,20}$/', $docNum)) {
+                $errors['documento_numero'] = 'El Pasaporte debe tener entre 6 y 20 caracteres alfanuméricos.';
+            }
+        }
+
         if ($correo !== null) {
             if (mb_strlen($correo, 'UTF-8') > 120 || filter_var($correo, FILTER_VALIDATE_EMAIL) === false) {
                 $errors['correo'] = 'Ingresa un correo electrónico válido.';
@@ -80,8 +124,8 @@ class UsuarioValidator
             $errors['celular'] = 'Ingresa un celular peruano válido (9 dígitos o formato +51999999999).';
         }
 
-        if ($cargoId <= 0) {
-            $errors['cargo_id'] = 'Selecciona el cargo/rol asignado al usuario.';
+        if (empty($cargoIds)) {
+            $errors['cargo_ids'] = 'Selecciona al menos un cargo/rol RBAC para el usuario.';
         }
 
         if (!$accesoTodosAlmacenes && empty($almacenIds)) {
@@ -102,9 +146,13 @@ class UsuarioValidator
                 'usuario'                => $usuario,
                 'nombres'                => $nombres,
                 'apellidos'              => $apellidos,
+                'documento_tipo'         => $docTipo,
+                'documento_numero'       => $docNum,
                 'correo'                 => $correo,
                 'celular'                => $celular,
-                'cargo_id'               => $cargoId,
+                'cargo_id'               => $cargoPrincipalId,
+                'cargo_principal_id'     => $cargoPrincipalId,
+                'cargo_ids'              => $cargoIds,
                 'password_temporal'      => $password,
                 'debe_cambiar_clave'     => $debeCambiarClave,
                 'acceso_todos_almacenes' => $accesoTodosAlmacenes,
@@ -112,6 +160,71 @@ class UsuarioValidator
             ],
             'errors'  => $errors,
             'message' => empty($errors) ? null : (reset($errors) ?: 'Revisa los datos del usuario.'),
+        ];
+    }
+
+    /**
+     * Valida el guardado de excepciones individuales (`PERMITIR` / `DENEGAR`) de un usuario.
+     *
+     * @param array<string, mixed> $input
+     * @return array{
+     *     valid: bool,
+     *     data: array{
+     *         usuario_id: int,
+     *         excepciones: array<int, array{permiso_id: int, tipo: string, motivo: ?string}>,
+     *         motivo: ?string
+     *     },
+     *     errors: array<string, string>,
+     *     message: ?string
+     * }
+     */
+    public function validateGuardarExcepciones(array $input): array
+    {
+        $usuarioId = (int) ($input['usuario_id'] ?? 0);
+        $motivoRaw = trim((string) ($input['motivo'] ?? ''));
+        $motivo = $motivoRaw !== '' ? mb_substr($motivoRaw, 0, 200, 'UTF-8') : null;
+
+        $errors = [];
+        if ($usuarioId <= 0) {
+            $errors['usuario_id'] = 'El usuario especificado no es válido.';
+        }
+
+        $excepciones = [];
+        $rawExcepciones = $input['excepciones'] ?? [];
+        if (!is_array($rawExcepciones)) {
+            $errors['excepciones'] = 'El formato de excepciones no es válido.';
+        } else {
+            foreach ($rawExcepciones as $item) {
+                if (!is_array($item)) {
+                    continue;
+                }
+                $permisoId = (int) ($item['permiso_id'] ?? 0);
+                $tipo = strtoupper(trim((string) ($item['tipo'] ?? '')));
+                if ($permisoId <= 0 || $tipo === '' || $tipo === 'HEREDADO') {
+                    continue;
+                }
+                if (!in_array($tipo, ['PERMITIR', 'DENEGAR'], true)) {
+                    $errors['excepciones'] = 'Tipo de excepción no permitido (use PERMITIR o DENEGAR).';
+                    break;
+                }
+                $motivoItemRaw = trim((string) ($item['motivo'] ?? ''));
+                $excepciones[$permisoId] = [
+                    'permiso_id' => $permisoId,
+                    'tipo'       => $tipo,
+                    'motivo'     => $motivoItemRaw !== '' ? mb_substr($motivoItemRaw, 0, 200, 'UTF-8') : null,
+                ];
+            }
+        }
+
+        return [
+            'valid'   => empty($errors),
+            'data'    => [
+                'usuario_id'  => $usuarioId,
+                'excepciones' => array_values($excepciones),
+                'motivo'      => $motivo,
+            ],
+            'errors'  => $errors,
+            'message' => empty($errors) ? null : (reset($errors) ?: 'Revisa las excepciones ingresadas.'),
         ];
     }
 

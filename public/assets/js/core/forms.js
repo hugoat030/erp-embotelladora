@@ -85,6 +85,9 @@ export function trackUnsavedChanges(form) {
             isDirty = false;
         });
         window.addEventListener('beforeunload', onBeforeUnload);
+        window.addEventListener('erp:force-close-modals', () => {
+            isDirty = false;
+        });
     }
 
     return {

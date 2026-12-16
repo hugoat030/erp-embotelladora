@@ -54,13 +54,14 @@ class SessionRepository
     }
 
     /**
-     * Obtiene una sesión activa con el estado actual del usuario y su cargo (para Kill Switch).
+     * Obtiene una sesión activa con el estado actual del usuario, su versión de permisos
+     * y el conteo de cargos activos en `usuario_cargos` (Kill Switch + recarga O(1)).
      *
      * @return array<string, mixed>|null
      */
     public function buscarActivaPorToken(string $tokenHash): ?array
     {
-        $sql = 'SELECT
+        $sql = "SELECT
                     s.id,
                     s.empresa_id,
                     s.usuario_id,
@@ -73,22 +74,33 @@ class SessionRepository
                     u.usuario,
                     u.nombres,
                     u.apellidos,
+                    u.documento_tipo,
+                    u.documento_numero,
                     u.estado AS usuario_estado,
                     u.deleted_at AS usuario_deleted_at,
                     u.debe_cambiar_clave,
                     u.cargo_id,
+                    u.permisos_version AS usuario_permisos_version,
                     c.codigo AS cargo_codigo,
                     c.nombre AS cargo_nombre,
                     c.estado AS cargo_estado,
                     c.es_sistema AS cargo_es_sistema,
                     c.permisos_version AS cargo_permisos_version,
-                    c.deleted_at AS cargo_deleted_at
+                    c.deleted_at AS cargo_deleted_at,
+                    (
+                        SELECT COUNT(*)
+                        FROM usuario_cargos uc
+                        INNER JOIN cargos c2 ON c2.id = uc.cargo_id
+                        WHERE uc.usuario_id = u.id
+                          AND c2.estado = 'ACTIVO'
+                          AND c2.deleted_at IS NULL
+                    ) AS cargos_activos_count
                 FROM user_sessions s
                 INNER JOIN usuarios u ON u.id = s.usuario_id
-                INNER JOIN cargos c ON c.id = u.cargo_id
+                LEFT JOIN cargos c ON c.id = u.cargo_id
                 WHERE s.session_token = :session_token
                   AND s.revocada_at IS NULL
-                LIMIT 1';
+                LIMIT 1";
 
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute(['session_token' => $tokenHash]);

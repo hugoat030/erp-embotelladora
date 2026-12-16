@@ -16,7 +16,7 @@ foreach ($almacenesActivos as $alm) {
 }
 ?>
 <div class="modal fade" id="modalUsuario" tabindex="-1" aria-labelledby="modalUsuarioTitle" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header">
                 <h2 class="modal-title h6 fw-bold d-flex align-items-center gap-2" id="modalUsuarioTitle">
@@ -61,6 +61,14 @@ foreach ($almacenesActivos as $alm) {
                             <div class="invalid-feedback" data-error-for="apellidos"></div>
                         </div>
 
+                        <!-- Aviso preventivo no bloqueante de homónimos -->
+                        <div class="col-12 d-none" id="usrHomonimoAlert">
+                            <div class="alert alert-warning py-2 px-3 small mb-0 d-flex align-items-start gap-2" role="status">
+                                <i class="<?= htmlspecialchars($icons['advertencia'] ?? '', ENT_QUOTES, 'UTF-8') ?> mt-1 flex-shrink-0" aria-hidden="true"></i>
+                                <div id="usrHomonimoAlertText"></div>
+                            </div>
+                        </div>
+
                         <div class="col-12 col-md-6">
                             <label for="usr_usuario" class="form-label small fw-semibold">
                                 Nombre de usuario (Login) <span class="text-danger">*</span>
@@ -78,22 +86,31 @@ foreach ($almacenesActivos as $alm) {
                                     required
                                 >
                             </div>
+                            <div class="form-text small">Identificador único de acceso; distingue cuentas homónimas.</div>
                             <div class="invalid-feedback d-block" data-error-for="usuario"></div>
                         </div>
 
                         <div class="col-12 col-md-6">
-                            <label for="usr_cargo_id" class="form-label small fw-semibold">
-                                Cargo / Rol RBAC <span class="text-danger">*</span>
-                            </label>
-                            <select class="form-select" id="usr_cargo_id" name="cargo_id" required>
-                                <option value="">Selecciona un cargo...</option>
-                                <?php foreach ($cargosActivos as $cargo): ?>
-                                    <option value="<?= (int) $cargo['id'] ?>">
-                                        <?= htmlspecialchars((string) $cargo['nombre'] . ' (' . (string) $cargo['codigo'] . ')', ENT_QUOTES, 'UTF-8') ?>
-                                    </option>
-                                <?php endforeach; ?>
-                            </select>
-                            <div class="invalid-feedback" data-error-for="cargo_id"></div>
+                            <label class="form-label small fw-semibold">Documento de identidad (opcional)</label>
+                            <div class="input-group">
+                                <select class="form-select" id="usr_documento_tipo" name="documento_tipo" style="max-width: 130px;" aria-label="Tipo de documento">
+                                    <option value="">Tipo...</option>
+                                    <option value="DNI">DNI</option>
+                                    <option value="CE">CE</option>
+                                    <option value="PASAPORTE">Pasaporte</option>
+                                </select>
+                                <input
+                                    type="text"
+                                    class="form-control erp-mono"
+                                    id="usr_documento_numero"
+                                    name="documento_numero"
+                                    maxlength="20"
+                                    placeholder="Ej. 45891234"
+                                    autocomplete="off"
+                                >
+                            </div>
+                            <div class="invalid-feedback d-block" data-error-for="documento_tipo"></div>
+                            <div class="invalid-feedback d-block" data-error-for="documento_numero"></div>
                         </div>
 
                         <div class="col-12 col-md-6">
@@ -122,6 +139,52 @@ foreach ($almacenesActivos as $alm) {
                             <div class="form-text small">Se normaliza automáticamente al prefijo +51.</div>
                             <div class="invalid-feedback" data-error-for="celular"></div>
                         </div>
+                    </div>
+
+                    <!-- Asignación Multi-Rol RBAC -->
+                    <div class="mt-4 pt-3 border-top">
+                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                            <label class="form-label small fw-semibold mb-0 d-flex align-items-center gap-2">
+                                <i class="<?= htmlspecialchars($icons['cargos'] ?? '', ENT_QUOTES, 'UTF-8') ?> text-primary" aria-hidden="true"></i>
+                                <span>Roles / Cargos RBAC asignados <span class="text-danger">*</span></span>
+                            </label>
+                            <span class="small text-secondary">Los permisos de todos los roles seleccionados se suman automáticamente.</span>
+                        </div>
+
+                        <div id="usrCargosBox" class="border rounded p-3 bg-light">
+                            <?php if (empty($cargosActivos)): ?>
+                                <div class="small text-muted">No hay cargos activos configurados.</div>
+                            <?php else: ?>
+                                <div class="d-flex flex-wrap gap-2">
+                                    <?php foreach ($cargosActivos as $cargo): ?>
+                                        <label class="erp-perm-pill">
+                                            <input
+                                                type="checkbox"
+                                                class="form-check-input js-usr-cargo-check"
+                                                name="cargo_ids[]"
+                                                value="<?= (int) $cargo['id'] ?>"
+                                                data-cargo-nombre="<?= htmlspecialchars((string) $cargo['nombre'], ENT_QUOTES, 'UTF-8') ?>"
+                                                data-cargo-codigo="<?= htmlspecialchars((string) $cargo['codigo'], ENT_QUOTES, 'UTF-8') ?>"
+                                            >
+                                            <span class="fw-medium"><?= htmlspecialchars((string) $cargo['nombre'], ENT_QUOTES, 'UTF-8') ?></span>
+                                            <span class="erp-mono text-secondary">(<?= htmlspecialchars((string) $cargo['codigo'], ENT_QUOTES, 'UTF-8') ?>)</span>
+                                        </label>
+                                    <?php endforeach; ?>
+                                </div>
+                            <?php endif; ?>
+
+                            <div class="row g-2 align-items-center mt-2 pt-2 border-top d-none" id="usrCargoPrincipalRow">
+                                <div class="col-auto">
+                                    <label for="usr_cargo_principal_id" class="form-label small fw-semibold mb-0 text-secondary">
+                                        Rol principal visible:
+                                    </label>
+                                </div>
+                                <div class="col-12 col-sm-6">
+                                    <select class="form-select form-select-sm" id="usr_cargo_principal_id" name="cargo_principal_id"></select>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="invalid-feedback d-block" data-error-for="cargo_ids"></div>
                     </div>
 
                     <!-- Alcance físico de almacenes (RBAC operativo) -->

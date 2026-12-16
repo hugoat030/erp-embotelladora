@@ -24,9 +24,12 @@ class UsuarioRepository extends BaseRepository
                     u.password_hash,
                     u.nombres,
                     u.apellidos,
+                    u.documento_tipo,
+                    u.documento_numero,
                     u.correo,
                     u.celular,
                     u.estado,
+                    u.permisos_version,
                     u.debe_cambiar_clave,
                     u.intentos_fallidos,
                     u.bloqueado_hasta,
@@ -36,10 +39,9 @@ class UsuarioRepository extends BaseRepository
                     c.es_sistema AS cargo_es_sistema,
                     c.permisos_version AS cargo_permisos_version
                 FROM usuarios u
-                INNER JOIN cargos c ON c.id = u.cargo_id
+                LEFT JOIN cargos c ON c.id = u.cargo_id AND c.deleted_at IS NULL
                 WHERE u.usuario = :usuario
                   AND u.deleted_at IS NULL
-                  AND c.deleted_at IS NULL
                 LIMIT 1';
 
         $stmt = $this->pdo->prepare($sql);
@@ -94,9 +96,12 @@ class UsuarioRepository extends BaseRepository
                     u.password_hash,
                     u.nombres,
                     u.apellidos,
+                    u.documento_tipo,
+                    u.documento_numero,
                     u.correo,
                     u.celular,
                     u.estado,
+                    u.permisos_version,
                     u.debe_cambiar_clave,
                     u.intentos_fallidos,
                     u.bloqueado_hasta,
@@ -108,10 +113,9 @@ class UsuarioRepository extends BaseRepository
                     c.es_sistema AS cargo_es_sistema,
                     c.permisos_version AS cargo_permisos_version
                 FROM usuarios u
-                INNER JOIN cargos c ON c.id = u.cargo_id
+                LEFT JOIN cargos c ON c.id = u.cargo_id AND c.deleted_at IS NULL
                 WHERE u.id = :id
                   AND u.deleted_at IS NULL
-                  AND c.deleted_at IS NULL
                 LIMIT 1';
 
         $stmt = $this->pdo->prepare($sql);
@@ -135,10 +139,13 @@ class UsuarioRepository extends BaseRepository
                     u.usuario,
                     u.nombres,
                     u.apellidos,
+                    u.documento_tipo,
+                    u.documento_numero,
                     u.correo,
                     u.celular,
                     u.estado,
                     u.acceso_todos_almacenes,
+                    u.permisos_version,
                     u.debe_cambiar_clave,
                     u.intentos_fallidos,
                     u.bloqueado_hasta,
@@ -149,11 +156,10 @@ class UsuarioRepository extends BaseRepository
                     c.estado AS cargo_estado,
                     c.es_sistema AS cargo_es_sistema
                 FROM usuarios u
-                INNER JOIN cargos c ON c.id = u.cargo_id
+                LEFT JOIN cargos c ON c.id = u.cargo_id AND c.deleted_at IS NULL
                 WHERE u.id = :id
                   AND u.empresa_id = :empresa_id
                   AND u.deleted_at IS NULL
-                  AND c.deleted_at IS NULL
                 LIMIT 1';
 
         $stmt = $this->pdo->prepare($sql);
@@ -184,7 +190,7 @@ class UsuarioRepository extends BaseRepository
         string $fechaLimiteSesion
     ): array {
         $pag = $this->normalizarPaginacion($page, $perPage);
-        $where = ['u.empresa_id = :empresa_id', 'u.deleted_at IS NULL', 'c.deleted_at IS NULL'];
+        $where = ['u.empresa_id = :empresa_id', 'u.deleted_at IS NULL'];
         $params = ['empresa_id' => $empresaId];
 
         $q = trim((string) ($filtros['q'] ?? ''));
@@ -193,6 +199,7 @@ class UsuarioRepository extends BaseRepository
                 OR u.nombres LIKE :q_nom
                 OR u.apellidos LIKE :q_ape
                 OR CONCAT(u.nombres, ' ', u.apellidos) LIKE :q_full
+                OR COALESCE(u.documento_numero, '') LIKE :q_doc
                 OR COALESCE(u.correo, '') LIKE :q_correo
                 OR COALESCE(u.celular, '') LIKE :q_cel)";
             $like = '%' . $q . '%';
@@ -200,13 +207,14 @@ class UsuarioRepository extends BaseRepository
             $params['q_nom'] = $like;
             $params['q_ape'] = $like;
             $params['q_full'] = $like;
+            $params['q_doc'] = $like;
             $params['q_correo'] = $like;
             $params['q_cel'] = $like;
         }
 
         $cargoId = (int) ($filtros['cargo_id'] ?? 0);
         if ($cargoId > 0) {
-            $where[] = 'u.cargo_id = :cargo_id';
+            $where[] = 'EXISTS (SELECT 1 FROM usuario_cargos uc_f WHERE uc_f.usuario_id = u.id AND uc_f.cargo_id = :cargo_id)';
             $params['cargo_id'] = $cargoId;
         }
 
@@ -221,7 +229,7 @@ class UsuarioRepository extends BaseRepository
         $stmtTotal = $this->pdo->prepare(
             "SELECT COUNT(*)
              FROM usuarios u
-             INNER JOIN cargos c ON c.id = u.cargo_id
+             LEFT JOIN cargos c ON c.id = u.cargo_id AND c.deleted_at IS NULL
              WHERE {$whereSql}"
         );
         $stmtTotal->execute($params);
@@ -237,10 +245,13 @@ class UsuarioRepository extends BaseRepository
                     u.usuario,
                     u.nombres,
                     u.apellidos,
+                    u.documento_tipo,
+                    u.documento_numero,
                     u.correo,
                     u.celular,
                     u.estado,
                     u.acceso_todos_almacenes,
+                    u.permisos_version,
                     u.debe_cambiar_clave,
                     u.bloqueado_hasta,
                     u.ultimo_acceso_at,
@@ -252,7 +263,7 @@ class UsuarioRepository extends BaseRepository
                     COALESCE(s_cnt.sesiones_activas, 0) AS sesiones_activas,
                     ua_grp.almacen_ids_csv
                 FROM usuarios u
-                INNER JOIN cargos c ON c.id = u.cargo_id
+                LEFT JOIN cargos c ON c.id = u.cargo_id AND c.deleted_at IS NULL
                 LEFT JOIN (
                     SELECT usuario_id, COUNT(*) AS sesiones_activas
                     FROM user_sessions
@@ -266,7 +277,7 @@ class UsuarioRepository extends BaseRepository
                     GROUP BY usuario_id
                 ) ua_grp ON ua_grp.usuario_id = u.id
                 WHERE {$whereSql}
-                ORDER BY u.estado ASC, c.es_sistema DESC, u.nombres ASC, u.apellidos ASC
+                ORDER BY u.estado ASC, COALESCE(c.es_sistema, 0) DESC, u.nombres ASC, u.apellidos ASC, u.usuario ASC, u.id ASC
                 LIMIT :limit OFFSET :offset";
 
         $stmt = $this->pdo->prepare($sql);
@@ -347,11 +358,74 @@ class UsuarioRepository extends BaseRepository
         return (int) $stmt->fetchColumn() > 0;
     }
 
+    public function existeDocumento(
+        int $empresaId,
+        string $documentoTipo,
+        string $documentoNumero,
+        ?int $excluirId = null
+    ): bool {
+        $sql = 'SELECT COUNT(*)
+                FROM usuarios
+                WHERE empresa_id = :empresa_id
+                  AND documento_tipo = :documento_tipo
+                  AND documento_numero = :documento_numero
+                  AND deleted_at IS NULL';
+        $params = [
+            'empresa_id'       => $empresaId,
+            'documento_tipo'   => $documentoTipo,
+            'documento_numero' => $documentoNumero,
+        ];
+        if ($excluirId !== null && $excluirId > 0) {
+            $sql .= ' AND id <> :excluir_id';
+            $params['excluir_id'] = $excluirId;
+        }
+
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute($params);
+
+        return (int) $stmt->fetchColumn() > 0;
+    }
+
+    /**
+     * Busca usuarios con nombres y apellidos idénticos en la empresa (para alerta preventiva no bloqueante).
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function buscarHomonimos(
+        int $empresaId,
+        string $nombres,
+        string $apellidos,
+        ?int $excluirId = null
+    ): array {
+        $sql = 'SELECT id, usuario, nombres, apellidos, documento_tipo, documento_numero, estado
+                FROM usuarios
+                WHERE empresa_id = :empresa_id
+                  AND LOWER(TRIM(nombres)) = LOWER(TRIM(:nombres))
+                  AND LOWER(TRIM(apellidos)) = LOWER(TRIM(:apellidos))
+                  AND deleted_at IS NULL';
+        $params = [
+            'empresa_id' => $empresaId,
+            'nombres'    => $nombres,
+            'apellidos'  => $apellidos,
+        ];
+        if ($excluirId !== null && $excluirId > 0) {
+            $sql .= ' AND id <> :excluir_id';
+            $params['excluir_id'] = $excluirId;
+        }
+        $sql .= ' ORDER BY estado ASC, usuario ASC, id ASC LIMIT 5';
+
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute($params);
+
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
     public function contarAdminsActivos(int $empresaId, ?int $excluirId = null): int
     {
-        $sql = "SELECT COUNT(*)
+        $sql = "SELECT COUNT(DISTINCT u.id)
                 FROM usuarios u
-                INNER JOIN cargos c ON c.id = u.cargo_id
+                INNER JOIN usuario_cargos uc ON uc.usuario_id = u.id
+                INNER JOIN cargos c ON c.id = uc.cargo_id
                 WHERE u.empresa_id = :empresa_id
                   AND u.estado = 'ACTIVO'
                   AND u.deleted_at IS NULL
@@ -388,11 +462,15 @@ class UsuarioRepository extends BaseRepository
     public function crear(array $data): int
     {
         $sql = "INSERT INTO usuarios (
-                    empresa_id, cargo_id, usuario, password_hash, nombres, apellidos, correo, celular,
-                    estado, acceso_todos_almacenes, debe_cambiar_clave, intentos_fallidos, created_by, updated_by
+                    empresa_id, cargo_id, usuario, password_hash, nombres, apellidos,
+                    documento_tipo, documento_numero, correo, celular,
+                    estado, acceso_todos_almacenes, permisos_version, debe_cambiar_clave,
+                    intentos_fallidos, created_by, updated_by
                 ) VALUES (
-                    :empresa_id, :cargo_id, :usuario, :password_hash, :nombres, :apellidos, :correo, :celular,
-                    'ACTIVO', :acceso_todos_almacenes, :debe_cambiar_clave, 0, :created_by, :updated_by
+                    :empresa_id, :cargo_id, :usuario, :password_hash, :nombres, :apellidos,
+                    :documento_tipo, :documento_numero, :correo, :celular,
+                    'ACTIVO', :acceso_todos_almacenes, 1, :debe_cambiar_clave,
+                    0, :created_by, :updated_by
                 )";
 
         $stmt = $this->pdo->prepare($sql);
@@ -403,6 +481,8 @@ class UsuarioRepository extends BaseRepository
             'password_hash'          => $data['password_hash'],
             'nombres'                => $data['nombres'],
             'apellidos'              => $data['apellidos'],
+            'documento_tipo'         => $data['documento_tipo'] ?? null,
+            'documento_numero'       => $data['documento_numero'] ?? null,
             'correo'                 => $data['correo'],
             'celular'                => $data['celular'],
             'acceso_todos_almacenes' => !empty($data['acceso_todos_almacenes']) ? 1 : 0,
@@ -420,6 +500,8 @@ class UsuarioRepository extends BaseRepository
      *     usuario: string,
      *     nombres: string,
      *     apellidos: string,
+     *     documento_tipo: ?string,
+     *     documento_numero: ?string,
      *     correo: ?string,
      *     celular: ?string,
      *     acceso_todos_almacenes: bool,
@@ -433,6 +515,8 @@ class UsuarioRepository extends BaseRepository
                     usuario = :usuario,
                     nombres = :nombres,
                     apellidos = :apellidos,
+                    documento_tipo = :documento_tipo,
+                    documento_numero = :documento_numero,
                     correo = :correo,
                     celular = :celular,
                     acceso_todos_almacenes = :acceso_todos_almacenes,
@@ -447,6 +531,8 @@ class UsuarioRepository extends BaseRepository
             'usuario'                => $data['usuario'],
             'nombres'                => $data['nombres'],
             'apellidos'              => $data['apellidos'],
+            'documento_tipo'         => $data['documento_tipo'] ?? null,
+            'documento_numero'       => $data['documento_numero'] ?? null,
             'correo'                 => $data['correo'],
             'celular'                => $data['celular'],
             'acceso_todos_almacenes' => !empty($data['acceso_todos_almacenes']) ? 1 : 0,

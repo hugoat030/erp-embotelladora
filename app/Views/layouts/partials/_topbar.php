@@ -11,7 +11,7 @@ $breadcrumbs = isset($breadcrumbs) && is_array($breadcrumbs) ? $breadcrumbs : []
 
 $pageTitle = (string) ($pageTitle ?? 'Panel Principal');
 $userUsuario = (string) ($usuarioActual['usuario'] ?? '');
-$cargoUsuario = (string) ($usuarioActual['cargo_nombre'] ?? '');
+$cargoUsuario = (string) ($usuarioActual['roles_detalle'] ?? ($usuarioActual['cargo_nombre'] ?? ''));
 ?>
 <header class="erp-topbar">
     <div class="erp-topbar-left">

@@ -221,6 +221,100 @@ class UsuarioController
     }
 
     /**
+     * Consulta preventiva de usuarios homónimos (nombres + apellidos) para evitar duplicaciones accidentales.
+     */
+    public function verificarHomonimos(): void
+    {
+        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+        $nombres = (string) ($_GET['nombres'] ?? '');
+        $apellidos = (string) ($_GET['apellidos'] ?? '');
+        $excluirId = (int) ($_GET['excluir_id'] ?? 0);
+
+        try {
+            $service = new UsuarioService();
+            $coincidencias = $service->verificarHomonimos(
+                $empresaId,
+                $nombres,
+                $apellidos,
+                $excluirId > 0 ? $excluirId : null
+            );
+
+            Response::json(true, 'Verificación de homónimos completada.', [
+                'coincidencias' => $coincidencias,
+                'total'         => count($coincidencias),
+            ]);
+        } catch (Throwable $e) {
+            $this->logError('Error al verificar homónimos: ' . $e->getMessage());
+            Response::json(false, 'No se pudo verificar homónimos en este momento.', [], [], null, 500);
+        }
+    }
+
+    /**
+     * Devuelve la matriz tri-estado (Heredado / Permitir / Denegar) de excepciones individuales del usuario.
+     */
+    public function obtenerExcepciones(): void
+    {
+        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+        $actorId = (int) ($_SESSION['user_id'] ?? 0);
+        $usuarioId = (int) ($_GET['id'] ?? 0);
+
+        if ($usuarioId <= 0) {
+            Response::json(false, 'Usuario no especificado.', [], ['id' => 'ID inválido.'], null, 422);
+        }
+
+        try {
+            $service = new UsuarioService();
+            $resultado = $service->obtenerMatrizExcepciones($empresaId, $usuarioId, $actorId);
+
+            if (!$resultado['ok']) {
+                Response::json(false, $resultado['message'], [], [], null, 404);
+            }
+
+            Response::json(true, $resultado['message'], $resultado['data']);
+        } catch (Throwable $e) {
+            $this->logError('Error al obtener excepciones de usuario: ' . $e->getMessage());
+            Response::json(false, 'No se pudo cargar la matriz de excepciones del usuario.', [], [], null, 500);
+        }
+    }
+
+    /**
+     * Guarda las excepciones individuales (`PERMITIR` / `DENEGAR`) de un usuario.
+     */
+    public function guardarExcepciones(): void
+    {
+        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+        $actorId = (int) ($_SESSION['user_id'] ?? 0);
+        $input = $this->obtenerEntradaJsonOForm();
+
+        $validator = new UsuarioValidator();
+        $validation = $validator->validateGuardarExcepciones($input);
+
+        if (!$validation['valid']) {
+            Response::json(false, $validation['message'] ?? 'Datos inválidos.', [], $validation['errors'], null, 422);
+        }
+
+        try {
+            $service = new UsuarioService();
+            $resultado = $service->guardarExcepciones(
+                $empresaId,
+                $validation['data']['usuario_id'],
+                $validation['data']['excepciones'],
+                $validation['data']['motivo'],
+                $actorId
+            );
+
+            if (!$resultado['ok']) {
+                Response::json(false, $resultado['message'], [], $resultado['errors'], null, 422);
+            }
+
+            Response::json(true, $resultado['message'], $resultado['data']);
+        } catch (Throwable $e) {
+            $this->logError('Error al guardar excepciones de usuario: ' . $e->getMessage());
+            Response::json(false, 'No se pudieron guardar las excepciones de permisos.', [], [], null, 500);
+        }
+    }
+
+    /**
      * @return array<string, mixed>
      */
     private function obtenerEntradaJsonOForm(): array

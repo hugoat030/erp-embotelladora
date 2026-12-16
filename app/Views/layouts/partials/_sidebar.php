@@ -16,7 +16,9 @@ $rutaActual = (string) ($rutaActual ?? '/dashboard');
 $nombreComercial = (string) ($branding['nombre_comercial'] ?? 'ERP Embotelladora');
 $logoUrl = is_string($branding['logo_url'] ?? null) && $branding['logo_url'] !== '' ? $branding['logo_url'] : null;
 $nombreUsuario = (string) ($usuarioActual['nombre'] ?? 'Usuario');
+$loginUsuario = (string) ($usuarioActual['usuario'] ?? '');
 $cargoUsuario = (string) ($usuarioActual['cargo_nombre'] ?? '');
+$rolesDetalle = (string) ($usuarioActual['roles_detalle'] ?? $cargoUsuario);
 
 $partesNombre = preg_split('/\s+/', trim($nombreUsuario)) ?: [];
 $conectores = ['de', 'del', 'la', 'las', 'los', 'y'];
@@ -124,12 +126,17 @@ $miCuentaActiva = $rutaActual === '/mi-cuenta' || str_starts_with($rutaActual, '
 
     <!-- Pie fijo inferior: Usuario actual + Mi Cuenta + Cerrar sesión -->
     <div class="erp-sidebar-footer">
-        <div class="erp-sidebar-user" title="<?= htmlspecialchars($nombreUsuario . ($cargoUsuario !== '' ? ' — ' . $cargoUsuario : ''), ENT_QUOTES, 'UTF-8') ?>">
+        <div class="erp-sidebar-user" title="<?= htmlspecialchars($nombreUsuario . ($loginUsuario !== '' ? ' (@' . $loginUsuario . ')' : '') . ($rolesDetalle !== '' ? ' — ' . $rolesDetalle : ''), ENT_QUOTES, 'UTF-8') ?>">
             <span class="erp-sidebar-avatar" aria-hidden="true"><?= htmlspecialchars($iniciales, ENT_QUOTES, 'UTF-8') ?></span>
             <div class="erp-sidebar-user-meta">
                 <div class="erp-sidebar-user-name"><?= htmlspecialchars($nombreUsuario, ENT_QUOTES, 'UTF-8') ?></div>
-                <?php if ($cargoUsuario !== ''): ?>
-                    <div class="erp-sidebar-user-role"><?= htmlspecialchars($cargoUsuario, ENT_QUOTES, 'UTF-8') ?></div>
+                <?php if ($cargoUsuario !== '' || $loginUsuario !== ''): ?>
+                    <div class="erp-sidebar-user-role">
+                        <?php if ($loginUsuario !== ''): ?>
+                            <span class="erp-mono">@<?= htmlspecialchars($loginUsuario, ENT_QUOTES, 'UTF-8') ?></span><?= $cargoUsuario !== '' ? ' · ' : '' ?>
+                        <?php endif; ?>
+                        <?= htmlspecialchars($cargoUsuario, ENT_QUOTES, 'UTF-8') ?>
+                    </div>
                 <?php endif; ?>
             </div>
         </div>

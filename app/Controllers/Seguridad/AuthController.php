@@ -6,6 +6,7 @@ namespace App\Controllers\Seguridad;
 
 use App\Core\Response;
 use App\Core\View;
+use App\Middleware\PermissionMiddleware;
 use App\Services\Configuracion\BrandingService;
 use App\Services\Seguridad\AuthService;
 use App\Services\Seguridad\SessionManager;
@@ -136,7 +137,59 @@ class AuthController
             [
                 'lifetime_minutes' => $lifetimeMinutes,
                 'warning_minutes'  => $warningMinutes,
+                'permisos_version' => (int) ($_SESSION['user_permisos_version'] ?? 1),
                 'server_time'      => date('Y-m-d H:i:s'),
+            ]
+        );
+    }
+
+    /**
+     * Heartbeat ligero de verificación en vivo (NO renueva la inactividad).
+     * Permite detectar en formularios abiertos si la sesión fue revocada o si cambiaron los permisos del usuario.
+     */
+    public function estadoSesion(): void
+    {
+        $rutaSolicitada = '/' . ltrim(trim((string) ($_GET['route'] ?? '/dashboard')), '/');
+        if ($rutaSolicitada !== '/' && str_ends_with($rutaSolicitada, '/')) {
+            $rutaSolicitada = rtrim($rutaSolicitada, '/');
+        }
+
+        $permisos = isset($_SESSION['user_permissions']) && is_array($_SESSION['user_permissions'])
+            ? array_values(array_map('strval', $_SESSION['user_permissions']))
+            : [];
+        sort($permisos);
+        $permisosHash = hash('sha256', implode('|', $permisos));
+
+        $tieneAccesoRuta = true;
+        $permisoRequeridoRuta = null;
+
+        $routes = require dirname(__DIR__, 3) . '/config/routes/web.php';
+        $def = $routes['GET'][$rutaSolicitada] ?? null;
+        if (is_array($def) && isset($def['middleware']) && is_array($def['middleware'])) {
+            foreach ($def['middleware'] as $mw) {
+                if (is_array($mw) && (string) ($mw[0] ?? '') === PermissionMiddleware::class) {
+                    $opts = is_array($mw[1] ?? null) ? $mw[1] : [];
+                    $perm = isset($opts['permission']) ? (string) $opts['permission'] : '';
+                    if ($perm !== '') {
+                        $permisoRequeridoRuta = $perm;
+                        $tieneAccesoRuta = in_array($perm, $permisos, true);
+                    }
+                    break;
+                }
+            }
+        }
+
+        $base = defined('BASE_URL') ? (string) BASE_URL : '';
+
+        Response::json(
+            true,
+            'Estado de sesión verificado.',
+            [
+                'permisos_version'       => (int) ($_SESSION['user_permisos_version'] ?? 1),
+                'permisos_hash'          => $permisosHash,
+                'tiene_acceso_ruta'      => $tieneAccesoRuta,
+                'permiso_requerido_ruta' => $permisoRequeridoRuta,
+                'redirect_fallback'      => $base . '/dashboard',
             ]
         );
     }

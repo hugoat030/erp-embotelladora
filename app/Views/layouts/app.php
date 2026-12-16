@@ -25,6 +25,8 @@ $pageTitle = (string) ($pageTitle ?? 'Panel Principal');
 $content = (string) ($content ?? '');
 $csrfToken = (string) ($csrfToken ?? ($_SESSION['csrf_token'] ?? ''));
 $rutaActual = (string) ($rutaActual ?? '/dashboard');
+$permisosVersion = max(1, (int) ($permisosVersion ?? ($_SESSION['user_permisos_version'] ?? 1)));
+$permisosHash = (string) ($permisosHash ?? '');
 $sessionLifetimeMinutes = (int) ($sessionConfig['lifetime_minutes'] ?? 30);
 $sessionWarningMinutes = (int) ($sessionConfig['warning_minutes'] ?? 2);
 
@@ -60,6 +62,9 @@ $assetUrl = static function (string $relativePath): string {
     data-base-url="<?= htmlspecialchars(BASE_URL, ENT_QUOTES, 'UTF-8') ?>"
     data-session-lifetime="<?= $sessionLifetimeMinutes ?>"
     data-session-warning="<?= $sessionWarningMinutes ?>"
+    data-permisos-version="<?= $permisosVersion ?>"
+    data-permisos-hash="<?= htmlspecialchars($permisosHash, ENT_QUOTES, 'UTF-8') ?>"
+    data-current-route="<?= htmlspecialchars($rutaActual, ENT_QUOTES, 'UTF-8') ?>"
 >
     <script>
         (function () {

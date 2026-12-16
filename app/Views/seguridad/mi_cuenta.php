@@ -66,9 +66,26 @@ $debeCambiarClave = !empty($perfil['debe_cambiar_clave']);
                     @<?= htmlspecialchars((string) ($perfil['usuario'] ?? ''), ENT_QUOTES, 'UTF-8') ?>
                 </dd>
 
-                <dt class="col-5 text-secondary fw-medium py-2 border-bottom">Cargo</dt>
+                <?php if (!empty($perfil['documento_tipo']) && !empty($perfil['documento_numero'])): ?>
+                    <dt class="col-5 text-secondary fw-medium py-2 border-bottom">Documento</dt>
+                    <dd class="col-7 erp-mono py-2 mb-0 border-bottom">
+                        <?= htmlspecialchars((string) $perfil['documento_tipo'] . ' ' . (string) $perfil['documento_numero'], ENT_QUOTES, 'UTF-8') ?>
+                    </dd>
+                <?php endif; ?>
+
+                <dt class="col-5 text-secondary fw-medium py-2 border-bottom">Roles asignados</dt>
                 <dd class="col-7 py-2 mb-0 border-bottom">
-                    <?= htmlspecialchars((string) ($perfil['cargo_nombre'] ?? ''), ENT_QUOTES, 'UTF-8') ?>
+                    <?php if (!empty($perfil['roles']) && is_array($perfil['roles'])): ?>
+                        <div class="d-flex flex-wrap gap-1">
+                            <?php foreach ($perfil['roles'] as $rol): ?>
+                                <span class="badge <?= !empty($rol['es_principal']) ? 'erp-badge-info' : 'bg-light text-secondary border' ?>">
+                                    <?= htmlspecialchars((string) ($rol['nombre'] ?? ''), ENT_QUOTES, 'UTF-8') ?>
+                                </span>
+                            <?php endforeach; ?>
+                        </div>
+                    <?php else: ?>
+                        <?= htmlspecialchars((string) ($perfil['cargo_nombre'] ?? ''), ENT_QUOTES, 'UTF-8') ?>
+                    <?php endif; ?>
                 </dd>
 
                 <dt class="col-5 text-secondary fw-medium py-2 border-bottom">Correo</dt>

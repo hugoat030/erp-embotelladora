@@ -16,6 +16,7 @@ class CuentaService
     private UsuarioRepository $usuarioRepository;
     private SessionRepository $sessionRepository;
     private SessionManager $sessionManager;
+    private PermisoResolverService $permisoResolver;
     private AuditLogger $auditLogger;
     private PDO $pdo;
 
@@ -24,13 +25,15 @@ class CuentaService
         ?SessionRepository $sessionRepository = null,
         ?SessionManager $sessionManager = null,
         ?AuditLogger $auditLogger = null,
-        ?PDO $pdo = null
+        ?PDO $pdo = null,
+        ?PermisoResolverService $permisoResolver = null
     ) {
         $this->pdo = $pdo ?? Database::getConnection();
         $this->usuarioRepository = $usuarioRepository ?? new UsuarioRepository($this->pdo);
         $this->sessionRepository = $sessionRepository ?? new SessionRepository($this->pdo);
         $this->auditLogger = $auditLogger ?? new AuditLogger();
-        $this->sessionManager = $sessionManager ?? new SessionManager($this->sessionRepository, $this->auditLogger);
+        $this->permisoResolver = $permisoResolver ?? new PermisoResolverService(null, null, $this->pdo);
+        $this->sessionManager = $sessionManager ?? new SessionManager($this->sessionRepository, $this->auditLogger, $this->permisoResolver);
     }
 
     /**
@@ -65,6 +68,8 @@ class CuentaService
             ];
         }
 
+        $contextoRoles = $this->permisoResolver->resolverContextoUsuario($usuarioId);
+
         return [
             'usuario'  => [
                 'id'                 => (int) $usuario['id'],
@@ -72,10 +77,16 @@ class CuentaService
                 'nombres'            => (string) $usuario['nombres'],
                 'apellidos'          => (string) $usuario['apellidos'],
                 'nombre_completo'    => trim((string) $usuario['nombres'] . ' ' . (string) $usuario['apellidos']),
+                'documento_tipo'     => $usuario['documento_tipo'] ?? null,
+                'documento_numero'   => $usuario['documento_numero'] ?? null,
                 'correo'             => $usuario['correo'],
                 'celular'            => $usuario['celular'],
-                'cargo_nombre'       => (string) $usuario['cargo_nombre'],
-                'cargo_codigo'       => (string) $usuario['cargo_codigo'],
+                'cargo_nombre'       => $contextoRoles['roles_resumen'] !== ''
+                    ? $contextoRoles['roles_resumen']
+                    : (string) ($usuario['cargo_nombre'] ?? ''),
+                'cargo_codigo'       => (string) ($usuario['cargo_codigo'] ?? ''),
+                'roles'              => $contextoRoles['cargos'],
+                'roles_detalle'      => $contextoRoles['roles_detalle'],
                 'estado'             => (string) $usuario['estado'],
                 'debe_cambiar_clave' => (bool) $usuario['debe_cambiar_clave'],
                 'ultimo_acceso_ui'   => !empty($usuario['ultimo_acceso_at'])

@@ -1,17 +1,22 @@
 /**
- * Control global de inactividad y sincronización multi-pestaña:
+ * Control global de inactividad, sincronización multi-pestaña y vigilancia en vivo de permisos:
  *  - Solo reinicia el temporizador con interacción REAL (`click`, `keydown`, `touchstart`), sin `mousemove`.
  *  - Muestra el modal "¿Sigues ahí?" con cuenta regresiva faltando `warning_minutes` (2 min por defecto).
- *  - Sincroniza actividad y cierre de sesión entre pestañas con `BroadcastChannel` + respaldo `localStorage`,
- *    identificando cada pestaña (`senderTabId`) para no auto-abortar envíos POST en curso.
+ *  - Sincroniza actividad, cierre de sesión y cambios de permisos entre pestañas (`BroadcastChannel` + `localStorage`).
+ *  - Ejecuta un heartbeat ligero `GET /sesion/estado` cada 30 s (sin renovar inactividad) para detectar
+ *    desactivación de cuenta o revocación de permisos incluso con formularios abiertos.
  */
 import { apiFetch } from './api.js';
+import { mostrarAlerta } from './ui.js';
 
 const CHANNEL_NAME = 'erp_embotelladora_session';
 const STORAGE_ACTIVITY_KEY = 'erp_session_last_activity';
 const STORAGE_LOGOUT_KEY = 'erp_session_logout_signal';
+const STORAGE_PERMS_KEY = 'erp_session_perms_signal';
 const ACTIVITY_THROTTLE_MS = 5000;
 const SERVER_KEEPALIVE_MS = 5 * 60 * 1000;
+const SECURITY_HEARTBEAT_MS = 30 * 1000;
+const FOCUS_CHECK_MIN_GAP_MS = 5000;
 
 function getTabId() {
     if (!window.__erpSessionTabId) {
@@ -30,7 +35,7 @@ function getChannel() {
 /**
  * Notifica a las demás pestañas abiertas del navegador que la sesión se cerró.
  *
- * @param {'manual'|'inactividad'|'global'} [reason='manual']
+ * @param {'manual'|'inactividad'|'global'|'revocada'} [reason='manual']
  */
 export function notificarLogoutMultiPestana(reason = 'manual') {
     const payload = {
@@ -54,6 +59,29 @@ export function notificarLogoutMultiPestana(reason = 'manual') {
     }
 }
 
+function notificarCambioPermisosMultiPestana(permisosVersion, permisosHash) {
+    const payload = {
+        type: 'permissions-changed',
+        permisosVersion,
+        permisosHash,
+        senderTabId: getTabId(),
+        timestamp: Date.now(),
+    };
+    const ch = getChannel();
+    if (ch) {
+        try {
+            ch.postMessage(payload);
+        } catch {
+            // Ignorar
+        }
+    }
+    try {
+        window.localStorage.setItem(STORAGE_PERMS_KEY, JSON.stringify(payload));
+    } catch {
+        // Ignorar
+    }
+}
+
 function formatearCuentaRegresiva(segundosRestantes) {
     const safe = Math.max(0, Math.floor(segundosRestantes));
     const min = Math.floor(safe / 60);
@@ -61,8 +89,23 @@ function formatearCuentaRegresiva(segundosRestantes) {
     return `${String(min).padStart(2, '0')}:${String(seg).padStart(2, '0')}`;
 }
 
+function ocultarContenidoSensibleYCerrarModales() {
+    try {
+        window.dispatchEvent(new CustomEvent('erp:force-close-modals'));
+    } catch {
+        // Sin acción
+    }
+    document.querySelectorAll('.modal.show').forEach((modalEl) => {
+        try {
+            const inst = window.bootstrap?.Modal?.getInstance(modalEl);
+            inst?.hide();
+        } catch {
+            // Ignorar
+        }
+    });
+}
+
 function initSessionControl() {
-    // Evitar doble inicialización si el módulo se importa con distintas rutas/query params
     if (window.__erpSessionControlInitialized) {
         return;
     }
@@ -76,6 +119,9 @@ function initSessionControl() {
 
     const currentTabId = getTabId();
     const baseUrl = body.dataset.baseUrl ?? '';
+    const currentRoute = body.dataset.currentRoute ?? '/dashboard';
+    const initialPermisosVersion = Number(body.dataset.permisosVersion || 1);
+    const initialPermisosHash = String(body.dataset.permisosHash || '');
     const lifetimeMinutes = Math.max(2, Number(body.dataset.sessionLifetime) || 30);
     const warningMinutes = Math.max(1, Math.min(lifetimeMinutes - 1, Number(body.dataset.sessionWarning) || 2));
 
@@ -99,6 +145,9 @@ function initSessionControl() {
     let lastActivityMs = Date.now();
     let lastServerPingMs = Date.now();
     let lastBroadcastMs = 0;
+    let lastSecurityCheckMs = Date.now();
+    let securityCheckInFlight = false;
+    let handlingPermissionSync = false;
     let warningVisible = false;
     let closingSession = false;
 
@@ -165,6 +214,83 @@ function initSessionControl() {
         }
     };
 
+    const manejarCambioPermisosEnVivo = async (tieneAccesoRuta, redirectFallback, difundir = true) => {
+        if (handlingPermissionSync || closingSession) {
+            return;
+        }
+        handlingPermissionSync = true;
+        ocultarContenidoSensibleYCerrarModales();
+
+        if (!tieneAccesoRuta) {
+            const mainContent = document.querySelector('main.erp-content');
+            if (mainContent) {
+                mainContent.classList.add('opacity-25', 'pe-none');
+            }
+        }
+
+        if (difundir) {
+            notificarCambioPermisosMultiPestana(initialPermisosVersion + 1, '');
+        }
+
+        await mostrarAlerta({
+            titulo: tieneAccesoRuta ? 'Permisos actualizados' : 'Acceso revocado a este módulo',
+            texto: tieneAccesoRuta
+                ? 'Tus permisos fueron actualizados por el Administrador. Se recargará la vista para aplicar los cambios.'
+                : 'Tus permisos fueron modificados y ya no tienes acceso a este módulo. Serás redirigido al Panel Principal.',
+            icono: 'warning',
+            textoBoton: 'Aceptar',
+        });
+
+        if (tieneAccesoRuta) {
+            window.location.reload();
+        } else {
+            window.location.href = redirectFallback || `${baseUrl}/dashboard`;
+        }
+    };
+
+    const verificarEstadoSeguridadEnVivo = async (forzar = false) => {
+        if (closingSession || handlingPermissionSync || securityCheckInFlight) {
+            return;
+        }
+        if (!forzar && document.visibilityState !== 'visible') {
+            return;
+        }
+        const ahora = Date.now();
+        if (!forzar && ahora - lastSecurityCheckMs < FOCUS_CHECK_MIN_GAP_MS) {
+            return;
+        }
+
+        securityCheckInFlight = true;
+        lastSecurityCheckMs = ahora;
+
+        try {
+            const qs = new URLSearchParams({ route: currentRoute }).toString();
+            const res = await apiFetch(`${baseUrl}/sesion/estado?${qs}`, { method: 'GET' });
+
+            if (!res.ok) {
+                // Si devolvió 401, apiFetch ya gestionó el cierre de sesión y redirección
+                return;
+            }
+
+            const versionServer = Number(res.data?.permisos_version || 1);
+            const hashServer = String(res.data?.permisos_hash || '');
+            const tieneAccesoRuta = res.data?.tiene_acceso_ruta !== false;
+            const redirectFallback = res.data?.redirect_fallback || `${baseUrl}/dashboard`;
+
+            const cambioVersion = versionServer !== initialPermisosVersion;
+            const cambioHash = initialPermisosHash !== '' && hashServer !== '' && hashServer !== initialPermisosHash;
+
+            if (!tieneAccesoRuta || cambioVersion || cambioHash) {
+                notificarCambioPermisosMultiPestana(versionServer, hashServer);
+                await manejarCambioPermisosEnVivo(tieneAccesoRuta, redirectFallback, false);
+            }
+        } catch {
+            // Fallo momentáneo de red: no interrumpir al usuario hasta el siguiente intento
+        } finally {
+            securityCheckInFlight = false;
+        }
+    };
+
     const renovarConServidor = async (silencioso = false) => {
         if (extendBtn && !silencioso) {
             extendBtn.disabled = true;
@@ -177,6 +303,11 @@ function initSessionControl() {
                 lastBroadcastMs = ahora;
                 aplicarActividad(ahora, false);
                 broadcastActivity(ahora);
+
+                const versionPing = Number(res.data?.permisos_version || initialPermisosVersion);
+                if (versionPing !== initialPermisosVersion) {
+                    void verificarEstadoSeguridadEnVivo(true);
+                }
             }
         } catch {
             // Si falla temporalmente la red, no bloquear el botón
@@ -240,8 +371,13 @@ function initSessionControl() {
             aplicarActividad(msg.timestamp, false);
         } else if (msg.type === 'logout' && !closingSession) {
             closingSession = true;
-            const estado = msg.reason === 'inactividad' ? 'sesion_expirada' : 'sesion_cerrada';
+            ocultarContenidoSensibleYCerrarModales();
+            const estado = msg.reason === 'inactividad'
+                ? 'sesion_expirada'
+                : (msg.reason === 'revocada' ? 'sesion_revocada' : 'sesion_cerrada');
             window.location.href = `${baseUrl}/login?estado=${estado}`;
+        } else if (msg.type === 'permissions-changed' && !closingSession && !handlingPermissionSync) {
+            void verificarEstadoSeguridadEnVivo(true);
         }
     };
 
@@ -258,7 +394,7 @@ function initSessionControl() {
             if (!Number.isNaN(ts)) {
                 aplicarActividad(ts, false);
             }
-        } else if (event.key === STORAGE_LOGOUT_KEY && event.newValue) {
+        } else if ((event.key === STORAGE_LOGOUT_KEY || event.key === STORAGE_PERMS_KEY) && event.newValue) {
             try {
                 manejarMensajeExterno(JSON.parse(event.newValue));
             } catch {
@@ -267,12 +403,32 @@ function initSessionControl() {
         }
     });
 
-    window.addEventListener('erp:session-expired', () => {
+    window.addEventListener('erp:session-expired', (event) => {
         closingSession = true;
-        notificarLogoutMultiPestana('inactividad');
+        const reason = event?.detail?.reason === 'revocada' ? 'revocada' : 'inactividad';
+        notificarLogoutMultiPestana(reason);
     });
 
-    // Tick cada segundo para mostrar cuenta regresiva exacta
+    window.addEventListener('erp:permissions-revoked', () => {
+        notificarCambioPermisosMultiPestana(initialPermisosVersion + 1, '');
+    });
+
+    // Verificar en vivo al volver a la pestaña o recuperar foco
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+            void verificarEstadoSeguridadEnVivo(false);
+        }
+    });
+    window.addEventListener('focus', () => {
+        void verificarEstadoSeguridadEnVivo(false);
+    });
+
+    // Heartbeat de seguridad cada 30 segundos (solo si la pestaña está visible)
+    window.setInterval(() => {
+        void verificarEstadoSeguridadEnVivo(false);
+    }, SECURITY_HEARTBEAT_MS);
+
+    // Tick cada segundo para mostrar cuenta regresiva exacta de inactividad
     window.setInterval(() => {
         if (closingSession) {
             return;

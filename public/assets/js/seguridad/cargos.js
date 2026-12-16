@@ -151,6 +151,12 @@ if (rootEl) {
     bindModalUnsavedGuard(modalDuplicarEl, () => dupFormDirty, () => { dupFormDirty = false; });
     bindModalUnsavedGuard(modalPermisosEl, () => matrizDirty, () => { matrizDirty = false; });
 
+    window.addEventListener('erp:force-close-modals', () => {
+        cargoFormDirty = false;
+        dupFormDirty = false;
+        matrizDirty = false;
+    });
+
     formCargo?.addEventListener('input', () => { cargoFormDirty = true; });
     formDuplicar?.addEventListener('input', () => { dupFormDirty = true; });
 

@@ -14,6 +14,7 @@ $usuarioActualId = (int) ($usuarioActual['id'] ?? ($_SESSION['user_id'] ?? 0));
 /** @var callable(string): bool $tienePermiso */
 $puedeCrear = isset($tienePermiso) ? (bool) $tienePermiso('seguridad.usuarios.crear') : false;
 $puedeEditar = isset($tienePermiso) ? (bool) $tienePermiso('seguridad.usuarios.editar') : false;
+$puedePermisos = isset($tienePermiso) ? (bool) $tienePermiso('seguridad.usuarios.permisos') : false;
 $puedeEstado = isset($tienePermiso) ? (bool) $tienePermiso('seguridad.usuarios.estado') : false;
 $puedeReset = isset($tienePermiso) ? (bool) $tienePermiso('seguridad.usuarios.reset_clave') : false;
 $puedeCerrarSesiones = isset($tienePermiso) ? (bool) $tienePermiso('seguridad.usuarios.cerrar_sesiones') : false;
@@ -21,6 +22,7 @@ $puedeCerrarSesiones = isset($tienePermiso) ? (bool) $tienePermiso('seguridad.us
 $permisosUi = [
     'crear'           => $puedeCrear,
     'editar'          => $puedeEditar,
+    'permisos'        => $puedePermisos,
     'estado'          => $puedeEstado,
     'reset_clave'     => $puedeReset,
     'cerrar_sesiones' => $puedeCerrarSesiones,
@@ -39,7 +41,7 @@ $permisosUi = [
                 Usuarios y Accesos
             </h1>
             <p class="small text-secondary mb-0">
-                Administra cuentas del personal, asigna su cargo/rol RBAC, restablece claves temporales y controla sesiones activas.
+                Administra cuentas del personal, asigna uno o más roles RBAC, define excepciones individuales y controla sesiones activas.
             </p>
         </div>
 
@@ -106,7 +108,7 @@ $permisosUi = [
                         type="search"
                         class="form-control"
                         id="usuariosSearch"
-                        placeholder="Buscar por nombre, usuario, correo o celular..."
+                        placeholder="Buscar por nombre, @usuario, DNI, correo o celular..."
                         autocomplete="off"
                     >
                 </div>
@@ -151,7 +153,7 @@ $permisosUi = [
                 <thead>
                     <tr>
                         <th>Usuario / Personal</th>
-                        <th>Cargo asignado</th>
+                        <th>Roles y alcance</th>
                         <th>Contacto</th>
                         <th>Último acceso</th>
                         <th class="text-center">Sesiones</th>
@@ -173,4 +175,5 @@ $permisosUi = [
 </div>
 
 <?php require __DIR__ . '/partials/_modal_usuario.php'; ?>
+<?php require __DIR__ . '/partials/_modal_permisos_usuario.php'; ?>
 <?php require __DIR__ . '/partials/_modal_reset_clave.php'; ?>

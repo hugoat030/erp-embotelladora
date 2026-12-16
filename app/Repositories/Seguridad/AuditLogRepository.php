@@ -141,13 +141,14 @@ class AuditLogRepository extends BaseRepository
                             SUM(CASE WHEN created_at >= :inicio_hoy THEN 1 ELSE 0 END) AS hoy,
                             SUM(CASE
                                 WHEN created_at >= :hace_7d_alertas
-                                 AND accion IN ('LOGIN_FALLIDO', 'CUENTA_BLOQUEADA', 'LOGIN_BLOQUEADO')
+                                 AND accion IN ('LOGIN_FALLIDO', 'CUENTA_BLOQUEADA', 'LOGIN_BLOQUEADO', 'ACCESO_DENEGADO', 'SESION_REVOCADA_EN_VIVO')
                                 THEN 1 ELSE 0
                             END) AS alertas_acceso,
                             SUM(CASE
                                 WHEN created_at >= :hace_7d_criticos
                                  AND accion IN (
                                      'ACTUALIZAR_PERMISOS_CARGO',
+                                     'ACTUALIZAR_EXCEPCIONES_USUARIO',
                                      'CAMBIAR_ESTADO_USUARIO',
                                      'CAMBIAR_ESTADO_CARGO',
                                      'RESETEAR_CLAVE_USUARIO',

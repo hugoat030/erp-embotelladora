@@ -13,6 +13,7 @@ class AuditService
     private const ENTIDAD_ETIQUETAS = [
         'usuarios'        => 'Usuarios',
         'cargos'          => 'Cargos y Permisos',
+        'seguridad'       => 'Seguridad / Accesos',
         'user_sessions'   => 'Sesiones',
         'branding_config' => 'Branding y Login',
         'audit_logs'      => 'Auditoría',
@@ -27,8 +28,10 @@ class AuditService
         'LOGIN_EXITOSO'             => ['etiqueta' => 'Inicio de sesión', 'nivel' => 'success'],
         'LOGIN_FALLIDO'             => ['etiqueta' => 'Intento fallido de login', 'nivel' => 'danger'],
         'CUENTA_BLOQUEADA'          => ['etiqueta' => 'Cuenta bloqueada', 'nivel' => 'danger'],
-        'LOGIN_BLOQUEADO'           => ['etiqueta' => 'Acceso rechazado (bloqueo)', 'nivel' => 'danger'],
-        'LOGOUT'                    => ['etiqueta' => 'Cierre de sesión', 'nivel' => 'info'],
+        'LOGIN_BLOQUEADO'               => ['etiqueta' => 'Acceso rechazado (bloqueo)', 'nivel' => 'danger'],
+        'ACCESO_DENEGADO'               => ['etiqueta' => 'Acceso denegado (403)', 'nivel' => 'danger'],
+        'SESION_REVOCADA_EN_VIVO'       => ['etiqueta' => 'Sesión revocada en vivo', 'nivel' => 'danger'],
+        'LOGOUT'                        => ['etiqueta' => 'Cierre de sesión', 'nivel' => 'info'],
         'SESION_EXPIRADA'           => ['etiqueta' => 'Sesión expirada', 'nivel' => 'warning'],
         'LOGOUT_GLOBAL'             => ['etiqueta' => 'Cierre global de sesiones', 'nivel' => 'warning'],
         'CAMBIO_CLAVE'              => ['etiqueta' => 'Cambio de contraseña', 'nivel' => 'info'],
@@ -39,8 +42,9 @@ class AuditService
         'ACTUALIZAR_PERMISOS_CARGO' => ['etiqueta' => 'Cambio de matriz RBAC', 'nivel' => 'warning'],
         'CAMBIAR_ESTADO_CARGO'      => ['etiqueta' => 'Cambio de estado de cargo', 'nivel' => 'warning'],
         'CREAR_USUARIO'             => ['etiqueta' => 'Creación de usuario', 'nivel' => 'success'],
-        'EDITAR_USUARIO'            => ['etiqueta' => 'Edición de usuario', 'nivel' => 'info'],
-        'CAMBIAR_ESTADO_USUARIO'    => ['etiqueta' => 'Cambio de estado de usuario', 'nivel' => 'danger'],
+        'EDITAR_USUARIO'                => ['etiqueta' => 'Edición de usuario', 'nivel' => 'info'],
+        'ACTUALIZAR_EXCEPCIONES_USUARIO' => ['etiqueta' => 'Excepciones RBAC de usuario', 'nivel' => 'warning'],
+        'CAMBIAR_ESTADO_USUARIO'        => ['etiqueta' => 'Cambio de estado de usuario', 'nivel' => 'danger'],
         'RESETEAR_CLAVE_USUARIO'    => ['etiqueta' => 'Restablecimiento de clave', 'nivel' => 'warning'],
         'REVOCAR_SESIONES_USUARIO'  => ['etiqueta' => 'Revocación remota de sesiones', 'nivel' => 'warning'],
         'EXPORTAR_AUDITORIA'        => ['etiqueta' => 'Exportación de bitácora', 'nivel' => 'info'],
@@ -371,12 +375,25 @@ class AuditService
      */
     private static function construirResumenBreve(string $accion, ?array $anterior, ?array $nuevo): string
     {
-        if ($accion === 'ACTUALIZAR_PERMISOS_CARGO' && is_array($anterior) && is_array($nuevo)) {
+        if (in_array($accion, ['ACTUALIZAR_PERMISOS_CARGO', 'ACTUALIZAR_EXCEPCIONES_USUARIO'], true) && is_array($anterior) && is_array($nuevo)) {
             $antes = is_array($anterior['permisos'] ?? null) ? array_map('strval', $anterior['permisos']) : [];
             $despues = is_array($nuevo['permisos'] ?? null) ? array_map('strval', $nuevo['permisos']) : [];
             $add = count(array_diff($despues, $antes));
             $rem = count(array_diff($antes, $despues));
+            if ($accion === 'ACTUALIZAR_EXCEPCIONES_USUARIO') {
+                $usr = (string) ($nuevo['usuario'] ?? '');
+                $pCnt = is_array($nuevo['excepciones_permitir'] ?? null) ? count($nuevo['excepciones_permitir']) : 0;
+                $dCnt = is_array($nuevo['excepciones_denegar'] ?? null) ? count($nuevo['excepciones_denegar']) : 0;
+                return sprintf('@%s · Exc: +%d / -%d · Efectivos: %d (+%d/-%d)', $usr, $pCnt, $dCnt, count($despues), $add, $rem);
+            }
             return sprintf('Total %d permisos (+%d agregados, -%d retirados)', count($despues), $add, $rem);
+        }
+
+        if ($accion === 'ACCESO_DENEGADO' && is_array($nuevo)) {
+            $metodo = (string) ($nuevo['metodo'] ?? '');
+            $ruta = (string) ($nuevo['ruta'] ?? '');
+            $perm = (string) ($nuevo['permiso_requerido'] ?? '');
+            return trim(sprintf('%s %s — faltó permiso "%s"', $metodo, $ruta, $perm));
         }
 
         if ($accion === 'LOGIN_FALLIDO' && is_array($nuevo)) {
