@@ -177,5 +177,14 @@ class RbacPermisosSeeder extends AbstractSeed
                 ]);
             }
         }
+
+        // 4. Sincronizar relación usuario_cargos en instalaciones limpias (cuando migrate corre antes de seed)
+        $pdo->exec(
+            'INSERT IGNORE INTO usuario_cargos (usuario_id, cargo_id, es_principal, created_by)
+             SELECT id, cargo_id, 1, COALESCE(created_by, 1)
+             FROM usuarios
+             WHERE cargo_id IS NOT NULL
+               AND deleted_at IS NULL'
+        );
     }
 }
