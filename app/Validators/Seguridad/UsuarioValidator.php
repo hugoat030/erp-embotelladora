@@ -33,8 +33,9 @@ class UsuarioValidator
         $correo = $correoRaw !== '' ? $correoRaw : null;
         $celular = $this->normalizarCelular((string) ($input['celular'] ?? ''));
 
-        // Aceptar `cargo_ids[]` (multi-rol) con retrocompatibilidad para `cargo_id`
+        // Un único cargo/rol por usuario (con validación estricta si se enviara `cargo_ids[]`)
         $cargoIds = [];
+        $cargoIdSimple = (int) ($input['cargo_id'] ?? 0);
         if (isset($input['cargo_ids']) && is_array($input['cargo_ids'])) {
             foreach ($input['cargo_ids'] as $cid) {
                 $num = (int) $cid;
@@ -43,16 +44,11 @@ class UsuarioValidator
                 }
             }
         }
-        $cargoIdSimple = (int) ($input['cargo_id'] ?? 0);
-        if (empty($cargoIds) && $cargoIdSimple > 0) {
+        if ($cargoIdSimple > 0 && empty($cargoIds)) {
             $cargoIds[$cargoIdSimple] = $cargoIdSimple;
         }
         $cargoIds = array_values($cargoIds);
-
-        $cargoPrincipalId = (int) ($input['cargo_principal_id'] ?? ($cargoIdSimple > 0 ? $cargoIdSimple : ($cargoIds[0] ?? 0)));
-        if (!empty($cargoIds) && !in_array($cargoPrincipalId, $cargoIds, true)) {
-            $cargoPrincipalId = $cargoIds[0];
-        }
+        $cargoPrincipalId = $cargoIdSimple > 0 ? $cargoIdSimple : ($cargoIds[0] ?? 0);
 
         $vigenciaHoras = (int) ($input['vigencia_horas'] ?? 24);
         $accesoTodosAlmacenes = array_key_exists('acceso_todos_almacenes', $input)
@@ -122,7 +118,9 @@ class UsuarioValidator
         }
 
         if (empty($cargoIds)) {
-            $errors['cargo_ids'] = 'Selecciona al menos un cargo/rol RBAC para el usuario.';
+            $errors['cargo_id'] = 'Selecciona un cargo/rol RBAC para el usuario.';
+        } elseif (count($cargoIds) > 1) {
+            $errors['cargo_id'] = 'Solo se permite asignar un cargo/rol por usuario.';
         }
 
         if (!$accesoTodosAlmacenes && empty($almacenIds)) {

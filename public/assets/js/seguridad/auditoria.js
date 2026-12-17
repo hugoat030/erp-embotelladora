@@ -3,6 +3,7 @@
  */
 import { apiFetch } from '../core/api.js';
 import { renderIcon } from '../core/icons.js';
+import { createRemoteSelect, createSearchSelect, replaceSelectOptions } from '../core/select.js';
 import { createServerTable, escapeHtml } from '../core/table.js';
 import { mostrarToast } from '../core/ui.js';
 
@@ -39,6 +40,57 @@ if (rootEl) {
     const modalTitulo = document.getElementById('auditModalTitulo');
     const modalSubtitulo = document.getElementById('auditModalSubtitulo');
     const modalBody = document.getElementById('auditModalBody');
+
+    const accionesMapa = (() => {
+        try {
+            const raw = rootEl.dataset.accionesMapa;
+            return raw ? JSON.parse(raw) : { todas: [], por_entidad: {} };
+        } catch {
+            return { todas: [], por_entidad: {} };
+        }
+    })();
+
+    function mapearAccionesUi(lista) {
+        return (Array.isArray(lista) ? lista : []).map((a) => ({
+            value: String(a.valor ?? ''),
+            label: String(a.etiqueta ?? a.valor ?? ''),
+        }));
+    }
+
+    function sincronizarAccionesPorEntidad(entidadValor) {
+        const entidad = String(entidadValor ?? '').trim();
+        const porEntidad = accionesMapa.por_entidad ?? {};
+        const fuente = entidad !== '' && Array.isArray(porEntidad[entidad])
+            ? porEntidad[entidad]
+            : (accionesMapa.todas ?? []);
+
+        replaceSelectOptions(filterAccion, mapearAccionesUi(fuente), {
+            emptyLabel: 'Todas las acciones',
+            preserveValue: true,
+            silent: true,
+        });
+    }
+
+    // Selectores escalables (Tom Select local con cascada Entidad -> Acción y búsqueda remota de Usuarios)
+    createSearchSelect(filterEntidad, {
+        placeholder: 'Todas las entidades',
+        wrapperClass: 'erp-ts-filter',
+    });
+    createSearchSelect(filterAccion, {
+        placeholder: 'Todas las acciones',
+        wrapperClass: 'erp-ts-filter',
+    });
+    createRemoteSelect(filterUsuario, {
+        endpoint: `${baseUrl}/seguridad/auditoria/usuarios`,
+        placeholder: 'Buscar usuario...',
+        wrapperClass: 'erp-ts-filter-wide',
+        limit: 20,
+    });
+
+    // Garantizar que la cascada actualice `#auditFilterAccion` antes de que `table.js` dispare la recarga
+    filterEntidad?.addEventListener('change', () => {
+        sincronizarAccionesPorEntidad(filterEntidad.value);
+    });
 
     const BADGE_CLASS_MAP = Object.freeze({
         success: 'erp-badge-success',
@@ -91,6 +143,9 @@ if (rootEl) {
             { name: 'fecha_desde', element: filterFechaDesde },
             { name: 'fecha_hasta', element: filterFechaHasta },
         ],
+        onClearFilters: () => {
+            sincronizarAccionesPorEntidad('');
+        },
         emptyTitle: 'Sin eventos en el rango seleccionado',
         emptyMessage: 'Aún no se han registrado eventos de auditoría.',
         emptyFilteredMessage: 'No se encontraron eventos con los filtros aplicados. Prueba ampliar el rango de fechas o limpiar filtros.',
@@ -109,7 +164,7 @@ if (rootEl) {
                 : '';
 
             const usuarioSub = item.actor_usuario
-                ? `@${escapeHtml(item.actor_usuario)} · ${escapeHtml(item.ip_address)}`
+                ? `${escapeHtml(item.actor_usuario)} · ${escapeHtml(item.ip_address)}`
                 : escapeHtml(item.ip_address);
 
             return `
@@ -208,7 +263,7 @@ if (rootEl) {
                     <div class="erp-audit-meta-label">Usuario actor</div>
                     <div class="fw-semibold text-dark">${escapeHtml(reg.actor_nombre)}</div>
                     <div class="small erp-mono text-secondary">
-                        ${reg.actor_usuario ? `@${escapeHtml(reg.actor_usuario)}` : 'Sistema'}${reg.actor_cargo ? ` · ${escapeHtml(reg.actor_cargo)}` : ''}
+                        ${reg.actor_usuario ? `${escapeHtml(reg.actor_usuario)}` : 'Sistema'}${reg.actor_cargo ? ` · ${escapeHtml(reg.actor_cargo)}` : ''}
                     </div>
                 </div>
                 <div class="erp-audit-meta-item">

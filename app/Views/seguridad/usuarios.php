@@ -39,7 +39,7 @@ $permisosUi = [
                 Usuarios y Accesos
             </h1>
             <p class="small text-secondary mb-0">
-                Administra cuentas del personal, asigna uno o más roles RBAC y controla sesiones activas.
+                Administra cuentas del personal, asigna su cargo/rol RBAC y controla sesiones activas.
             </p>
         </div>
 
@@ -106,7 +106,7 @@ $permisosUi = [
                         type="search"
                         class="form-control"
                         id="usuariosSearch"
-                        placeholder="Buscar por nombre, @usuario, DNI, correo o celular..."
+                        placeholder="Buscar por nombre, usuario, DNI, correo o celular..."
                         autocomplete="off"
                     >
                 </div>
@@ -151,7 +151,7 @@ $permisosUi = [
                 <thead>
                     <tr>
                         <th>Usuario / Personal</th>
-                        <th>Roles y alcance</th>
+                        <th>Cargo y alcance</th>
                         <th>Contacto</th>
                         <th>Último acceso</th>
                         <th class="text-center">Sesiones</th>

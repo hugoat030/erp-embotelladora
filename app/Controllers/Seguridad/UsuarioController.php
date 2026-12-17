@@ -249,6 +249,26 @@ class UsuarioController
     }
 
     /**
+     * Sugiere un nombre de usuario disponible en formato `nombre+numero` (ej. `walter01`).
+     */
+    public function sugerirUsuario(): void
+    {
+        $nombres = (string) ($_GET['nombres'] ?? '');
+
+        try {
+            $service = new UsuarioService();
+            $sugerido = $service->sugerirUsuarioDisponible($nombres);
+
+            Response::json(true, 'Sugerencia generada correctamente.', [
+                'usuario' => $sugerido,
+            ]);
+        } catch (Throwable $e) {
+            $this->logError('Error al sugerir nombre de usuario: ' . $e->getMessage());
+            Response::json(false, 'No se pudo generar la sugerencia de usuario.', [], [], null, 500);
+        }
+    }
+
+    /**
      * @return array<string, mixed>
      */
     private function obtenerEntradaJsonOForm(): array

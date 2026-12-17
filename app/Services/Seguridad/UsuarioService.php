@@ -230,6 +230,58 @@ class UsuarioService
     }
 
     /**
+     * Genera un nombre de usuario sugerido en formato `nombre+numero` (ej. `walter01`, `walter02`),
+     * normalizado sin tildes ni caracteres especiales y garantizado disponible en BD.
+     */
+    public function sugerirUsuarioDisponible(string $nombres): string
+    {
+        $limpio = trim($nombres);
+        if ($limpio === '') {
+            return '';
+        }
+
+        $partes = preg_split('/\s+/', $limpio) ?: [];
+        $primerNombre = (string) ($partes[0] ?? '');
+        $base = self::normalizarBaseUsuario($primerNombre);
+        if ($base === '') {
+            return '';
+        }
+
+        $base = substr($base, 0, 40);
+        $existentes = array_fill_keys($this->usuarioRepository->listarUsuariosConPrefijo($base), true);
+
+        for ($n = 1; $n <= 9999; $n++) {
+            $candidato = sprintf('%s%02d', $base, $n);
+            if (!isset($existentes[$candidato])) {
+                return $candidato;
+            }
+        }
+
+        return sprintf('%s%d', $base, random_int(10000, 99999));
+    }
+
+    private static function normalizarBaseUsuario(string $texto): string
+    {
+        $mapa = [
+            'á' => 'a', 'à' => 'a', 'ä' => 'a', 'â' => 'a', 'ã' => 'a',
+            'é' => 'e', 'è' => 'e', 'ë' => 'e', 'ê' => 'e',
+            'í' => 'i', 'ì' => 'i', 'ï' => 'i', 'î' => 'i',
+            'ó' => 'o', 'ò' => 'o', 'ö' => 'o', 'ô' => 'o', 'õ' => 'o',
+            'ú' => 'u', 'ù' => 'u', 'ü' => 'u', 'û' => 'u',
+            'ñ' => 'n', 'ç' => 'c',
+            'Á' => 'a', 'À' => 'a', 'Ä' => 'a', 'Â' => 'a', 'Ã' => 'a',
+            'É' => 'e', 'È' => 'e', 'Ë' => 'e', 'Ê' => 'e',
+            'Í' => 'i', 'Ì' => 'i', 'Ï' => 'i', 'Î' => 'i',
+            'Ó' => 'o', 'Ò' => 'o', 'Ö' => 'o', 'Ô' => 'o', 'Õ' => 'o',
+            'Ú' => 'u', 'Ù' => 'u', 'Ü' => 'u', 'Û' => 'u',
+            'Ñ' => 'n', 'Ç' => 'c',
+        ];
+        $sinAcentos = strtr($texto, $mapa);
+        $lower = strtolower($sinAcentos);
+        return preg_replace('/[^a-z0-9]/', '', $lower) ?? '';
+    }
+
+    /**
      * Crea un usuario interno con contraseña temporal y asignación multi-rol RBAC.
      *
      * @param array<string, mixed> $data
@@ -253,21 +305,15 @@ class UsuarioService
             $errors['documento_numero'] = 'Este número de documento ya está registrado en otro usuario.';
         }
 
-        $cargoIdsSolicitados = array_values(array_unique(array_filter(
-            array_map('intval', (array) ($data['cargo_ids'] ?? [])),
-            static fn (int $cid): bool => $cid > 0
-        )));
-        $cargosValidos = $this->cargoRepository->buscarActivosPorIds($empresaId, $cargoIdsSolicitados);
+        $cargoId = (int) ($data['cargo_id'] ?? 0);
+        $cargosValidos = $cargoId > 0 ? $this->cargoRepository->buscarActivosPorIds($empresaId, [$cargoId]) : [];
         $cargoIdsValidos = array_map(static fn (array $c): int => (int) $c['id'], $cargosValidos);
 
-        if (empty($cargoIdsSolicitados) || count($cargoIdsValidos) !== count($cargoIdsSolicitados)) {
-            $errors['cargo_ids'] = 'Uno o más cargos seleccionados no existen o se encuentran inactivos.';
+        if ($cargoId <= 0 || count($cargoIdsValidos) !== 1) {
+            $errors['cargo_id'] = 'El cargo seleccionado no existe o se encuentra inactivo.';
         }
 
-        $cargoPrincipalId = (int) ($data['cargo_principal_id'] ?? 0);
-        if (!in_array($cargoPrincipalId, $cargoIdsValidos, true) && !empty($cargoIdsValidos)) {
-            $cargoPrincipalId = $cargoIdsValidos[0];
-        }
+        $cargoPrincipalId = $cargoIdsValidos[0] ?? 0;
 
         $accesoTodos = !empty($data['acceso_todos_almacenes']);
         $almacenIdsValidos = $accesoTodos
@@ -352,7 +398,7 @@ class UsuarioService
 
         return [
             'ok'      => true,
-            'message' => sprintf('Usuario "@%s" creado. Entrega el enlace de activación (vigente %dh).', (string) $data['usuario'], $enlace['vigencia_horas']),
+            'message' => sprintf('Usuario "%s" creado. Entrega el enlace de activación (vigente %dh).', (string) $data['usuario'], $enlace['vigencia_horas']),
             'errors'  => [],
             'data'    => [
                 'id'             => $nuevoId,
@@ -412,35 +458,23 @@ class UsuarioService
             $errors['documento_numero'] = 'Este número de documento ya está registrado en otro usuario.';
         }
 
-        $cargoIdsSolicitados = array_values(array_unique(array_filter(
-            array_map('intval', (array) ($data['cargo_ids'] ?? [])),
-            static fn (int $cid): bool => $cid > 0
-        )));
-        $cargosValidos = $this->cargoRepository->buscarActivosPorIds($empresaId, $cargoIdsSolicitados);
+        $cargoId = (int) ($data['cargo_id'] ?? 0);
+        $cargosValidos = $cargoId > 0 ? $this->cargoRepository->buscarActivosPorIds($empresaId, [$cargoId]) : [];
         $cargoIdsValidos = array_map(static fn (array $c): int => (int) $c['id'], $cargosValidos);
 
-        if (empty($cargoIdsSolicitados) || count($cargoIdsValidos) !== count($cargoIdsSolicitados)) {
-            $errors['cargo_ids'] = 'Uno o más cargos seleccionados no existen o se encuentran inactivos.';
+        if ($cargoId <= 0 || count($cargoIdsValidos) !== 1) {
+            $errors['cargo_id'] = 'El cargo seleccionado no existe o se encuentra inactivo.';
         }
 
-        $cargoPrincipalId = (int) ($data['cargo_principal_id'] ?? 0);
-        if (!in_array($cargoPrincipalId, $cargoIdsValidos, true) && !empty($cargoIdsValidos)) {
-            $cargoPrincipalId = $cargoIdsValidos[0];
-        }
+        $cargoPrincipalId = $cargoIdsValidos[0] ?? 0;
 
         // Protección Anti-Lockout: impedir quitar el rol de sistema (ADMIN) al último administrador activo
         $eraSistema = $this->rolPermisoRepository->usuarioTieneCargoSistemaActivo($usuarioId);
-        $seraSistema = false;
-        foreach ($cargosValidos as $c) {
-            if (!empty($c['es_sistema'])) {
-                $seraSistema = true;
-                break;
-            }
-        }
+        $seraSistema = !empty($cargosValidos[0]['es_sistema']);
         if ($eraSistema && !$seraSistema) {
             $otrosAdmins = $this->usuarioRepository->contarAdminsActivos($empresaId, $usuarioId);
             if ($otrosAdmins <= 0) {
-                $errors['cargo_ids'] = 'No puedes retirar el rol de Administrador al último administrador activo del sistema.';
+                $errors['cargo_id'] = 'No puedes retirar el rol de Administrador al último administrador activo del sistema.';
             }
         }
 
@@ -650,9 +684,9 @@ class UsuarioService
         );
 
         $mensaje = $nuevoEstado === 'ACTIVO'
-            ? sprintf('Usuario "@%s" activado correctamente.', (string) $usuario['usuario'])
+            ? sprintf('Usuario "%s" activado correctamente.', (string) $usuario['usuario'])
             : sprintf(
-                'Usuario "@%s" desactivado%s.',
+                'Usuario "%s" desactivado%s.',
                 (string) $usuario['usuario'],
                 $sesionesRevocadas > 0 ? sprintf(' y se cerraron %d sesión(es) activa(s)', $sesionesRevocadas) : ''
             );
@@ -744,7 +778,7 @@ class UsuarioService
         return [
             'ok'      => true,
             'message' => sprintf(
-                'Enlace de recuperación generado para "@%s" (vigente %dh%s).',
+                'Enlace de recuperación generado para "%s" (vigente %dh%s).',
                 (string) $usuario['usuario'],
                 $enlace['vigencia_horas'],
                 $sesionesRevocadas > 0 ? sprintf(', %d sesión(es) cerrada(s)', $sesionesRevocadas) : ''
@@ -807,8 +841,8 @@ class UsuarioService
         );
 
         $mensaje = $revocadas > 0
-            ? sprintf('Se cerraron %d sesión(es) activa(s) de "@%s".', $revocadas, (string) $usuario['usuario'])
-            : sprintf('"@%s" no tenía otras sesiones activas para cerrar.', (string) $usuario['usuario']);
+            ? sprintf('Se cerraron %d sesión(es) activa(s) de "%s".', $revocadas, (string) $usuario['usuario'])
+            : sprintf('"%s" no tenía otras sesiones activas para cerrar.', (string) $usuario['usuario']);
 
         return [
             'ok'      => true,

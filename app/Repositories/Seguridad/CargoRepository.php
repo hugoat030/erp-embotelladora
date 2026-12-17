@@ -229,6 +229,27 @@ class CargoRepository extends BaseRepository
     }
 
     /**
+     * Cuenta todos los usuarios (activos e inactivos, no eliminados) que tienen asignado este cargo
+     * en `usuario_cargos` o como `usuarios.cargo_id`.
+     */
+    public function contarUsuariosTotales(int $cargoId): int
+    {
+        $sql = 'SELECT COUNT(DISTINCT u.id)
+                FROM usuarios u
+                LEFT JOIN usuario_cargos uc ON uc.usuario_id = u.id AND uc.cargo_id = :cargo_id_uc
+                WHERE u.deleted_at IS NULL
+                  AND (u.cargo_id = :cargo_id_u OR uc.cargo_id IS NOT NULL)';
+
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute([
+            'cargo_id_uc' => $cargoId,
+            'cargo_id_u'  => $cargoId,
+        ]);
+
+        return (int) $stmt->fetchColumn();
+    }
+
+    /**
      * Devuelve los cargos ACTIVOS de una empresa que coinciden con los IDs solicitados.
      *
      * @param array<int, int> $cargoIds
@@ -324,6 +345,29 @@ class CargoRepository extends BaseRepository
             'updated_by' => $updatedBy,
             'id'         => $id,
             'empresa_id' => $empresaId,
+        ]);
+    }
+
+    /**
+     * Ejecuta borrado lógico (Soft Delete) archivando el código para liberar el índice UNIQUE `(empresa_id, codigo)`.
+     */
+    public function eliminarLogico(int $id, int $empresaId, string $codigoArchivado, int $updatedBy): void
+    {
+        $sql = "UPDATE cargos
+                SET codigo = :codigo_archivado,
+                    estado = 'INACTIVO',
+                    deleted_at = NOW(),
+                    updated_by = :updated_by
+                WHERE id = :id
+                  AND empresa_id = :empresa_id
+                  AND deleted_at IS NULL";
+
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute([
+            'codigo_archivado' => $codigoArchivado,
+            'updated_by'       => $updatedBy,
+            'id'               => $id,
+            'empresa_id'       => $empresaId,
         ]);
     }
 

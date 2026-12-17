@@ -37,6 +37,7 @@ if (rootEl) {
     const modalCargoTitleText = document.getElementById('modalCargoTitleText');
     const inputCargoId = document.getElementById('cargo_id');
     const inputCargoCodigo = document.getElementById('cargo_codigo');
+    const cargoCodigoHelp = document.getElementById('cargoCodigoHelp');
     const inputCargoNombre = document.getElementById('cargo_nombre');
     const inputCargoDesc = document.getElementById('cargo_descripcion');
     const btnGuardarCargo = document.getElementById('btnGuardarCargo');
@@ -200,6 +201,7 @@ if (rootEl) {
                 `);
             }
 
+            const usuariosTotal = Number(item.usuarios_total ?? 0);
             if (perms.estado && !esSistema) {
                 if (activo) {
                     btns.push(`
@@ -214,6 +216,14 @@ if (rootEl) {
                         </button>
                     `);
                 }
+            }
+
+            if (perms.eliminar && !esSistema && usuariosTotal === 0) {
+                btns.push(`
+                    <button type="button" class="btn btn-outline-danger erp-seg-action-btn" data-action="eliminar" data-id="${id}" title="Eliminar cargo sin usuarios asignados">
+                        ${renderIcon('eliminar')}
+                    </button>
+                `);
             }
 
             return `
@@ -256,6 +266,9 @@ if (rootEl) {
         clearFormErrors(formCargo);
         inputCargoId.value = '';
         inputCargoCodigo.readOnly = false;
+        if (cargoCodigoHelp) {
+            cargoCodigoHelp.textContent = 'Solo mayúsculas, números y guion bajo (sin espacios). Editable únicamente mientras no tenga usuarios asignados.';
+        }
         modalCargoTitleText.textContent = 'Nuevo cargo';
         cargoFormDirty = false;
         modalCargo.show();
@@ -322,7 +335,18 @@ if (rootEl) {
             clearFormErrors(formCargo);
             inputCargoId.value = String(cargo.id);
             inputCargoCodigo.value = cargo.codigo;
-            inputCargoCodigo.readOnly = Boolean(cargo.es_sistema);
+            const usuariosTotal = Number(cargo.usuarios_total ?? 0);
+            const codigoBloqueado = Boolean(cargo.es_sistema) || usuariosTotal > 0;
+            inputCargoCodigo.readOnly = codigoBloqueado;
+            if (cargoCodigoHelp) {
+                if (cargo.es_sistema) {
+                    cargoCodigoHelp.textContent = 'Código protegido: el cargo principal del sistema no puede cambiar de código.';
+                } else if (usuariosTotal > 0) {
+                    cargoCodigoHelp.textContent = `Código bloqueado: este cargo tiene ${usuariosTotal} usuario(s) asignado(s). Solo puedes editar nombre y descripción.`;
+                } else {
+                    cargoCodigoHelp.textContent = 'Editable mientras el cargo tenga 0 usuarios asignados (solo mayúsculas, números y guion bajo).';
+                }
+            }
             inputCargoNombre.value = cargo.nombre;
             inputCargoDesc.value = cargo.descripcion ?? '';
             modalCargoTitleText.textContent = `Editar cargo — ${cargo.codigo}`;
@@ -369,6 +393,39 @@ if (rootEl) {
                 await tablaCargos.reload();
             } catch {
                 mostrarToast({ mensaje: 'Error de conexión al actualizar el estado.', tipo: 'error' });
+            }
+            return;
+        }
+
+        if (action === 'eliminar') {
+            const ok = await confirmarAccion({
+                titulo: '¿Eliminar cargo?',
+                texto: `Se retirará "${cargo.nombre}" (${cargo.codigo}) del catálogo (borrado lógico auditable) y su código quedará libre. Esta acción solo está disponible porque no tiene usuarios asignados.`,
+                textoConfirmar: 'Sí, eliminar',
+                icono: 'warning',
+                peligro: true,
+            });
+            if (!ok) {
+                return;
+            }
+
+            try {
+                const res = await apiFetch(`${baseUrl}/seguridad/cargos/eliminar`, {
+                    method: 'POST',
+                    bodyJson: { id },
+                });
+                if (!res.ok) {
+                    await mostrarAlerta({
+                        titulo: 'Acción no permitida',
+                        texto: res.message || 'No se pudo eliminar el cargo.',
+                        icono: 'warning',
+                    });
+                    return;
+                }
+                mostrarToast({ mensaje: res.message, tipo: 'exito' });
+                await tablaCargos.reload();
+            } catch {
+                mostrarToast({ mensaje: 'Error de conexión al eliminar el cargo.', tipo: 'error' });
             }
         }
     });

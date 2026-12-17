@@ -126,14 +126,14 @@ $miCuentaActiva = $rutaActual === '/mi-cuenta' || str_starts_with($rutaActual, '
 
     <!-- Pie fijo inferior: Usuario actual + Mi Cuenta + Cerrar sesión -->
     <div class="erp-sidebar-footer">
-        <div class="erp-sidebar-user" title="<?= htmlspecialchars($nombreUsuario . ($loginUsuario !== '' ? ' (@' . $loginUsuario . ')' : '') . ($rolesDetalle !== '' ? ' — ' . $rolesDetalle : ''), ENT_QUOTES, 'UTF-8') ?>">
+        <div class="erp-sidebar-user" title="<?= htmlspecialchars($nombreUsuario . ($loginUsuario !== '' ? ' (' . $loginUsuario . ')' : '') . ($rolesDetalle !== '' ? ' — ' . $rolesDetalle : ''), ENT_QUOTES, 'UTF-8') ?>">
             <span class="erp-sidebar-avatar" aria-hidden="true"><?= htmlspecialchars($iniciales, ENT_QUOTES, 'UTF-8') ?></span>
             <div class="erp-sidebar-user-meta">
                 <div class="erp-sidebar-user-name"><?= htmlspecialchars($nombreUsuario, ENT_QUOTES, 'UTF-8') ?></div>
                 <?php if ($cargoUsuario !== '' || $loginUsuario !== ''): ?>
                     <div class="erp-sidebar-user-role">
                         <?php if ($loginUsuario !== ''): ?>
-                            <span class="erp-mono">@<?= htmlspecialchars($loginUsuario, ENT_QUOTES, 'UTF-8') ?></span><?= $cargoUsuario !== '' ? ' · ' : '' ?>
+                            <span class="erp-mono"><?= htmlspecialchars($loginUsuario, ENT_QUOTES, 'UTF-8') ?></span><?= $cargoUsuario !== '' ? ' · ' : '' ?>
                         <?php endif; ?>
                         <?= htmlspecialchars($cargoUsuario, ENT_QUOTES, 'UTF-8') ?>
                     </div>

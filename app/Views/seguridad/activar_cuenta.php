@@ -108,7 +108,7 @@ $assetUrl = static function (string $relativePath): string {
                                 <?= htmlspecialchars((string) $usuarioInfo['nombre_completo'], ENT_QUOTES, 'UTF-8') ?>
                             </div>
                             <div class="text-secondary mt-1">
-                                Usuario: <span class="erp-mono fw-semibold text-dark">@<?= htmlspecialchars((string) $usuarioInfo['usuario'], ENT_QUOTES, 'UTF-8') ?></span>
+                                Usuario: <span class="erp-mono fw-semibold text-dark"><?= htmlspecialchars((string) $usuarioInfo['usuario'], ENT_QUOTES, 'UTF-8') ?></span>
                             </div>
                             <?php if (!empty($roles)): ?>
                                 <div class="d-flex flex-wrap gap-1 mt-2">

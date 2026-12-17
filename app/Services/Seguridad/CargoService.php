@@ -234,8 +234,28 @@ class CargoService
             ];
         }
 
-        // Proteger el código inmutable del cargo de sistema (ADMIN)
-        $codigoFinal = !empty($actual['es_sistema']) ? (string) $actual['codigo'] : $data['codigo'];
+        // Inmutabilidad condicional de código: solo editable si no es de sistema y tiene 0 usuarios asignados
+        $usuariosTotales = $this->cargoRepository->contarUsuariosTotales((int) $actual['id']);
+        $codigoBloqueado = !empty($actual['es_sistema']) || $usuariosTotales > 0;
+        $codigoActual = (string) $actual['codigo'];
+
+        if ($codigoBloqueado && $data['codigo'] !== $codigoActual) {
+            $motivo = !empty($actual['es_sistema'])
+                ? 'El código del cargo principal del sistema no puede modificarse.'
+                : sprintf(
+                    'No puedes modificar el código porque este cargo ya tiene %d usuario(s) asignado(s).',
+                    $usuariosTotales
+                );
+
+            return [
+                'ok'      => false,
+                'message' => $motivo,
+                'errors'  => ['codigo' => $motivo],
+                'data'    => [],
+            ];
+        }
+
+        $codigoFinal = $codigoBloqueado ? $codigoActual : $data['codigo'];
 
         if ($this->cargoRepository->existeCodigo($empresaId, $codigoFinal, (int) $actual['id'])) {
             return [
@@ -479,6 +499,85 @@ class CargoService
             'ok'      => true,
             'message' => sprintf('Cargo "%s" %s correctamente.', (string) $cargo['nombre'], $accionTxt),
             'data'    => ['cargo_id' => $cargoId, 'estado' => $nuevoEstado],
+        ];
+    }
+
+    /**
+     * Elimina lógicamente (`deleted_at`) un cargo personalizado que NO tenga ningún usuario asignado,
+     * liberando su código único para reutilización y dejando rastro en Auditoría Forense.
+     *
+     * @return array{ok: bool, message: string, data: array<string, mixed>}
+     */
+    public function eliminar(int $empresaId, int $cargoId, int $actorId): array
+    {
+        $cargo = $this->cargoRepository->buscarPorId($cargoId, $empresaId);
+        if ($cargo === null) {
+            return [
+                'ok'      => false,
+                'message' => 'El cargo solicitado no existe o ya fue eliminado.',
+                'data'    => [],
+            ];
+        }
+
+        if (!empty($cargo['es_sistema'])) {
+            return [
+                'ok'      => false,
+                'message' => 'No se puede eliminar el cargo principal del sistema (Administrador).',
+                'data'    => [],
+            ];
+        }
+
+        $usuariosTotales = $this->cargoRepository->contarUsuariosTotales($cargoId);
+        if ($usuariosTotales > 0) {
+            return [
+                'ok'      => false,
+                'message' => sprintf(
+                    'No se puede eliminar este cargo porque tiene %d usuario(s) asignado(s). Desactívalo o reasigna sus usuarios primero.',
+                    $usuariosTotales
+                ),
+                'data'    => [],
+            ];
+        }
+
+        $codigoOriginal = (string) $cargo['codigo'];
+        $sufijo = '__DEL_' . $cargoId;
+        $codigoArchivado = substr($codigoOriginal, 0, max(1, 50 - strlen($sufijo))) . $sufijo;
+        $permisosAnteriores = $this->permisoRepository->obtenerCodigosPorCargo($cargoId);
+
+        $this->pdo->beginTransaction();
+        try {
+            $this->cargoRepository->eliminarLogico($cargoId, $empresaId, $codigoArchivado, $actorId);
+            $this->pdo->commit();
+        } catch (Throwable $e) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $e;
+        }
+
+        $this->auditLogger->registrar(
+            'ELIMINAR_CARGO',
+            'cargos',
+            $cargoId,
+            [
+                'codigo'      => $codigoOriginal,
+                'nombre'      => (string) $cargo['nombre'],
+                'descripcion' => $cargo['descripcion'],
+                'estado'      => (string) $cargo['estado'],
+                'permisos'    => $permisosAnteriores,
+            ],
+            [
+                'eliminado_logico' => true,
+                'codigo_archivado' => $codigoArchivado,
+            ],
+            $actorId,
+            $empresaId
+        );
+
+        return [
+            'ok'      => true,
+            'message' => sprintf('Cargo "%s" (%s) eliminado correctamente.', (string) $cargo['nombre'], $codigoOriginal),
+            'data'    => ['cargo_id' => $cargoId],
         ];
     }
 }

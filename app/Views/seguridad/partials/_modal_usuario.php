@@ -73,19 +73,27 @@ foreach ($almacenesActivos as $alm) {
                                 Nombre de usuario (Login) <span class="text-danger">*</span>
                             </label>
                             <div class="input-group">
-                                <span class="input-group-text">@</span>
                                 <input
                                     type="text"
                                     class="form-control erp-mono"
                                     id="usr_usuario"
                                     name="usuario"
                                     maxlength="50"
-                                    placeholder="ej. jperez"
+                                    placeholder="ej. walter01"
                                     autocomplete="off"
                                     required
                                 >
+                                <button
+                                    type="button"
+                                    class="btn btn-outline-secondary btn-sm d-inline-flex align-items-center gap-1"
+                                    id="btnSugerirUsuario"
+                                    title="Autogenerar usuario disponible (nombre+número)"
+                                >
+                                    <i class="<?= htmlspecialchars($icons['recargar'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
+                                    <span>Sugerir</span>
+                                </button>
                             </div>
-                            <div class="form-text small">Identificador único de acceso; distingue cuentas homónimas.</div>
+                            <div class="form-text small">Se sugiere automáticamente al escribir el nombre; puedes editarlo libremente.</div>
                             <div class="invalid-feedback d-block" data-error-for="usuario"></div>
                         </div>
 
@@ -140,58 +148,46 @@ foreach ($almacenesActivos as $alm) {
                         </div>
                     </div>
 
-                    <!-- Asignación Multi-Rol RBAC -->
+                    <!-- Asignación de Cargo / Rol RBAC único -->
                     <div class="mt-4 pt-3 border-top">
                         <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-                            <label class="form-label small fw-semibold mb-0 d-flex align-items-center gap-2">
+                            <label for="usr_cargo_id" class="form-label small fw-semibold mb-0 d-flex align-items-center gap-2">
                                 <i class="<?= htmlspecialchars($icons['cargos'] ?? '', ENT_QUOTES, 'UTF-8') ?> text-primary" aria-hidden="true"></i>
-                                <span>Roles / Cargos RBAC asignados <span class="text-danger">*</span></span>
+                                <span>Cargo / Rol RBAC asignado <span class="text-danger">*</span></span>
                             </label>
-                            <span class="small text-secondary">Los permisos de todos los roles seleccionados se suman automáticamente.</span>
+                            <span class="small text-secondary">Define los permisos del usuario en el ERP (1 cargo por usuario).</span>
                         </div>
 
-                        <div id="usrCargosBox" class="border rounded p-3 bg-light">
+                        <div id="usrCargosBox">
                             <?php if (empty($cargosActivos)): ?>
-                                <div class="small text-muted">No hay cargos activos configurados.</div>
+                                <div class="border rounded p-3 bg-light small text-muted">No hay cargos activos configurados.</div>
                             <?php else: ?>
-                                <div class="d-flex flex-wrap gap-2">
+                                <select
+                                    id="usr_cargo_id"
+                                    name="cargo_id"
+                                    class="form-select"
+                                    required
+                                    aria-label="Seleccionar cargo RBAC"
+                                >
+                                    <option value="">Buscar y seleccionar un cargo...</option>
                                     <?php foreach ($cargosActivos as $cargo): ?>
-                                        <label class="erp-perm-pill">
-                                            <input
-                                                type="checkbox"
-                                                class="form-check-input js-usr-cargo-check"
-                                                name="cargo_ids[]"
-                                                value="<?= (int) $cargo['id'] ?>"
-                                                data-cargo-nombre="<?= htmlspecialchars((string) $cargo['nombre'], ENT_QUOTES, 'UTF-8') ?>"
-                                                data-cargo-codigo="<?= htmlspecialchars((string) $cargo['codigo'], ENT_QUOTES, 'UTF-8') ?>"
-                                            >
-                                            <span class="fw-medium"><?= htmlspecialchars((string) $cargo['nombre'], ENT_QUOTES, 'UTF-8') ?></span>
-                                            <span class="erp-mono text-secondary">(<?= htmlspecialchars((string) $cargo['codigo'], ENT_QUOTES, 'UTF-8') ?>)</span>
-                                        </label>
+                                        <option value="<?= (int) $cargo['id'] ?>">
+                                            <?= htmlspecialchars((string) $cargo['nombre'] . ' (' . (string) $cargo['codigo'] . ')', ENT_QUOTES, 'UTF-8') ?>
+                                        </option>
                                     <?php endforeach; ?>
-                                </div>
+                                </select>
                             <?php endif; ?>
-
-                            <div class="row g-2 align-items-center mt-2 pt-2 border-top d-none" id="usrCargoPrincipalRow">
-                                <div class="col-auto">
-                                    <label for="usr_cargo_principal_id" class="form-label small fw-semibold mb-0 text-secondary">
-                                        Rol principal visible:
-                                    </label>
-                                </div>
-                                <div class="col-12 col-sm-6">
-                                    <select class="form-select form-select-sm" id="usr_cargo_principal_id" name="cargo_principal_id"></select>
-                                </div>
-                            </div>
                         </div>
-                        <div class="invalid-feedback d-block" data-error-for="cargo_ids"></div>
+                        <div class="invalid-feedback d-block" data-error-for="cargo_id"></div>
                     </div>
 
                     <!-- Alcance físico de almacenes (RBAC operativo) -->
                     <div class="mt-4 pt-3 border-top">
                         <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-                            <label class="form-label small fw-semibold mb-0 d-flex align-items-center gap-2">
+                            <label for="usr_almacen_ids" class="form-label small fw-semibold mb-0 d-flex align-items-center gap-2">
                                 <i class="<?= htmlspecialchars($icons['almacenes'] ?? '', ENT_QUOTES, 'UTF-8') ?> text-primary" aria-hidden="true"></i>
                                 <span>Alcance de almacenes físicos</span>
+                                <span class="badge erp-badge-info erp-mono d-none" id="usrAlmacenesCountBadge">0</span>
                             </label>
                             <div class="form-check form-switch m-0">
                                 <input class="form-check-input" type="checkbox" id="usr_acceso_todos_almacenes" name="acceso_todos_almacenes" value="1" checked>
@@ -201,31 +197,28 @@ foreach ($almacenesActivos as $alm) {
                             </div>
                         </div>
 
-                        <div id="usrAlmacenesBox" class="border rounded p-3 bg-light d-none">
+                        <div id="usrAlmacenesBox" class="d-none">
                             <?php if (empty($almacenesPorSucursal)): ?>
-                                <div class="small text-muted">No hay almacenes activos configurados todavía.</div>
+                                <div class="border rounded p-3 bg-light small text-muted">No hay almacenes activos configurados todavía.</div>
                             <?php else: ?>
-                                <?php foreach ($almacenesPorSucursal as $sucNombre => $listaAlm): ?>
-                                    <div class="mb-2 last-mb-0">
-                                        <div class="small fw-semibold text-secondary mb-1">
-                                            <?= htmlspecialchars($sucNombre, ENT_QUOTES, 'UTF-8') ?>
-                                        </div>
-                                        <div class="d-flex flex-wrap gap-2">
+                                <select
+                                    id="usr_almacen_ids"
+                                    name="almacen_ids[]"
+                                    class="form-select"
+                                    multiple
+                                    aria-label="Seleccionar almacenes permitidos"
+                                >
+                                    <?php foreach ($almacenesPorSucursal as $sucNombre => $listaAlm): ?>
+                                        <optgroup label="<?= htmlspecialchars($sucNombre, ENT_QUOTES, 'UTF-8') ?>">
                                             <?php foreach ($listaAlm as $alm): ?>
-                                                <label class="erp-perm-pill">
-                                                    <input
-                                                        type="checkbox"
-                                                        class="form-check-input js-usr-almacen-check"
-                                                        name="almacen_ids[]"
-                                                        value="<?= (int) $alm['id'] ?>"
-                                                    >
-                                                    <span class="erp-mono fw-semibold"><?= htmlspecialchars((string) $alm['codigo'], ENT_QUOTES, 'UTF-8') ?></span>
-                                                    <span><?= htmlspecialchars((string) $alm['nombre'], ENT_QUOTES, 'UTF-8') ?></span>
-                                                </label>
+                                                <option value="<?= (int) $alm['id'] ?>">
+                                                    <?= htmlspecialchars((string) $alm['codigo'] . ' — ' . (string) $alm['nombre'], ENT_QUOTES, 'UTF-8') ?>
+                                                </option>
                                             <?php endforeach; ?>
-                                        </div>
-                                    </div>
-                                <?php endforeach; ?>
+                                        </optgroup>
+                                    <?php endforeach; ?>
+                                </select>
+                                <div class="form-text small">Busca por código, nombre o planta; selecciona todos los almacenes permitidos para este usuario.</div>
                             <?php endif; ?>
                         </div>
                         <div class="invalid-feedback d-block" data-error-for="almacen_ids"></div>

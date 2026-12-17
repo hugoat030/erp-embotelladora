@@ -29,7 +29,7 @@ Todo el código fuente debe respetar simétricamente la separación de responsab
 5. **Service (`app/Services/<Dominio>/`):** Contiene las reglas de negocio industriales, control de transacciones ACID (`beginTransaction`, `commit`, `rollBack`) y llamadas a `AuditLogger`. No lee `$_POST`/`$_GET` ni imprime HTML.
 6. **Repository (`app/Repositories/<Dominio>/`):** Ejecuta exclusivamente consultas SQL preparadas PDO y hereda paginación estándar de `BaseRepository`. No contiene redirecciones ni reglas de otros dominios.
 7. **Views (`app/Views/<dominio>/`):** HTML5 + Bootstrap 5 con escape XSS obligatorio. Todo modal o subcomponente de pantalla se separa en una subcarpeta `partials/` (`_tabla.php`, `_modal_*.php`). **PROHIBIDO escribir consultas SQL dentro de las vistas.**
-8. **Frontend Modular (`public/assets/js/`):** Núcleo reciclable en `core/` (`api.js`, `ui.js`, `icons.js`, `table.js`, `session.js`, `forms.js`, `formatters.js`) y scripts específicos por vista en `<dominio>/`.
+8. **Frontend Modular (`public/assets/js/`):** Núcleo reciclable en `core/` (`api.js`, `ui.js`, `icons.js`, `table.js`, `select.js`, `session.js`, `forms.js`, `formatters.js`) y scripts específicos por vista en `<dominio>/`.
 
 ### Reglas de Higiene del Árbol
 - **Cero archivos sueltos:** Ningún controlador, servicio, repositorio, vista o JS de módulo puede crearse suelto en la raíz de su carpeta; siempre debe ir dentro de su subcarpeta de dominio (`Seguridad/`, `Configuracion/`, `Almacen/`).
@@ -40,13 +40,15 @@ Todo el código fuente debe respetar simétricamente la separación de responsab
 
 ## 3. Reglas de Integridad Industrial y Base de Datos (Estándar SAP / Odoo)
 1. **Multi-Empresa, Multi-Sucursal y Multi-Almacén:** Toda tabla operativa incluye `empresa_id` (y `sucursal_id` / `almacen_id` cuando corresponda) desde el diseño inicial para soportar la empresa principal y futuras subempresas/plantas.
-2. **Borrado Lógico Obligatorio (Soft Delete):** PROHIBIDO ejecutar `DELETE` físico en tablas de negocio. Todos los catálogos usan `estado` (`ACTIVO` / `INACTIVO`) y columna `deleted_at`.
+2. **Borrado Lógico Obligatorio (Soft Delete — Desactivar vs. Eliminar):** PROHIBIDO ejecutar `DELETE` físico en tablas de negocio. Todos los catálogos usan `estado` (`ACTIVO` / `INACTIVO`) y columna `deleted_at`:
+   - **Desactivar (`estado = INACTIVO`):** Para registros con uso o historial operativo que no deben volver a seleccionarse pero deben seguir consultables y auditables.
+   - **Eliminar (`deleted_at = NOW()`, nunca `DELETE` físico):** Permitido **exclusivamente** en registros no-sistema que tengan **`0` referencias ni historial transaccional** (ej. cargos con 0 usuarios, ítems sin movimientos de Kardex, almacenes sin stock/kardex/usuarios; caso típico de registro creado por error de tipeo). Debe confirmarse con SweetAlert2, auditarse en `audit_logs` (`ELIMINAR_<ENTIDAD>`) y **liberar el índice `UNIQUE (empresa_id, codigo)`** archivando el código (ej. `CODIGO__DEL_<id>` truncado al límite de la columna) para permitir reutilizarlo.
 3. **Inmutabilidad de Documentos Confirmados:** Todo movimiento de Kardex (y futuros documentos de compra/venta/producción) confirmado es INMUTABLE: jamás se edita ni se elimina. Para corregir un error se ejecuta una **ANULACIÓN** con motivo obligatorio, generando automáticamente un contra-movimiento que revierte el saldo y deja rastro.
 4. **Prohibición Estricta de Stock Negativo:** `KardexService` debe validar y rechazar cualquier salida o transferencia que deje el stock disponible en un almacén por debajo de `0.0000`.
 5. **Transacciones ACID y Bloqueo Pesimista:** Toda operación multi-tabla o que altere saldos de stock debe ejecutarse dentro de `beginTransaction()`, `commit()` y `rollBack()`, bloqueando la fila de stock con `SELECT ... FOR UPDATE` para evitar descuadres por concurrencia.
 6. **Huella Forense (Audit Trail):** Toda tabla principal incluye `created_at`, `updated_at`, `deleted_at`, `created_by`, `updated_by`. Toda acción crítica (login, intentos fallidos, cambio de clave, cambios de permisos, ingresos, salidas, transferencias y anulaciones) se registra en `audit_logs` con `usuario_id`, `ip_address`, `user_agent`, `accion`, `entidad`, `entidad_id`, `datos_anteriores` (JSON) y `datos_nuevos` (JSON).
-7. **Precisión Numérica y Unicidad:** Usar `DECIMAL(12,2)` para montos monetarios y `DECIMAL(12,4)` para cantidades, costos unitarios y factores de conversión (PROHIBIDO `FLOAT`/`DOUBLE`). Normalizar códigos/SKU en el Validator y garantizar unicidad con índices `UNIQUE` en MySQL.
-8. **Rendimiento SQL:** Prohibido consultas N+1 dentro de bucles `foreach`; usar `JOIN`, índices en llaves foráneas y paginación en el servidor en todos los listados.
+7. **Precisión Numérica, Unicidad e Inmutabilidad Condicional de Códigos:** Usar `DECIMAL(12,2)` para montos monetarios y `DECIMAL(12,4)` para cantidades, costos unitarios y factores de conversión (PROHIBIDO `FLOAT`/`DOUBLE`). Normalizar códigos/SKU en el Validator y garantizar unicidad con índices `UNIQUE` en MySQL. **Inmutabilidad condicional del `codigo` / `sku`:** En todo catálogo (Cargos, Sucursales, Almacenes, Ítems, Unidades, etc.), el campo `codigo` solo es editable mientras el registro **no sea de sistema y tenga `0` referencias/uso operativo** (ej. 0 usuarios asignados, 0 movimientos de Kardex). Apenas exista uso o sea registro de sistema, el `codigo` se bloquea como solo lectura en UI y se rechaza su modificación en el Service (permitiendo editar únicamente nombre, descripción y metadatos).
+8. **Rendimiento SQL y Escalabilidad de Filtros:** Prohibido consultas N+1 dentro de bucles `foreach`; usar `JOIN`, índices en llaves foráneas, **índices compuestos** acordes a los filtros reales en tablas transaccionales o de bitácora (ej. `(empresa_id, created_at)`, `(empresa_id, entidad, accion)`) y paginación en el servidor en todos los listados. **PROHIBIDO precargar catálogos no acotados** (usuarios, ítems, clientes, proveedores, lotes) como `<option>` masivos en HTML; usar endpoints de búsqueda remota acotados (`LIMIT 20`, *debounce* `300ms`) vía `js/core/select.js` (`createRemoteSelect`).
 
 ---
 
@@ -86,7 +88,7 @@ Todo el código fuente debe respetar simétricamente la separación de responsab
   ```
 - **Estándares de Tablas y Formularios:**
   - Paginación obligatoria en el servidor (`10, 25, 50, 100` filas) con texto `"Mostrando X–Y de Z registros"`.
-  - Buscador en vivo con *debounce* de `300ms` y botón `"Limpiar filtros"`.
+  - Buscador en vivo con *debounce* de `300ms`, filtros escalables vía `js/core/select.js` (Tom Select remoto para catálogos no acotados, Tom Select local con cascada para catálogos dependientes como Entidad → Acción o Sucursal → Almacén, y `<select>` nativo para estados fijos) y botón `"Limpiar filtros"`.
   - Manejo explícito de 3 estados visuales: **Cargando**, **Vacío** y **Error**.
   - Prevención de doble envío (deshabilitar botón + spinner al guardar) y alerta de **cambios sin guardar** (`forms.js`) antes de cerrar modales/formularios editados.
   - Exportaciones a Excel (`PhpSpreadsheet`) sanitizadas contra inyección de fórmulas (`=`, `+`, `-`, `@`).

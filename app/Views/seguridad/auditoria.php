@@ -4,18 +4,26 @@ declare(strict_types=1);
 
 /** @var array<string, string> $icons */
 $icons = isset($icons) && is_array($icons) ? $icons : require dirname(__DIR__, 3) . '/config/ui_icons.php';
-/** @var array{entidades: array<int, array<string, string>>, acciones: array<int, array<string, string>>, usuarios: array<int, array<string, mixed>>} $opcionesFiltros */
+/** @var array{entidades: array<int, array<string, string>>, acciones: array<int, array<string, string>>, acciones_por_entidad: array<string, array<int, array<string, string>>>} $opcionesFiltros */
 $opcionesFiltros = isset($opcionesFiltros) && is_array($opcionesFiltros)
     ? $opcionesFiltros
-    : ['entidades' => [], 'acciones' => [], 'usuarios' => []];
+    : ['entidades' => [], 'acciones' => [], 'acciones_por_entidad' => []];
 $fechaDesdeDefecto = (string) ($fechaDesdeDefecto ?? '');
 $fechaHastaDefecto = (string) ($fechaHastaDefecto ?? '');
 
 /** @var callable(string): bool $tienePermiso */
 $puedeExportar = isset($tienePermiso) ? (bool) $tienePermiso('seguridad.auditoria.exportar') : false;
+
+$accionesMapaUi = [
+    'todas'       => $opcionesFiltros['acciones'] ?? [],
+    'por_entidad' => $opcionesFiltros['acciones_por_entidad'] ?? [],
+];
 ?>
 
-<div id="erpAuditoriaApp">
+<div
+    id="erpAuditoriaApp"
+    data-acciones-mapa="<?= htmlspecialchars((string) json_encode($accionesMapaUi, JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>"
+>
     <div class="erp-seg-header">
         <div>
             <h1 class="h5 fw-bold mb-1 d-flex flex-wrap align-items-center gap-2">
@@ -127,11 +135,6 @@ $puedeExportar = isset($tienePermiso) ? (bool) $tienePermiso('seguridad.auditori
 
                 <select class="form-select form-select-sm erp-seg-filter-select" id="auditFilterUsuario" aria-label="Filtrar por usuario">
                     <option value="">Todos los usuarios</option>
-                    <?php foreach ($opcionesFiltros['usuarios'] as $usr): ?>
-                        <option value="<?= (int) $usr['id'] ?>">
-                            <?= htmlspecialchars((string) $usr['nombre'] . ' (@' . (string) $usr['usuario'] . ')', ENT_QUOTES, 'UTF-8') ?>
-                        </option>
-                    <?php endforeach; ?>
                 </select>
 
                 <div class="d-inline-flex align-items-center gap-1">

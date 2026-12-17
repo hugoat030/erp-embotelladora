@@ -3,6 +3,7 @@
  */
 import { apiFetch } from '../core/api.js';
 import { renderIcon } from '../core/icons.js';
+import { createSearchSelect } from '../core/select.js';
 import { createServerTable, escapeHtml } from '../core/table.js';
 import { confirmarAccion, mostrarAlerta, mostrarToast } from '../core/ui.js';
 
@@ -99,6 +100,11 @@ if (rootEl) {
 
     window.addEventListener('erp:force-close-modals', () => {
         isDirty = false;
+    });
+
+    createSearchSelect(filterSucursal, {
+        placeholder: 'Todas las sucursales',
+        wrapperClass: 'erp-ts-filter',
     });
 
     const tabla = createServerTable({

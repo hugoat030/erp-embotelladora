@@ -63,7 +63,7 @@ $debeCambiarClave = !empty($perfil['debe_cambiar_clave']);
 
                 <dt class="col-5 text-secondary fw-medium py-2 border-bottom">Usuario</dt>
                 <dd class="col-7 erp-mono py-2 mb-0 border-bottom">
-                    @<?= htmlspecialchars((string) ($perfil['usuario'] ?? ''), ENT_QUOTES, 'UTF-8') ?>
+                    <?= htmlspecialchars((string) ($perfil['usuario'] ?? ''), ENT_QUOTES, 'UTF-8') ?>
                 </dd>
 
                 <?php if (!empty($perfil['documento_tipo']) && !empty($perfil['documento_numero'])): ?>

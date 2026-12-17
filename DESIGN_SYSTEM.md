@@ -140,6 +140,14 @@ const iconClass = getIconClass('exportar_excel');
   - Prevención de doble envío (deshabilitar botón + spinner) gestionada en `public/assets/js/core/forms.js`.
   - Aviso de cambios sin guardar antes de cerrar modales o abandonar formularios modificados.
   - Valores numéricos y monetarios alineados a la derecha con clase `.erp-mono` y formato regional `S/ 1,250.50` / `dd/mm/yyyy HH:mm`.
-## Criterios de Uso: Tom Select y SweetAlert2
-- Tom Select (public/assets/vendor/): Usar en selects de búsqueda con catálogos largos (ítems, clientes, proveedores, roles, almacenes) o selección múltiple filtrable. NO usar en opciones cortas fijas (2-5 opciones como estados o paginación) ni dentro de cada fila de tablas grandes.
-- SweetAlert2 (public/assets/js/core/ui.js): Usar en confirmaciones de acciones críticas/destructivas (anular con motivo, desactivar, cerrar sesión global) y alertas relevantes de éxito/error del sistema. NO usar para errores campo a campo en formularios (mostrar debajo del input), ni para filtros/paginación de tablas, ni para el modal de inactividad ("¿Sigues ahí?").
+## Criterios de Uso: Tom Select, Filtros Escalables y SweetAlert2
+- **Tom Select (`public/assets/vendor/tom-select/` + `public/assets/js/core/select.js`):**
+  - **Búsqueda remota obligatoria (`createRemoteSelect`):** Usar siempre en catálogos no acotados o que pueden crecer a cientos/miles de registros (`usuarios`, `ítems`, `clientes`, `proveedores`, `documentos`). Prohibido inyectar todos los registros como `<option>` en el HTML; exponer un endpoint ligero `?q=...&limit=20` con *debounce* de `300ms`.
+  - **Búsqueda local (`createSearchSelect`):** Usar en catálogos medianos/dinámicos (`cargos`, `sucursales`, `almacenes`, `entidades`, `acciones`) o selección múltiple filtrable. Cuando exista dependencia jerárquica (ej. `Entidad → Acción`, `Sucursal → Almacén`), encadenar con `replaceSelectOptions`.
+  - **Controles nativos (`<select>`):** Mantener `<select>` nativo en opciones cortas fijas (2–5 opciones como `estado`, `tipo`, `per_page`) y evitar Tom Select dentro de cada fila de tablas grandes.
+  - **Limpieza de filtros:** `table.js` limpia automáticamente tanto controles nativos como instancias de Tom Select al pulsar `"Limpiar filtros"`.
+  - **Reglas técnicas obligatorias (evitar regresiones UI):**
+    - Instanciar siempre a través de `js/core/select.js` (prohibido llamar `new TomSelect(...)` directamente en scripts de módulos).
+    - Mantener `allowEmptyOption: false` y no agregar opciones `{ value: '' }` en `addOption`/`replaceSelectOptions`: así `<option value="">` actúa exclusivamente como *placeholder* en una sola línea (sin aparecer preseleccionado ni mostrar `×` al iniciar).
+    - En estilos sobre `tom-select.bootstrap5.min.css`, **no** retirar `border` ni `background-image` de `.ts-wrapper.form-select`, ya que Bootstrap 5 quita el borde al `.ts-control` interno con `!important` y depende del wrapper (`.erp-ts-filter` / `.erp-ts-filter-wide`, altura `31px`, `flex-wrap: nowrap`) para borde, flecha, foco y alineación en una línea; usar `dropdownParent: 'body'` fuera de modales para evitar recortes por `.erp-table-card { overflow: hidden }`.
+- **SweetAlert2 (`public/assets/js/core/ui.js`):** Usar en confirmaciones de acciones críticas/destructivas (anular con motivo, desactivar, cerrar sesión global) y alertas relevantes de éxito/error del sistema. NO usar para errores campo a campo en formularios (mostrar debajo del input), ni para filtros/paginación de tablas, ni para el modal de inactividad ("¿Sigues ahí?").

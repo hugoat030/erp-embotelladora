@@ -49,6 +49,7 @@ $assetUrl = static function (string $relativePath): string {
     <link href="<?= htmlspecialchars($assetUrl('/assets/vendor/bootstrap/css/bootstrap.min.css'), ENT_QUOTES, 'UTF-8') ?>" rel="stylesheet">
     <link href="<?= htmlspecialchars($assetUrl('/assets/vendor/bootstrap-icons/bootstrap-icons.min.css'), ENT_QUOTES, 'UTF-8') ?>" rel="stylesheet">
     <link href="<?= htmlspecialchars($assetUrl('/assets/vendor/sweetalert2/sweetalert2.min.css'), ENT_QUOTES, 'UTF-8') ?>" rel="stylesheet">
+    <link href="<?= htmlspecialchars($assetUrl('/assets/vendor/tom-select/css/tom-select.bootstrap5.min.css'), ENT_QUOTES, 'UTF-8') ?>" rel="stylesheet">
     <link href="<?= htmlspecialchars($assetUrl('/assets/css/core/tokens.css'), ENT_QUOTES, 'UTF-8') ?>" rel="stylesheet">
     <link href="<?= htmlspecialchars($assetUrl('/assets/css/core/layout.css'), ENT_QUOTES, 'UTF-8') ?>" rel="stylesheet">
     <link href="<?= htmlspecialchars($assetUrl('/assets/css/core/sidebar.css'), ENT_QUOTES, 'UTF-8') ?>" rel="stylesheet">
@@ -96,6 +97,7 @@ $assetUrl = static function (string $relativePath): string {
 
     <script src="<?= htmlspecialchars($assetUrl('/assets/vendor/bootstrap/js/bootstrap.bundle.min.js'), ENT_QUOTES, 'UTF-8') ?>"></script>
     <script src="<?= htmlspecialchars($assetUrl('/assets/vendor/sweetalert2/sweetalert2.all.min.js'), ENT_QUOTES, 'UTF-8') ?>"></script>
+    <script src="<?= htmlspecialchars($assetUrl('/assets/vendor/tom-select/js/tom-select.complete.min.js'), ENT_QUOTES, 'UTF-8') ?>"></script>
     <script type="module" src="<?= htmlspecialchars($assetUrl('/assets/js/core/sidebar.js'), ENT_QUOTES, 'UTF-8') ?>"></script>
     <script type="module" src="<?= htmlspecialchars($assetUrl('/assets/js/core/session.js'), ENT_QUOTES, 'UTF-8') ?>"></script>
     <?php foreach ($pageScripts as $scriptPath): ?>

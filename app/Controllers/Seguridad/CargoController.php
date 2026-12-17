@@ -201,6 +201,34 @@ class CargoController
         }
     }
 
+    public function eliminar(): void
+    {
+        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+        $actorId = (int) ($_SESSION['user_id'] ?? 0);
+        $input = $this->obtenerEntradaJsonOForm();
+
+        $validator = new CargoValidator();
+        $validation = $validator->validateEliminar($input);
+
+        if (!$validation['valid']) {
+            Response::json(false, $validation['message'] ?? 'Datos inválidos.', [], $validation['errors'], null, 422);
+        }
+
+        try {
+            $service = new CargoService();
+            $resultado = $service->eliminar($empresaId, $validation['data']['id'], $actorId);
+
+            if (!$resultado['ok']) {
+                Response::json(false, $resultado['message'], [], [], null, 422);
+            }
+
+            Response::json(true, $resultado['message'], $resultado['data']);
+        } catch (Throwable $e) {
+            $this->logError('Error al eliminar cargo: ' . $e->getMessage());
+            Response::json(false, 'No se pudo eliminar el cargo en este momento.', [], [], null, 500);
+        }
+    }
+
     /**
      * @return array<string, mixed>
      */

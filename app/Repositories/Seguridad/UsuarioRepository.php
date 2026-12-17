@@ -345,6 +345,23 @@ class UsuarioRepository extends BaseRepository
         return (int) $stmt->fetchColumn() > 0;
     }
 
+    /**
+     * Devuelve los nombres de usuario existentes (incluyendo registros históricos) que inician con el prefijo dado
+     * para sugerir un nombre de usuario disponible sin colisionar con el índice UNIQUE `uq_usuarios_usuario`.
+     *
+     * @return array<int, string>
+     */
+    public function listarUsuariosConPrefijo(string $prefijo): array
+    {
+        $stmt = $this->pdo->prepare('SELECT usuario FROM usuarios WHERE usuario LIKE :prefijo');
+        $stmt->execute(['prefijo' => $prefijo . '%']);
+
+        return array_map(
+            static fn ($u): string => strtolower((string) $u),
+            $stmt->fetchAll(PDO::FETCH_COLUMN)
+        );
+    }
+
     public function existeCorreo(string $correo, ?int $excluirId = null): bool
     {
         $sql = 'SELECT COUNT(*) FROM usuarios WHERE correo = :correo AND deleted_at IS NULL';

@@ -3,6 +3,7 @@
  */
 import { apiFetch } from '../core/api.js';
 import { getIconClass, renderIcon } from '../core/icons.js';
+import { createMultiSelect, createSearchSelect, getMultiSelectValues, setMultiSelectValues } from '../core/select.js';
 import { createServerTable, escapeHtml } from '../core/table.js';
 import { confirmarAccion, mostrarAlerta, mostrarToast } from '../core/ui.js';
 
@@ -42,17 +43,18 @@ if (rootEl) {
     const usrHomonimoAlert = document.getElementById('usrHomonimoAlert');
     const usrHomonimoAlertText = document.getElementById('usrHomonimoAlertText');
     const inputUsrUsuario = document.getElementById('usr_usuario');
+    const btnSugerirUsuario = document.getElementById('btnSugerirUsuario');
     const selectUsrDocTipo = document.getElementById('usr_documento_tipo');
     const inputUsrDocNumero = document.getElementById('usr_documento_numero');
-    const usrCargosBox = document.getElementById('usrCargosBox');
-    const usrCargoPrincipalRow = document.getElementById('usrCargoPrincipalRow');
-    const selectUsrCargoPrincipal = document.getElementById('usr_cargo_principal_id');
+    const selectUsrCargoId = document.getElementById('usr_cargo_id');
     const inputUsrCorreo = document.getElementById('usr_correo');
     const inputUsrCelular = document.getElementById('usr_celular');
     const usrActivacionSection = document.getElementById('usrActivacionSection');
     const selectUsrVigencia = document.getElementById('usr_vigencia_horas');
     const checkUsrTodosAlmacenes = document.getElementById('usr_acceso_todos_almacenes');
     const usrAlmacenesBox = document.getElementById('usrAlmacenesBox');
+    const selectUsrAlmacenIds = document.getElementById('usr_almacen_ids');
+    const usrAlmacenesCountBadge = document.getElementById('usrAlmacenesCountBadge');
     const btnGuardarUsuario = document.getElementById('btnGuardarUsuario');
 
     // Modal Generar enlace de recuperación
@@ -83,6 +85,8 @@ if (rootEl) {
     let usuarioFormDirty = false;
     let resetFormDirty = false;
     let homonimoTimer = null;
+    let sugerirTimer = null;
+    let usuarioEditadoManualmente = false;
 
     function parseJsonSafe(raw, fallback) {
         try {
@@ -127,13 +131,13 @@ if (rootEl) {
         const lineas = [
             titulo,
             '',
-            `• Usuario: @${entrega.usuario}`,
+            `• Usuario: ${entrega.usuario}`,
         ];
         if (entrega.correo) {
             lineas.push(`• Correo: ${entrega.correo}`);
         }
         if (entrega.roles_detalle) {
-            lineas.push(`• Rol(es): ${entrega.roles_detalle}`);
+            lineas.push(`• Cargo: ${entrega.roles_detalle}`);
         }
         lineas.push(
             '',
@@ -158,7 +162,7 @@ if (rootEl) {
                 : 'Enlace de activación generado (Vista única)';
         }
         if (enlaceInfoNombre) enlaceInfoNombre.textContent = entrega.nombre_completo || '—';
-        if (enlaceInfoUsuario) enlaceInfoUsuario.textContent = `@${entrega.usuario || ''}`;
+        if (enlaceInfoUsuario) enlaceInfoUsuario.textContent = entrega.usuario || '';
         if (enlaceInfoRoles) enlaceInfoRoles.textContent = entrega.roles_detalle || '—';
         if (enlaceInfoVigencia) {
             enlaceInfoVigencia.textContent = `${entrega.vigencia_horas}h (hasta ${entrega.expira_at_ui})`;
@@ -220,9 +224,12 @@ if (rootEl) {
             return;
         }
         for (const [field, msg] of Object.entries(errors)) {
-            const input = form.querySelector(`[name="${field}"]`);
+            const input = form.querySelector(`[name="${field}"], [name="${field}[]"]`);
             if (input) {
                 input.classList.add('is-invalid');
+                if (input.tomselect?.wrapper) {
+                    input.tomselect.wrapper.classList.add('is-invalid');
+                }
             }
             const feedback = form.querySelector(`[data-error-for="${field}"]`);
             if (feedback) {
@@ -288,49 +295,76 @@ if (rootEl) {
     formUsuario?.addEventListener('change', () => { usuarioFormDirty = true; });
     formReset?.addEventListener('input', () => { resetFormDirty = true; });
 
-    // ---------- Multi-rol en Modal Usuario ----------
-    function syncCargoPrincipalOptions(preferredPrincipalId = null) {
-        if (!formUsuario || !selectUsrCargoPrincipal || !usrCargoPrincipalRow) {
+    // ---------- Cargo / Rol único en Modal Usuario (Tom Select buscable) ----------
+    createSearchSelect(selectUsrCargoId, {
+        placeholder: 'Buscar y seleccionar un cargo...',
+        wrapperClass: 'erp-ts-modal-single',
+        dropdownParent: 'body',
+        allowClear: false,
+        onChange: () => {
+            usuarioFormDirty = true;
+        },
+    });
+
+    function setSelectedCargo(cargoId = null) {
+        if (!selectUsrCargoId) return;
+        const val = cargoId && Number(cargoId) > 0 ? String(cargoId) : '';
+        if (selectUsrCargoId.tomselect) {
+            if (val !== '') {
+                selectUsrCargoId.tomselect.setValue(val, true);
+            } else {
+                selectUsrCargoId.tomselect.clear(true);
+            }
             return;
         }
-        const checked = Array.from(formUsuario.querySelectorAll('.js-usr-cargo-check:checked'));
-        const prevSelected = preferredPrincipalId !== null
-            ? Number(preferredPrincipalId)
-            : Number(selectUsrCargoPrincipal.value || 0);
-
-        selectUsrCargoPrincipal.innerHTML = '';
-        checked.forEach((cb) => {
-            const opt = document.createElement('option');
-            opt.value = cb.value;
-            opt.textContent = `${cb.dataset.cargoNombre || ''} (${cb.dataset.cargoCodigo || ''})`;
-            selectUsrCargoPrincipal.appendChild(opt);
-        });
-
-        if (checked.length > 0) {
-            const existePrev = checked.some((cb) => Number(cb.value) === prevSelected);
-            selectUsrCargoPrincipal.value = existePrev ? String(prevSelected) : checked[0].value;
-        }
-
-        // Mostrar selector de rol principal solo cuando hay 2 o más roles seleccionados
-        usrCargoPrincipalRow.classList.toggle('d-none', checked.length < 2);
+        selectUsrCargoId.value = val;
     }
 
-    function setSelectedCargos(cargoIds = [], principalId = null) {
-        const set = new Set(cargoIds.map((n) => Number(n)));
-        formUsuario?.querySelectorAll('.js-usr-cargo-check').forEach((cb) => {
-            cb.checked = set.has(Number(cb.value));
-            const pill = cb.closest('.erp-perm-pill');
-            if (pill) pill.classList.toggle('is-checked', cb.checked);
-        });
-        syncCargoPrincipalOptions(principalId);
+    // ---------- Autogenerado de nombre de usuario (nombre+numero) ----------
+    async function solicitarSugerenciaUsuario(forzar = false) {
+        if (!inputUsrUsuario || !inputUsrNombres) return;
+        const esEdicion = Number(inputUsrId?.value || 0) > 0;
+        if (esEdicion && !forzar) return;
+        if (!forzar && usuarioEditadoManualmente) return;
+
+        const nombres = inputUsrNombres.value.trim();
+        if (nombres.length < 2) {
+            if (forzar) {
+                mostrarToast({ mensaje: 'Ingresa primero el nombre para sugerir un usuario.', tipo: 'info' });
+            }
+            return;
+        }
+
+        try {
+            const qs = new URLSearchParams({ nombres }).toString();
+            const res = await apiFetch(`${baseUrl}/seguridad/usuarios/sugerir-usuario?${qs}`, { method: 'GET' });
+            if (res.ok && res.data?.usuario) {
+                inputUsrUsuario.value = String(res.data.usuario);
+                if (forzar) {
+                    usuarioEditadoManualmente = false;
+                    usuarioFormDirty = true;
+                }
+            }
+        } catch {
+            // No bloquear formulario por error de red puntual
+        }
     }
 
-    usrCargosBox?.addEventListener('change', (event) => {
-        if (event.target.classList.contains('js-usr-cargo-check')) {
-            const pill = event.target.closest('.erp-perm-pill');
-            if (pill) pill.classList.toggle('is-checked', event.target.checked);
-            syncCargoPrincipalOptions();
-        }
+    function programarSugerenciaUsuario() {
+        const esEdicion = Number(inputUsrId?.value || 0) > 0;
+        if (esEdicion || usuarioEditadoManualmente) return;
+        window.clearTimeout(sugerirTimer);
+        sugerirTimer = window.setTimeout(() => {
+            void solicitarSugerenciaUsuario(false);
+        }, 350);
+    }
+
+    inputUsrNombres?.addEventListener('input', programarSugerenciaUsuario);
+    inputUsrUsuario?.addEventListener('input', () => {
+        usuarioEditadoManualmente = inputUsrUsuario.value.trim() !== '';
+    });
+    btnSugerirUsuario?.addEventListener('click', () => {
+        void solicitarSugerenciaUsuario(true);
     });
 
     // ---------- Verificación preventiva no bloqueante de homónimos ----------
@@ -371,13 +405,13 @@ if (rootEl) {
                     ? ` · ${escapeHtml(c.documento_tipo)} ${escapeHtml(c.documento_numero)}`
                     : '';
                 const estTxt = c.estado === 'INACTIVO' ? ' (Inactivo)' : '';
-                return `<span class="erp-mono fw-semibold">@${escapeHtml(c.usuario)}</span>${docTxt}${estTxt}`;
+                return `<span class="erp-mono fw-semibold">${escapeHtml(c.usuario)}</span>${docTxt}${estTxt}`;
             }).join(', ');
 
             if (usrHomonimoAlertText) {
                 usrHomonimoAlertText.innerHTML = `
                     <strong>Homónimo detectado (aviso informativo):</strong>
-                    Ya existe personal con el mismo nombre (${listaHtml}). Puedes continuar si se trata de otra persona; te recomendamos registrar su <strong>DNI/CE</strong> y un <strong>@usuario</strong> distintivo.
+                    Ya existe personal con el mismo nombre (${listaHtml}). Puedes continuar si se trata de otra persona; te recomendamos registrar su <strong>DNI/CE</strong> y un <strong>usuario</strong> distintivo.
                 `;
             }
             usrHomonimoAlert?.classList.remove('d-none');
@@ -396,28 +430,38 @@ if (rootEl) {
     inputUsrNombres?.addEventListener('input', programarConsultaHomonimos);
     inputUsrApellidos?.addEventListener('input', programarConsultaHomonimos);
 
-    // ---------- Almacenes físicos ----------
+    // ---------- Almacenes físicos (Tom Select múltiple agrupado por Sucursal) ----------
+    function actualizarContadorAlmacenes() {
+        if (!usrAlmacenesCountBadge || !checkUsrTodosAlmacenes) return;
+        if (checkUsrTodosAlmacenes.checked) {
+            usrAlmacenesCountBadge.classList.add('d-none');
+            return;
+        }
+        const total = getMultiSelectValues(selectUsrAlmacenIds).length;
+        usrAlmacenesCountBadge.textContent = `${total} selec.`;
+        usrAlmacenesCountBadge.classList.remove('d-none');
+    }
+
+    createMultiSelect(selectUsrAlmacenIds, {
+        placeholder: 'Buscar y seleccionar almacenes por código, nombre o planta...',
+        onChange: () => {
+            usuarioFormDirty = true;
+            actualizarContadorAlmacenes();
+        },
+    });
+
     function toggleAlmacenesBox() {
         if (!checkUsrTodosAlmacenes || !usrAlmacenesBox) return;
         usrAlmacenesBox.classList.toggle('d-none', checkUsrTodosAlmacenes.checked);
+        actualizarContadorAlmacenes();
     }
 
     function setSelectedAlmacenes(ids = []) {
-        const set = new Set(ids.map((n) => Number(n)));
-        formUsuario?.querySelectorAll('.js-usr-almacen-check').forEach((cb) => {
-            cb.checked = set.has(Number(cb.value));
-            const pill = cb.closest('.erp-perm-pill');
-            if (pill) pill.classList.toggle('is-checked', cb.checked);
-        });
+        setMultiSelectValues(selectUsrAlmacenIds, ids, true);
+        actualizarContadorAlmacenes();
     }
 
     checkUsrTodosAlmacenes?.addEventListener('change', toggleAlmacenesBox);
-    usrAlmacenesBox?.addEventListener('change', (event) => {
-        if (event.target.classList.contains('js-usr-almacen-check')) {
-            const pill = event.target.closest('.erp-perm-pill');
-            if (pill) pill.classList.toggle('is-checked', event.target.checked);
-        }
-    });
 
     // Mostrar/ocultar contraseñas (si existen controles en pantalla)
     document.querySelectorAll('[data-erp-toggle-pass]').forEach((btn) => {
@@ -434,6 +478,12 @@ if (rootEl) {
                 icon.className = getIconClass(show ? 'ocultar' : 'ver');
             }
         });
+    });
+
+    // ---------- Selector buscable de cargos (Tom Select) ----------
+    createSearchSelect(filterCargo, {
+        placeholder: 'Todos los cargos',
+        wrapperClass: 'erp-ts-filter',
     });
 
     // ---------- Tabla paginada desde servidor ----------
@@ -575,7 +625,7 @@ if (rootEl) {
                                     ${escapeHtml(item.nombre_completo)}${extraFlags.join('')}
                                 </div>
                                 <div class="small text-secondary">
-                                    <span class="erp-mono">@${escapeHtml(item.usuario)}</span>${docBadge}
+                                    <span class="erp-mono">${escapeHtml(item.usuario)}</span>${docBadge}
                                 </div>
                             </div>
                         </div>
@@ -603,10 +653,12 @@ if (rootEl) {
         clearFormErrors(formUsuario);
         ocultarAvisoHomonimos();
         inputUsrId.value = '';
+        usuarioEditadoManualmente = false;
+        btnSugerirUsuario?.classList.remove('d-none');
         if (selectUsrDocTipo) selectUsrDocTipo.value = '';
         if (inputUsrDocNumero) inputUsrDocNumero.value = '';
         if (selectUsrVigencia) selectUsrVigencia.value = '24';
-        setSelectedCargos([], null);
+        setSelectedCargo(null);
         if (checkUsrTodosAlmacenes) checkUsrTodosAlmacenes.checked = true;
         setSelectedAlmacenes([]);
         toggleAlmacenesBox();
@@ -624,15 +676,12 @@ if (rootEl) {
         const esEdicion = id > 0;
         const endpoint = esEdicion ? `${baseUrl}/seguridad/usuarios/editar` : `${baseUrl}/seguridad/usuarios/crear`;
 
-        const cargoIds = Array.from(formUsuario.querySelectorAll('.js-usr-cargo-check:checked'))
-            .map((cb) => Number(cb.value))
-            .filter((n) => n > 0);
-        const cargoPrincipalId = Number(selectUsrCargoPrincipal?.value || cargoIds[0] || 0);
+        const cargoId = Number(selectUsrCargoId?.value || 0);
 
         const accesoTodos = checkUsrTodosAlmacenes ? checkUsrTodosAlmacenes.checked : true;
         const almacenIds = accesoTodos
             ? []
-            : Array.from(formUsuario.querySelectorAll('.js-usr-almacen-check:checked')).map((cb) => Number(cb.value));
+            : getMultiSelectValues(selectUsrAlmacenIds).map((v) => Number(v)).filter((n) => n > 0);
 
         const payload = {
             id,
@@ -641,8 +690,7 @@ if (rootEl) {
             usuario: inputUsrUsuario.value.trim().toLowerCase(),
             documento_tipo: selectUsrDocTipo ? selectUsrDocTipo.value : '',
             documento_numero: inputUsrDocNumero ? inputUsrDocNumero.value.trim().toUpperCase() : '',
-            cargo_ids: cargoIds,
-            cargo_principal_id: cargoPrincipalId,
+            cargo_id: cargoId,
             correo: inputUsrCorreo.value.trim(),
             celular: inputUsrCelular.value.trim(),
             acceso_todos_almacenes: accesoTodos,
@@ -733,13 +781,15 @@ if (rootEl) {
             clearFormErrors(formUsuario);
             ocultarAvisoHomonimos();
             inputUsrId.value = String(usr.id);
+            usuarioEditadoManualmente = true;
+            btnSugerirUsuario?.classList.add('d-none');
             inputUsrNombres.value = usr.nombres;
             inputUsrApellidos.value = usr.apellidos;
             inputUsrUsuario.value = usr.usuario;
             if (selectUsrDocTipo) selectUsrDocTipo.value = usr.documento_tipo ?? '';
             if (inputUsrDocNumero) inputUsrDocNumero.value = usr.documento_numero ?? '';
-            const cIds = Array.isArray(usr.cargo_ids) && usr.cargo_ids.length > 0 ? usr.cargo_ids : [usr.cargo_id];
-            setSelectedCargos(cIds, usr.cargo_id);
+            const cargoPrincipal = Number(usr.cargo_id || (Array.isArray(usr.cargo_ids) ? usr.cargo_ids[0] : 0) || 0);
+            setSelectedCargo(cargoPrincipal);
             inputUsrCorreo.value = usr.correo ?? '';
             inputUsrCelular.value = usr.celular ?? '';
             if (checkUsrTodosAlmacenes) {
@@ -748,7 +798,7 @@ if (rootEl) {
             setSelectedAlmacenes(Array.isArray(usr.almacen_ids) ? usr.almacen_ids : []);
             toggleAlmacenesBox();
             usrActivacionSection?.classList.add('d-none');
-            modalUsuarioTitleText.textContent = `Editar usuario — @${usr.usuario}`;
+            modalUsuarioTitleText.textContent = `Editar usuario — ${usr.usuario}`;
             usuarioFormDirty = false;
             modalUsuario?.show();
             void consultarHomonimos();
@@ -759,7 +809,7 @@ if (rootEl) {
             formReset.reset();
             clearFormErrors(formReset);
             inputResetId.value = String(usr.id);
-            resetUsrNombre.textContent = `${usr.nombre_completo} (@${usr.usuario})`;
+            resetUsrNombre.textContent = `${usr.nombre_completo} (${usr.usuario})`;
             if (selectResetVigencia) selectResetVigencia.value = '24';
             resetFormDirty = false;
             modalReset?.show();
@@ -769,7 +819,7 @@ if (rootEl) {
         if (action === 'cerrar-sesiones') {
             const ok = await confirmarAccion({
                 titulo: '¿Cerrar sesiones activas?',
-                texto: `Se cerrará la sesión en todos los dispositivos donde "${usr.nombre_completo}" (@${usr.usuario}) esté conectado.`,
+                texto: `Se cerrará la sesión en todos los dispositivos donde "${usr.nombre_completo}" (${usr.usuario}) esté conectado.`,
                 textoConfirmar: 'Sí, cerrar sesiones',
                 icono: 'warning',
                 peligro: true,
@@ -799,8 +849,8 @@ if (rootEl) {
             const ok = await confirmarAccion({
                 titulo: desactivar ? '¿Desactivar usuario?' : '¿Activar usuario?',
                 texto: desactivar
-                    ? `Se bloqueará el acceso de "${usr.nombre_completo}" (@${usr.usuario}) y se cerrarán sus sesiones activas al instante.`
-                    : `"${usr.nombre_completo}" (@${usr.usuario}) podrá volver a iniciar sesión en el sistema.`,
+                    ? `Se bloqueará el acceso de "${usr.nombre_completo}" (${usr.usuario}) y se cerrarán sus sesiones activas al instante.`
+                    : `"${usr.nombre_completo}" (${usr.usuario}) podrá volver a iniciar sesión en el sistema.`,
                 textoConfirmar: desactivar ? 'Sí, desactivar' : 'Sí, activar',
                 icono: desactivar ? 'warning' : 'question',
                 peligro: desactivar,

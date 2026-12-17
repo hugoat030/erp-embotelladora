@@ -87,6 +87,25 @@ class AuditController
         }
     }
 
+    public function buscarUsuarios(): void
+    {
+        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+        $q = (string) ($_GET['q'] ?? '');
+        $limit = (int) ($_GET['limit'] ?? 20);
+
+        try {
+            $service = new AuditService();
+            $items = $service->buscarUsuariosParaFiltro($empresaId, $q, $limit);
+
+            Response::json(true, 'Usuarios obtenidos correctamente.', [
+                'items' => $items,
+            ]);
+        } catch (Throwable $e) {
+            $this->logError('Error al buscar usuarios para filtro de auditoría: ' . $e->getMessage());
+            Response::json(false, 'No se pudieron buscar usuarios en este momento.', [], [], null, 500);
+        }
+    }
+
     public function exportar(): void
     {
         $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);

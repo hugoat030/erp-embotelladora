@@ -41,6 +41,7 @@ class AuditService
         'EDITAR_CARGO'              => ['etiqueta' => 'Edición de cargo', 'nivel' => 'info'],
         'ACTUALIZAR_PERMISOS_CARGO' => ['etiqueta' => 'Cambio de matriz RBAC', 'nivel' => 'warning'],
         'CAMBIAR_ESTADO_CARGO'      => ['etiqueta' => 'Cambio de estado de cargo', 'nivel' => 'warning'],
+        'ELIMINAR_CARGO'            => ['etiqueta' => 'Eliminación de cargo', 'nivel' => 'danger'],
         'CREAR_USUARIO'             => ['etiqueta' => 'Creación de usuario', 'nivel' => 'success'],
         'EDITAR_USUARIO'                => ['etiqueta' => 'Edición de usuario', 'nivel' => 'info'],
         'CAMBIAR_ESTADO_USUARIO'        => ['etiqueta' => 'Cambio de estado de usuario', 'nivel' => 'danger'],
@@ -71,45 +72,91 @@ class AuditService
     }
 
     /**
-     * Devuelve las opciones para los filtros forenses con etiquetas legibles.
+     * Devuelve las opciones dinámicas para entidades y acciones (incluyendo cascada Entidad -> Acciones).
+     * Los usuarios NO se precargan aquí para escalar a miles de cuentas vía búsqueda remota.
      *
-     * @return array<string, mixed>
+     * @return array{
+     *     entidades: array<int, array{valor: string, etiqueta: string}>,
+     *     acciones: array<int, array{valor: string, etiqueta: string}>,
+     *     acciones_por_entidad: array<string, array<int, array{valor: string, etiqueta: string}>>
+     * }
      */
     public function obtenerOpcionesFiltros(int $empresaId): array
     {
-        $raw = $this->repository->listarOpcionesFiltros($empresaId);
+        $pares = $this->repository->listarParesEntidadAccion($empresaId);
 
-        $entidades = [];
-        foreach ($raw['entidades'] as $ent) {
-            $entidades[] = [
-                'valor'    => $ent,
-                'etiqueta' => self::etiquetaEntidad($ent),
-            ];
-        }
+        $entidadesMap = [];
+        $accionesMap = [];
+        $accionesPorEntidad = [];
 
-        $acciones = [];
-        foreach ($raw['acciones'] as $acc) {
-            $meta = self::metaAccion($acc);
-            $acciones[] = [
+        foreach ($pares as $par) {
+            $ent = $par['entidad'];
+            $acc = $par['accion'];
+
+            if (!isset($entidadesMap[$ent])) {
+                $entidadesMap[$ent] = [
+                    'valor'    => $ent,
+                    'etiqueta' => self::etiquetaEntidad($ent),
+                ];
+            }
+
+            $metaAcc = self::metaAccion($acc);
+            $itemAcc = [
                 'valor'    => $acc,
-                'etiqueta' => $meta['etiqueta'],
+                'etiqueta' => $metaAcc['etiqueta'],
             ];
+
+            if (!isset($accionesMap[$acc])) {
+                $accionesMap[$acc] = $itemAcc;
+            }
+
+            $accionesPorEntidad[$ent][$acc] = $itemAcc;
         }
 
-        $usuarios = [];
-        foreach ($raw['usuarios'] as $u) {
-            $usuarios[] = [
-                'id'      => (int) $u['id'],
-                'usuario' => (string) $u['usuario'],
-                'nombre'  => trim((string) $u['nombres'] . ' ' . (string) $u['apellidos']),
-            ];
+        $entidades = array_values($entidadesMap);
+        usort($entidades, static fn (array $a, array $b): int => strcasecmp($a['etiqueta'], $b['etiqueta']));
+
+        $acciones = array_values($accionesMap);
+        usort($acciones, static fn (array $a, array $b): int => strcasecmp($a['etiqueta'], $b['etiqueta']));
+
+        $mapaPorEntidad = [];
+        foreach ($accionesPorEntidad as $ent => $accMap) {
+            $lista = array_values($accMap);
+            usort($lista, static fn (array $a, array $b): int => strcasecmp($a['etiqueta'], $b['etiqueta']));
+            $mapaPorEntidad[$ent] = $lista;
         }
 
         return [
-            'entidades' => $entidades,
-            'acciones'  => $acciones,
-            'usuarios'  => $usuarios,
+            'entidades'            => $entidades,
+            'acciones'             => $acciones,
+            'acciones_por_entidad' => $mapaPorEntidad,
         ];
+    }
+
+    /**
+     * Busca usuarios acotados para el selector remoto de Auditoría (Tom Select).
+     *
+     * @return array<int, array{value: string, label: string, sublabel: string}>
+     */
+    public function buscarUsuariosParaFiltro(int $empresaId, string $q = '', int $limit = 20): array
+    {
+        $filas = $this->repository->buscarUsuariosFiltro($empresaId, $q, $limit);
+        $items = [];
+
+        foreach ($filas as $u) {
+            $nombre = trim((string) $u['nombres'] . ' ' . (string) $u['apellidos']);
+            $usuario = (string) $u['usuario'];
+            $estado = strtoupper((string) ($u['estado'] ?? 'ACTIVO'));
+            $sublabel = $usuario . ($estado === 'INACTIVO' ? ' · Inactivo' : '');
+
+            $items[] = [
+                'value'    => (string) (int) $u['id'],
+                'label'    => $nombre !== '' ? $nombre : $usuario,
+                'sublabel' => $sublabel,
+            ];
+        }
+
+        return $items;
     }
 
     /**

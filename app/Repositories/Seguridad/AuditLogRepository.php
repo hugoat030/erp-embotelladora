@@ -150,6 +150,7 @@ class AuditLogRepository extends BaseRepository
                                      'ACTUALIZAR_PERMISOS_CARGO',
                                      'CAMBIAR_ESTADO_USUARIO',
                                      'CAMBIAR_ESTADO_CARGO',
+                                     'ELIMINAR_CARGO',
                                      'RESETEAR_CLAVE_USUARIO',
                                      'GENERAR_ENLACE_RECUPERACION',
                                      'REVOCAR_SESIONES_USUARIO',
@@ -223,49 +224,75 @@ class AuditLogRepository extends BaseRepository
     }
 
     /**
-     * Devuelve los valores disponibles para poblar los filtros forenses.
+     * Devuelve los pares únicos (entidad, accion) presentes en `audit_logs` aprovechando el índice
+     * compuesto `(empresa_id, entidad, accion)`, sin precargar catálogos no acotados como usuarios.
      *
-     * @return array{
-     *     entidades: array<int, string>,
-     *     acciones: array<int, string>,
-     *     usuarios: array<int, array<string, mixed>>
-     * }
+     * @return array<int, array{entidad: string, accion: string}>
      */
-    public function listarOpcionesFiltros(int $empresaId): array
+    public function listarParesEntidadAccion(int $empresaId): array
     {
-        $stmtEnt = $this->pdo->prepare(
-            'SELECT DISTINCT entidad
+        $stmt = $this->pdo->prepare(
+            'SELECT DISTINCT entidad, accion
              FROM audit_logs
              WHERE empresa_id = :empresa_id
-             ORDER BY entidad ASC'
+             ORDER BY entidad ASC, accion ASC'
         );
-        $stmtEnt->execute(['empresa_id' => $empresaId]);
-        $entidades = array_map('strval', $stmtEnt->fetchAll(PDO::FETCH_COLUMN));
+        $stmt->execute(['empresa_id' => $empresaId]);
 
-        $stmtAcc = $this->pdo->prepare(
-            'SELECT DISTINCT accion
-             FROM audit_logs
-             WHERE empresa_id = :empresa_id
-             ORDER BY accion ASC'
-        );
-        $stmtAcc->execute(['empresa_id' => $empresaId]);
-        $acciones = array_map('strval', $stmtAcc->fetchAll(PDO::FETCH_COLUMN));
+        $pares = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $pares[] = [
+                'entidad' => (string) $row['entidad'],
+                'accion'  => (string) $row['accion'],
+            ];
+        }
 
-        $stmtUsr = $this->pdo->prepare(
-            'SELECT id, usuario, nombres, apellidos
+        return $pares;
+    }
+
+    /**
+     * Búsqueda acotada y paginada de usuarios en servidor para el selector remoto de Auditoría
+     * (evita renderizar cientos o miles de `<option>` en el DOM).
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function buscarUsuariosFiltro(int $empresaId, string $q = '', int $limit = 20): array
+    {
+        $limiteSeguro = max(1, min(50, $limit));
+        $busqueda = trim($q);
+
+        $where = ['empresa_id = :empresa_id', 'deleted_at IS NULL'];
+        $params = ['empresa_id' => $empresaId];
+
+        if ($busqueda !== '') {
+            $where[] = "(usuario LIKE :q_usr
+                OR nombres LIKE :q_nom
+                OR apellidos LIKE :q_ape
+                OR CONCAT(nombres, ' ', apellidos) LIKE :q_full)";
+            $like = '%' . $busqueda . '%';
+            $params['q_usr'] = $like;
+            $params['q_nom'] = $like;
+            $params['q_ape'] = $like;
+            $params['q_full'] = $like;
+        }
+
+        $sql = sprintf(
+            'SELECT id, usuario, nombres, apellidos, estado
              FROM usuarios
-             WHERE empresa_id = :empresa_id
-               AND deleted_at IS NULL
-             ORDER BY nombres ASC, apellidos ASC'
+             WHERE %s
+             ORDER BY nombres ASC, apellidos ASC
+             LIMIT :limite',
+            implode(' AND ', $where)
         );
-        $stmtUsr->execute(['empresa_id' => $empresaId]);
-        $usuarios = $stmtUsr->fetchAll(PDO::FETCH_ASSOC);
 
-        return [
-            'entidades' => $entidades,
-            'acciones'  => $acciones,
-            'usuarios'  => $usuarios,
-        ];
+        $stmt = $this->pdo->prepare($sql);
+        foreach ($params as $key => $value) {
+            $stmt->bindValue(':' . $key, $value);
+        }
+        $stmt->bindValue(':limite', $limiteSeguro, PDO::PARAM_INT);
+        $stmt->execute();
+
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
     /**

@@ -291,8 +291,14 @@ export function createServerTable(config) {
             state.search = '';
             for (const filter of extraFilters) {
                 if (filter?.element) {
+                    if (filter.element.tomselect) {
+                        filter.element.tomselect.clear(true);
+                    }
                     filter.element.value = '';
                 }
+            }
+            if (typeof config.onClearFilters === 'function') {
+                config.onClearFilters();
             }
             state.page = 1;
             load();

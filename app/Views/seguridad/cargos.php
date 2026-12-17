@@ -9,12 +9,14 @@ $puedeCrear = isset($tienePermiso) ? (bool) $tienePermiso('seguridad.cargos.crea
 $puedeEditar = isset($tienePermiso) ? (bool) $tienePermiso('seguridad.cargos.editar') : false;
 $puedePermisos = isset($tienePermiso) ? (bool) $tienePermiso('seguridad.cargos.permisos') : false;
 $puedeEstado = isset($tienePermiso) ? (bool) $tienePermiso('seguridad.cargos.estado') : false;
+$puedeEliminar = isset($tienePermiso) ? (bool) $tienePermiso('seguridad.cargos.eliminar') : false;
 
 $permisosUi = [
     'crear'    => $puedeCrear,
     'editar'   => $puedeEditar,
     'permisos' => $puedePermisos,
     'estado'   => $puedeEstado,
+    'eliminar' => $puedeEliminar,
 ];
 ?>
 

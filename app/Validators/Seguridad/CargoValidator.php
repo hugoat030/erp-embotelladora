@@ -90,6 +90,29 @@ class CargoValidator
     }
 
     /**
+     * Valida la solicitud de borrado lógico de un cargo sin usuarios asignados.
+     *
+     * @param array<string, mixed> $input
+     * @return array{valid: bool, data: array{id: int}, errors: array<string, string>, message: ?string}
+     */
+    public function validateEliminar(array $input): array
+    {
+        $id = (int) ($input['id'] ?? 0);
+        $errors = [];
+
+        if ($id <= 0) {
+            $errors['id'] = 'El cargo especificado no es válido.';
+        }
+
+        return [
+            'valid'   => empty($errors),
+            'data'    => ['id' => $id],
+            'errors'  => $errors,
+            'message' => empty($errors) ? null : (reset($errors) ?: 'Datos inválidos.'),
+        ];
+    }
+
+    /**
      * Valida el guardado de la matriz de permisos de un cargo.
      *
      * @param array<string, mixed> $input

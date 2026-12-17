@@ -73,6 +73,7 @@ class RbacPermisosSeeder extends AbstractSeed
             ['SEGURIDAD', 'Seguridad', 'cargos', 'Cargos y Permisos', 'editar', 'Editar', 'seguridad.cargos.editar', 'Modificar nombre y descripción de cargos', 312],
             ['SEGURIDAD', 'Seguridad', 'cargos', 'Cargos y Permisos', 'permisos', 'Gestionar matriz', 'seguridad.cargos.permisos', 'Asignar o revocar permisos en la matriz RBAC', 313],
             ['SEGURIDAD', 'Seguridad', 'cargos', 'Cargos y Permisos', 'estado', 'Activar / Desactivar', 'seguridad.cargos.estado', 'Activar o desactivar cargos personalizados', 315],
+            ['SEGURIDAD', 'Seguridad', 'cargos', 'Cargos y Permisos', 'eliminar', 'Eliminar', 'seguridad.cargos.eliminar', 'Eliminar lógicamente cargos sin usuarios asignados', 316],
 
             ['SEGURIDAD', 'Seguridad', 'auditoria', 'Auditoría Forense', 'ver', 'Ver módulo', 'seguridad.auditoria.ver', 'Consultar bitácora forense de acciones críticas', 320],
             ['SEGURIDAD', 'Seguridad', 'auditoria', 'Auditoría Forense', 'exportar', 'Exportar', 'seguridad.auditoria.exportar', 'Exportar registros de auditoría', 321],

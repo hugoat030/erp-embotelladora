@@ -33,7 +33,7 @@ $icons = isset($icons) && is_array($icons) ? $icons : require dirname(__DIR__, 4
                             placeholder="Ej. AUX_ALMACEN"
                             required
                         >
-                        <div class="form-text small">Solo mayúsculas, números y guion bajo (sin espacios).</div>
+                        <div class="form-text small" id="cargoCodigoHelp">Solo mayúsculas, números y guion bajo (sin espacios). Editable únicamente mientras no tenga usuarios asignados.</div>
                         <div class="invalid-feedback" data-error-for="codigo"></div>
                     </div>
 

@@ -1,0 +1,371 @@
+/**
+ * Módulo base para selectores escalables con Tom Select (local y búsqueda remota en servidor).
+ * Cumple DESIGN_SYSTEM.md: usar únicamente en catálogos medianos/largos o dinámicos,
+ * nunca en listas cortas fijas (2-5 opciones como estados o paginación).
+ */
+import { apiFetch } from './api.js';
+import { escapeHtml } from './table.js';
+
+/**
+ * Inicializa un selector Tom Select con búsqueda local sobre las opciones ya presentes en el `<select>`.
+ *
+ * @param {HTMLSelectElement|null} selectEl
+ * @param {{
+ *   placeholder?: string,
+ *   wrapperClass?: string,
+ *   maxOptions?: number,
+ *   dropdownParent?: string|HTMLElement|null,
+ *   allowClear?: boolean,
+ *   onChange?: (value: string) => void
+ * }} [options]
+ * @returns {any|null} Instancia de TomSelect o null si no aplica.
+ */
+export function createSearchSelect(selectEl, options = {}) {
+    if (!selectEl || typeof window.TomSelect !== 'function') {
+        return null;
+    }
+    if (selectEl.tomselect) {
+        return selectEl.tomselect;
+    }
+
+    const {
+        placeholder = '',
+        wrapperClass = 'erp-ts-filter',
+        maxOptions = 200,
+        dropdownParent = selectEl.closest('.modal') ? undefined : 'body',
+        allowClear = true,
+        onChange = null,
+    } = options;
+
+    const emptyOption = selectEl.querySelector('option[value=""]');
+    const resolvedPlaceholder = placeholder || emptyOption?.textContent?.trim() || 'Seleccionar...';
+
+    const plugins = {};
+    if (allowClear) {
+        plugins.clear_button = { title: 'Limpiar selección' };
+    }
+
+    const tsConfig = {
+        allowEmptyOption: false,
+        maxOptions,
+        placeholder: resolvedPlaceholder,
+        plugins,
+        dropdownClass: 'ts-dropdown erp-ts-dropdown',
+        controlInput: '<input type="text" autocomplete="off" size="1">',
+        render: {
+            no_results(data) {
+                return `<div class="no-results">Sin resultados para "${escapeHtml(data.input)}"</div>`;
+            },
+        },
+        onChange(val) {
+            if (typeof onChange === 'function') {
+                onChange(String(val ?? ''));
+            }
+        },
+    };
+
+    if (dropdownParent) {
+        tsConfig.dropdownParent = dropdownParent;
+    }
+
+    const instance = new window.TomSelect(selectEl, tsConfig);
+    if (wrapperClass && instance.wrapper) {
+        wrapperClass.split(/\s+/).filter(Boolean).forEach((cls) => instance.wrapper.classList.add(cls));
+    }
+
+    return instance;
+}
+
+/**
+ * Inicializa un selector Tom Select con búsqueda remota paginada en servidor (ideal para catálogos
+ * no acotados como usuarios, ítems, clientes o proveedores: nunca precarga miles de `<option>`).
+ *
+ * Contrato esperado del endpoint: `{ success: true, data: { items: [{ value, label, sublabel? }] } }`.
+ *
+ * @param {HTMLSelectElement|null} selectEl
+ * @param {{
+ *   endpoint: string,
+ *   placeholder?: string,
+ *   wrapperClass?: string,
+ *   limit?: number,
+ *   loadThrottle?: number,
+ *   preload?: boolean|'focus',
+ *   dropdownParent?: string|HTMLElement|null,
+ *   onChange?: (value: string) => void
+ * }} options
+ * @returns {any|null}
+ */
+export function createRemoteSelect(selectEl, options) {
+    if (!selectEl || typeof window.TomSelect !== 'function' || !options?.endpoint) {
+        return null;
+    }
+    if (selectEl.tomselect) {
+        return selectEl.tomselect;
+    }
+
+    const {
+        endpoint,
+        placeholder = 'Buscar...',
+        wrapperClass = 'erp-ts-filter-wide',
+        limit = 20,
+        loadThrottle = 300,
+        preload = 'focus',
+        dropdownParent = selectEl.closest('.modal') ? undefined : 'body',
+        onChange = null,
+    } = options;
+
+    const tsConfig = {
+        valueField: 'value',
+        labelField: 'label',
+        searchField: ['label', 'sublabel'],
+        maxOptions: limit,
+        loadThrottle,
+        preload,
+        placeholder,
+        shouldLoad: () => true,
+        plugins: {
+            clear_button: { title: 'Limpiar selección' },
+        },
+        dropdownClass: 'ts-dropdown erp-ts-dropdown',
+        controlInput: '<input type="text" autocomplete="off" size="1">',
+        load(query, callback) {
+            const sep = endpoint.includes('?') ? '&' : '?';
+            const qs = new URLSearchParams({
+                q: String(query ?? '').trim(),
+                limit: String(limit),
+            }).toString();
+
+            apiFetch(`${endpoint}${sep}${qs}`, { method: 'GET' })
+                .then((res) => {
+                    if (!res.ok) {
+                        callback();
+                        return;
+                    }
+                    const items = Array.isArray(res.data?.items) ? res.data.items : [];
+                    callback(items);
+                })
+                .catch(() => callback());
+        },
+        render: {
+            option(item) {
+                const sub = item.sublabel
+                    ? `<div class="erp-ts-option-sub">${escapeHtml(item.sublabel)}</div>`
+                    : '';
+                return `
+                    <div>
+                        <div class="erp-ts-option-title">${escapeHtml(item.label ?? '')}</div>
+                        ${sub}
+                    </div>
+                `;
+            },
+            item(item) {
+                return `<div>${escapeHtml(item.label ?? '')}</div>`;
+            },
+            no_results(data) {
+                const q = String(data.input ?? '').trim();
+                return q !== ''
+                    ? `<div class="no-results">Sin coincidencias para "${escapeHtml(q)}"</div>`
+                    : '<div class="no-results">No se encontraron registros</div>';
+            },
+            loading() {
+                return '<div class="erp-ts-hint">Buscando...</div>';
+            },
+        },
+        onChange(val) {
+            if (typeof onChange === 'function') {
+                onChange(String(val ?? ''));
+            }
+        },
+    };
+
+    if (dropdownParent) {
+        tsConfig.dropdownParent = dropdownParent;
+    }
+
+    const instance = new window.TomSelect(selectEl, tsConfig);
+    if (wrapperClass && instance.wrapper) {
+        wrapperClass.split(/\s+/).filter(Boolean).forEach((cls) => instance.wrapper.classList.add(cls));
+    }
+
+    return instance;
+}
+
+/**
+ * Reemplaza dinámicamente las opciones de un `<select>` (compatible con Tom Select y `<select>` nativo).
+ * Útil para filtros dependientes en cascada (ej. Entidad -> Acciones, Sucursal -> Almacenes).
+ *
+ * @param {HTMLSelectElement|null} selectEl
+ * @param {Array<{ value: string, label: string }>} items
+ * @param {{ emptyLabel?: string, preserveValue?: boolean, silent?: boolean }} [opts]
+ */
+export function replaceSelectOptions(selectEl, items, opts = {}) {
+    if (!selectEl) {
+        return;
+    }
+
+    const { emptyLabel = '', preserveValue = false, silent = true } = opts;
+    const prevValue = String(selectEl.value ?? '');
+    const validValues = new Set(items.map((it) => String(it.value)));
+    const nextValue = preserveValue && prevValue !== '' && validValues.has(prevValue) ? prevValue : '';
+
+    if (selectEl.tomselect) {
+        const ts = selectEl.tomselect;
+        ts.clear(true);
+        ts.clearOptions();
+
+        if (emptyLabel !== '') {
+            ts.settings.placeholder = emptyLabel;
+        }
+        items.forEach((it) => {
+            ts.addOption({ value: String(it.value), text: String(it.label) });
+        });
+        ts.refreshOptions(false);
+
+        if (nextValue !== '') {
+            ts.setValue(nextValue, silent);
+        } else {
+            selectEl.value = '';
+            ts.inputState();
+        }
+        return;
+    }
+
+    selectEl.innerHTML = '';
+    if (emptyLabel !== '') {
+        const optEmpty = document.createElement('option');
+        optEmpty.value = '';
+        optEmpty.textContent = emptyLabel;
+        selectEl.appendChild(optEmpty);
+    }
+    items.forEach((it) => {
+        const opt = document.createElement('option');
+        opt.value = String(it.value);
+        opt.textContent = String(it.label);
+        selectEl.appendChild(opt);
+    });
+    selectEl.value = nextValue;
+}
+
+/**
+ * Inicializa un selector múltiple filtrable con Tom Select (etiquetas/chips removibles,
+ * soporte automático para `<optgroup>` y dropdown flotante seguro dentro de modales).
+ *
+ * @param {HTMLSelectElement|null} selectEl
+ * @param {{
+ *   placeholder?: string,
+ *   wrapperClass?: string,
+ *   maxOptions?: number,
+ *   dropdownParent?: string|HTMLElement|null,
+ *   onChange?: (values: string[]) => void
+ * }} [options]
+ * @returns {any|null}
+ */
+export function createMultiSelect(selectEl, options = {}) {
+    if (!selectEl || typeof window.TomSelect !== 'function') {
+        return null;
+    }
+    if (selectEl.tomselect) {
+        return selectEl.tomselect;
+    }
+
+    const {
+        placeholder = 'Buscar y seleccionar...',
+        wrapperClass = 'erp-ts-multi',
+        maxOptions = 300,
+        dropdownParent = 'body',
+        onChange = null,
+    } = options;
+
+    const tsConfig = {
+        plugins: {
+            remove_button: { title: 'Quitar' },
+        },
+        maxOptions,
+        placeholder,
+        hideSelected: true,
+        closeAfterSelect: false,
+        dropdownClass: 'ts-dropdown erp-ts-dropdown',
+        controlInput: '<input type="text" autocomplete="off">',
+        render: {
+            no_results(data) {
+                return `<div class="no-results">Sin resultados para "${escapeHtml(data.input)}"</div>`;
+            },
+        },
+        onChange(val) {
+            if (typeof onChange === 'function') {
+                const list = Array.isArray(val) ? val.map(String) : (val ? [String(val)] : []);
+                onChange(list);
+            }
+        },
+    };
+
+    if (dropdownParent) {
+        tsConfig.dropdownParent = dropdownParent;
+    }
+
+    const instance = new window.TomSelect(selectEl, tsConfig);
+    if (wrapperClass && instance.wrapper) {
+        wrapperClass.split(/\s+/).filter(Boolean).forEach((cls) => instance.wrapper.classList.add(cls));
+    }
+
+    return instance;
+}
+
+/**
+ * Establece los valores seleccionados de un selector múltiple (compatible con Tom Select y nativo).
+ *
+ * @param {HTMLSelectElement|null} selectEl
+ * @param {Array<string|number>} values
+ * @param {boolean} [silent=true]
+ */
+export function setMultiSelectValues(selectEl, values = [], silent = true) {
+    if (!selectEl) {
+        return;
+    }
+    const clean = values.map((v) => String(v)).filter((v) => v !== '');
+
+    if (selectEl.tomselect) {
+        selectEl.tomselect.setValue(clean, silent);
+        return;
+    }
+
+    const set = new Set(clean);
+    Array.from(selectEl.options).forEach((opt) => {
+        opt.selected = set.has(opt.value);
+    });
+}
+
+/**
+ * Devuelve los valores seleccionados de un selector múltiple (compatible con Tom Select y nativo).
+ *
+ * @param {HTMLSelectElement|null} selectEl
+ * @returns {string[]}
+ */
+export function getMultiSelectValues(selectEl) {
+    if (!selectEl) {
+        return [];
+    }
+    if (selectEl.tomselect) {
+        const val = selectEl.tomselect.getValue();
+        return Array.isArray(val) ? val.map(String).filter(Boolean) : (val ? [String(val)] : []);
+    }
+    return Array.from(selectEl.selectedOptions).map((opt) => opt.value).filter(Boolean);
+}
+
+/**
+ * Limpia el valor de un selector o input (compatible con Tom Select y controles nativos)
+ * sin disparar eventos `change` redundantes.
+ *
+ * @param {HTMLElement|null} el
+ */
+export function resetSelectControl(el) {
+    if (!el) {
+        return;
+    }
+    if (el.tomselect) {
+        el.tomselect.clear(true);
+        el.value = '';
+        return;
+    }
+    el.value = '';
+}

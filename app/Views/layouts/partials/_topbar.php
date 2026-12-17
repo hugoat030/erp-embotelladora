@@ -51,7 +51,7 @@ $cargoUsuario = (string) ($usuarioActual['roles_detalle'] ?? ($usuarioActual['ca
         <?php if ($userUsuario !== ''): ?>
             <span class="erp-topbar-user-pill" title="<?= htmlspecialchars($cargoUsuario, ENT_QUOTES, 'UTF-8') ?>">
                 <i class="<?= htmlspecialchars($icons['mi_cuenta'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
-                <span class="erp-mono">@<?= htmlspecialchars($userUsuario, ENT_QUOTES, 'UTF-8') ?></span>
+                <span class="erp-mono"><?= htmlspecialchars($userUsuario, ENT_QUOTES, 'UTF-8') ?></span>
             </span>
         <?php endif; ?>
     </div>

@@ -37,7 +37,7 @@ $icons = isset($icons) && is_array($icons) ? $icons : require dirname(__DIR__, 4
                             <div class="erp-mono fw-semibold text-primary" id="enlaceInfoUsuario">—</div>
                         </div>
                         <div class="col-12 col-sm-6">
-                            <div class="text-secondary">Roles asignados</div>
+                            <div class="text-secondary">Cargo asignado</div>
                             <div class="text-dark" id="enlaceInfoRoles">—</div>
                         </div>
                         <div class="col-12 col-sm-6">
