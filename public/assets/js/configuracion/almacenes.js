@@ -36,6 +36,8 @@ if (rootEl) {
     const modal = modalEl ? new window.bootstrap.Modal(modalEl) : null;
     const form = document.getElementById('formAlmacen');
     const modalTitle = document.getElementById('modalAlmacenTitleText');
+    const inputAlmCodigo = document.getElementById('alm_codigo');
+    const almCodigoHelp = document.getElementById('almCodigoHelp');
     const btnGuardar = document.getElementById('btnGuardarAlmacen');
 
     const BADGE_MAP = Object.freeze({
@@ -148,12 +150,16 @@ if (rootEl) {
             if (perms.editar) {
                 btns.push(`<button type="button" class="btn btn-outline-primary erp-org-action-btn" data-action="editar" data-id="${id}" title="Editar almacén">${renderIcon('editar')}</button>`);
             }
+            const usuariosAsignados = Number(item.usuarios_asignados ?? 0);
             if (perms.estado) {
                 if (activo) {
                     btns.push(`<button type="button" class="btn btn-outline-danger erp-org-action-btn" data-action="estado" data-id="${id}" data-next="INACTIVO" title="Desactivar almacén">${renderIcon('inactivo')}</button>`);
                 } else {
                     btns.push(`<button type="button" class="btn btn-outline-success erp-org-action-btn" data-action="estado" data-id="${id}" data-next="ACTIVO" title="Activar almacén">${renderIcon('activo')}</button>`);
                 }
+            }
+            if (perms.eliminar && usuariosAsignados === 0) {
+                btns.push(`<button type="button" class="btn btn-outline-danger erp-org-action-btn" data-action="eliminar" data-id="${id}" title="Eliminar almacén sin usuarios asignados">${renderIcon('eliminar')}</button>`);
             }
 
             return `
@@ -181,6 +187,10 @@ if (rootEl) {
         form.reset();
         clearErrors();
         document.getElementById('alm_id').value = '';
+        if (inputAlmCodigo) inputAlmCodigo.readOnly = false;
+        if (almCodigoHelp) {
+            almCodigoHelp.textContent = 'Editable únicamente mientras no tenga usuarios ni movimientos operativos vinculados.';
+        }
         modalTitle.textContent = 'Nuevo almacén';
         isDirty = false;
         modal?.show();
@@ -237,6 +247,15 @@ if (rootEl) {
             document.getElementById('alm_id').value = String(item.id);
             document.getElementById('alm_sucursal_id').value = String(item.sucursal_id);
             document.getElementById('alm_codigo').value = item.codigo;
+            const usuariosAsignados = Number(item.usuarios_asignados ?? 0);
+            if (inputAlmCodigo) inputAlmCodigo.readOnly = usuariosAsignados > 0;
+            if (almCodigoHelp) {
+                if (usuariosAsignados > 0) {
+                    almCodigoHelp.textContent = `Código bloqueado: este almacén tiene ${usuariosAsignados} usuario(s) asignado(s). Solo puedes editar sus demás datos.`;
+                } else {
+                    almCodigoHelp.textContent = 'Editable mientras el almacén tenga 0 usuarios asignados ni movimientos operativos.';
+                }
+            }
             document.getElementById('alm_nombre').value = item.nombre;
             document.getElementById('alm_tipo').value = item.tipo_industrial;
             document.getElementById('alm_responsable').value = item.responsable ?? '';
@@ -273,6 +292,33 @@ if (rootEl) {
                 await tabla.reload();
             } catch {
                 mostrarToast({ mensaje: 'Error de conexión.', tipo: 'error' });
+            }
+            return;
+        }
+
+        if (btn.dataset.action === 'eliminar') {
+            const ok = await confirmarAccion({
+                titulo: '¿Eliminar almacén?',
+                texto: `Se retirará "${item.nombre}" (${item.codigo}) del catálogo (borrado lógico auditable) y su código quedará libre. Esta acción solo está disponible porque no tiene usuarios asignados ni historial operativo.`,
+                textoConfirmar: 'Sí, eliminar',
+                icono: 'warning',
+                peligro: true,
+            });
+            if (!ok) return;
+
+            try {
+                const res = await apiFetch(`${baseUrl}/configuracion/almacenes/eliminar`, {
+                    method: 'POST',
+                    bodyJson: { id },
+                });
+                if (!res.ok) {
+                    await mostrarAlerta({ titulo: 'Acción no permitida', texto: res.message, icono: 'warning' });
+                    return;
+                }
+                mostrarToast({ mensaje: res.message, tipo: 'exito' });
+                await tabla.reload();
+            } catch {
+                mostrarToast({ mensaje: 'Error de conexión al eliminar el almacén.', tipo: 'error' });
             }
         }
     });

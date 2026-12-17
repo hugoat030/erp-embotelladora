@@ -160,6 +160,20 @@ class AlmacenService
 
         $errors = [];
 
+        // Inmutabilidad condicional de código: solo editable mientras tenga 0 referencias/uso operativo
+        $refs = $this->repository->contarReferenciasTotales($id);
+        $codigoBloqueado = $refs['total'] > 0;
+        $codigoActual = (string) $actual['codigo'];
+
+        if ($codigoBloqueado && (string) $data['codigo'] !== $codigoActual) {
+            $errors['codigo'] = sprintf(
+                'No puedes modificar el código porque este almacén ya tiene %d usuario(s) o registro(s) operativo(s) vinculado(s).',
+                $refs['total']
+            );
+        } else {
+            $data['codigo'] = $codigoBloqueado ? $codigoActual : (string) $data['codigo'];
+        }
+
         $sucursal = $this->sucursalRepository->buscarPorId((int) $data['sucursal_id'], $empresaId);
         if ($sucursal === null || ($sucursal['estado'] ?? '') !== 'ACTIVO') {
             $errors['sucursal_id'] = 'La sucursal seleccionada no existe o está inactiva.';
@@ -258,6 +272,76 @@ class AlmacenService
             'ok'      => true,
             'message' => sprintf('Almacén "%s" %s correctamente.', (string) $actual['nombre'], $nuevoEstado === 'ACTIVO' ? 'activado' : 'desactivado'),
             'data'    => ['id' => $id, 'estado' => $nuevoEstado],
+        ];
+    }
+
+    /**
+     * Elimina lógicamente (`deleted_at`) un almacén sin usuarios asignados ni historial operativo,
+     * liberando su código único para reutilización y dejando rastro en Auditoría Forense.
+     *
+     * @return array{ok: bool, message: string, data: array<string, mixed>}
+     */
+    public function eliminar(int $empresaId, int $id, int $actorId): array
+    {
+        $actual = $this->repository->buscarPorId($id, $empresaId);
+        if ($actual === null) {
+            return [
+                'ok'      => false,
+                'message' => 'El almacén solicitado no existe o ya fue eliminado.',
+                'data'    => [],
+            ];
+        }
+
+        $refs = $this->repository->contarReferenciasTotales($id);
+        if ($refs['total'] > 0) {
+            return [
+                'ok'      => false,
+                'message' => sprintf(
+                    'No se puede eliminar este almacén porque tiene %d usuario(s) o registro(s) operativo(s) vinculado(s). Desactívalo o reasigna sus usuarios primero.',
+                    $refs['total']
+                ),
+                'data'    => [],
+            ];
+        }
+
+        $codigoOriginal = (string) $actual['codigo'];
+        $sufijo = '__D' . $id;
+        $codigoArchivado = substr($codigoOriginal, 0, max(1, 30 - strlen($sufijo))) . $sufijo;
+
+        $this->pdo->beginTransaction();
+        try {
+            $this->repository->eliminarLogico($id, $empresaId, $codigoArchivado, $actorId);
+            $this->pdo->commit();
+        } catch (Throwable $e) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $e;
+        }
+
+        $this->auditLogger->registrar(
+            'ELIMINAR_ALMACEN',
+            'almacenes',
+            $id,
+            [
+                'codigo'          => $codigoOriginal,
+                'nombre'          => (string) $actual['nombre'],
+                'sucursal_id'     => (int) $actual['sucursal_id'],
+                'tipo_industrial' => (string) $actual['tipo_industrial'],
+                'estado'          => (string) $actual['estado'],
+            ],
+            [
+                'eliminado_logico' => true,
+                'codigo_archivado' => $codigoArchivado,
+            ],
+            $actorId,
+            $empresaId
+        );
+
+        return [
+            'ok'      => true,
+            'message' => sprintf('Almacén "%s" (%s) eliminado correctamente.', (string) $actual['nombre'], $codigoOriginal),
+            'data'    => ['id' => $id],
         ];
     }
 }

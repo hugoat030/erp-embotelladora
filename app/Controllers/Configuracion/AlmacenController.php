@@ -130,6 +130,29 @@ class AlmacenController
         }
     }
 
+    public function eliminar(): void
+    {
+        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+        $actorId = (int) ($_SESSION['user_id'] ?? 0);
+        $input = $this->obtenerEntradaJsonOForm();
+
+        $validation = (new AlmacenValidator())->validateEliminar($input);
+        if (!$validation['valid']) {
+            Response::json(false, $validation['message'] ?? 'Datos inválidos.', [], $validation['errors'], null, 422);
+        }
+
+        try {
+            $res = (new AlmacenService())->eliminar($empresaId, $validation['data']['id'], $actorId);
+            if (!$res['ok']) {
+                Response::json(false, $res['message'], [], [], null, 422);
+            }
+            Response::json(true, $res['message'], $res['data']);
+        } catch (Throwable $e) {
+            $this->logError('Error al eliminar almacén: ' . $e->getMessage());
+            Response::json(false, 'No se pudo eliminar el almacén en este momento.', [], [], null, 500);
+        }
+    }
+
     /**
      * @return array<string, mixed>
      */

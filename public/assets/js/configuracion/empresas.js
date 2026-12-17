@@ -32,6 +32,8 @@ if (rootEl) {
     const modal = modalEl ? new window.bootstrap.Modal(modalEl) : null;
     const form = document.getElementById('formEmpresa');
     const modalTitle = document.getElementById('modalEmpresaTitleText');
+    const inputEmpRuc = document.getElementById('emp_ruc');
+    const empRucHelp = document.getElementById('empRucHelp');
     const btnGuardar = document.getElementById('btnGuardarEmpresa');
 
     let isDirty = false;
@@ -132,12 +134,16 @@ if (rootEl) {
             if (perms.editar) {
                 btns.push(`<button type="button" class="btn btn-outline-primary erp-org-action-btn" data-action="editar" data-id="${id}" title="Editar empresa">${renderIcon('editar')}</button>`);
             }
+            const refsTotal = Number(item.referencias_total ?? 0);
             if (perms.estado && !item.es_principal) {
                 if (activo) {
                     btns.push(`<button type="button" class="btn btn-outline-danger erp-org-action-btn" data-action="estado" data-id="${id}" data-next="INACTIVO" title="Desactivar empresa">${renderIcon('inactivo')}</button>`);
                 } else {
                     btns.push(`<button type="button" class="btn btn-outline-success erp-org-action-btn" data-action="estado" data-id="${id}" data-next="ACTIVO" title="Activar empresa">${renderIcon('activo')}</button>`);
                 }
+            }
+            if (perms.eliminar && !item.es_principal && refsTotal === 0) {
+                btns.push(`<button type="button" class="btn btn-outline-danger erp-org-action-btn" data-action="eliminar" data-id="${id}" title="Eliminar empresa sin registros vinculados">${renderIcon('eliminar')}</button>`);
             }
 
             return `
@@ -167,6 +173,10 @@ if (rootEl) {
         form.reset();
         clearErrors();
         document.getElementById('emp_id').value = '';
+        if (inputEmpRuc) inputEmpRuc.readOnly = false;
+        if (empRucHelp) {
+            empRucHelp.textContent = 'RUC peruano de 11 dígitos. Editable únicamente mientras no tenga sucursales, almacenes ni usuarios vinculados.';
+        }
         modalTitle.textContent = 'Nueva empresa';
         isDirty = false;
         modal?.show();
@@ -222,6 +232,18 @@ if (rootEl) {
             clearErrors();
             document.getElementById('emp_id').value = String(item.id);
             document.getElementById('emp_ruc').value = item.ruc;
+            const refsTotal = Number(item.referencias_total ?? 0);
+            const rucBloqueado = Boolean(item.es_principal) || refsTotal > 0;
+            if (inputEmpRuc) inputEmpRuc.readOnly = rucBloqueado;
+            if (empRucHelp) {
+                if (item.es_principal) {
+                    empRucHelp.textContent = 'RUC protegido: la empresa principal del ERP no puede modificar su RUC.';
+                } else if (refsTotal > 0) {
+                    empRucHelp.textContent = `RUC bloqueado: esta empresa tiene ${refsTotal} registro(s) vinculado(s). Solo puedes editar sus demás datos.`;
+                } else {
+                    empRucHelp.textContent = 'Editable mientras la empresa tenga 0 registros vinculados.';
+                }
+            }
             document.getElementById('emp_razon_social').value = item.razon_social;
             document.getElementById('emp_nombre_comercial').value = item.nombre_comercial;
             document.getElementById('emp_direccion').value = item.direccion_fiscal ?? '';
@@ -259,6 +281,33 @@ if (rootEl) {
                 await tabla.reload();
             } catch {
                 mostrarToast({ mensaje: 'Error de conexión.', tipo: 'error' });
+            }
+            return;
+        }
+
+        if (btn.dataset.action === 'eliminar') {
+            const ok = await confirmarAccion({
+                titulo: '¿Eliminar empresa?',
+                texto: `Se retirará "${item.nombre_comercial}" (RUC ${item.ruc}) del catálogo (borrado lógico auditable) y su RUC quedará libre. Esta acción solo está disponible porque no tiene registros vinculados.`,
+                textoConfirmar: 'Sí, eliminar',
+                icono: 'warning',
+                peligro: true,
+            });
+            if (!ok) return;
+
+            try {
+                const res = await apiFetch(`${baseUrl}/configuracion/empresas/eliminar`, {
+                    method: 'POST',
+                    bodyJson: { id },
+                });
+                if (!res.ok) {
+                    await mostrarAlerta({ titulo: 'Acción no permitida', texto: res.message, icono: 'warning' });
+                    return;
+                }
+                mostrarToast({ mensaje: res.message, tipo: 'exito' });
+                await tabla.reload();
+            } catch {
+                mostrarToast({ mensaje: 'Error de conexión al eliminar la empresa.', tipo: 'error' });
             }
         }
     });

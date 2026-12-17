@@ -11,11 +11,13 @@ $tiposSucursal = isset($tiposSucursal) && is_array($tiposSucursal) ? $tiposSucur
 $puedeCrear = isset($tienePermiso) ? (bool) $tienePermiso('configuracion.sucursales.crear') : false;
 $puedeEditar = isset($tienePermiso) ? (bool) $tienePermiso('configuracion.sucursales.editar') : false;
 $puedeEstado = isset($tienePermiso) ? (bool) $tienePermiso('configuracion.sucursales.estado') : false;
+$puedeEliminar = isset($tienePermiso) ? (bool) $tienePermiso('configuracion.sucursales.eliminar') : false;
 
 $permisosUi = [
-    'crear'  => $puedeCrear,
-    'editar' => $puedeEditar,
-    'estado' => $puedeEstado,
+    'crear'    => $puedeCrear,
+    'editar'   => $puedeEditar,
+    'estado'   => $puedeEstado,
+    'eliminar' => $puedeEliminar,
 ];
 ?>
 

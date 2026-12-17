@@ -134,6 +134,29 @@ class SucursalService
             ];
         }
 
+        // Inmutabilidad condicional de código: solo editable si no es principal y tiene 0 almacenes vinculados
+        $almacenesTotales = $this->repository->contarAlmacenesTotales($id);
+        $codigoBloqueado = !empty($actual['es_principal']) || $almacenesTotales > 0;
+        $codigoActual = (string) $actual['codigo'];
+
+        if ($codigoBloqueado && (string) $data['codigo'] !== $codigoActual) {
+            $motivo = !empty($actual['es_principal'])
+                ? 'El código de la sucursal/planta principal no puede modificarse.'
+                : sprintf(
+                    'No puedes modificar el código porque esta sucursal ya tiene %d almacén(es) vinculado(s).',
+                    $almacenesTotales
+                );
+
+            return [
+                'ok'      => false,
+                'message' => $motivo,
+                'errors'  => ['codigo' => $motivo],
+                'data'    => [],
+            ];
+        }
+
+        $data['codigo'] = $codigoBloqueado ? $codigoActual : (string) $data['codigo'];
+
         if ($this->repository->existeCodigo($empresaId, (string) $data['codigo'], $id)) {
             return [
                 'ok'      => false,
@@ -240,6 +263,84 @@ class SucursalService
             'ok'      => true,
             'message' => sprintf('Sucursal "%s" %s correctamente.', (string) $actual['nombre'], $nuevoEstado === 'ACTIVO' ? 'activada' : 'desactivada'),
             'data'    => ['id' => $id, 'estado' => $nuevoEstado],
+        ];
+    }
+
+    /**
+     * Elimina lógicamente (`deleted_at`) una sucursal no principal con 0 almacenes vinculados,
+     * liberando su código único para reutilización y dejando rastro en Auditoría Forense.
+     *
+     * @return array{ok: bool, message: string, data: array<string, mixed>}
+     */
+    public function eliminar(int $empresaId, int $id, int $actorId): array
+    {
+        $actual = $this->repository->buscarPorId($id, $empresaId);
+        if ($actual === null) {
+            return [
+                'ok'      => false,
+                'message' => 'La sucursal solicitada no existe o ya fue eliminada.',
+                'data'    => [],
+            ];
+        }
+
+        if (!empty($actual['es_principal'])) {
+            return [
+                'ok'      => false,
+                'message' => 'No se puede eliminar la sucursal/planta principal.',
+                'data'    => [],
+            ];
+        }
+
+        $almacenesTotales = $this->repository->contarAlmacenesTotales($id);
+        if ($almacenesTotales > 0) {
+            return [
+                'ok'      => false,
+                'message' => sprintf(
+                    'No se puede eliminar esta sucursal porque tiene %d almacén(es) vinculado(s). Reubícalos o desactívala primero.',
+                    $almacenesTotales
+                ),
+                'data'    => [],
+            ];
+        }
+
+        $codigoOriginal = (string) $actual['codigo'];
+        $sufijo = '__D' . $id;
+        $codigoArchivado = substr($codigoOriginal, 0, max(1, 30 - strlen($sufijo))) . $sufijo;
+
+        $this->pdo->beginTransaction();
+        try {
+            $this->repository->eliminarLogico($id, $empresaId, $codigoArchivado, $actorId);
+            $this->pdo->commit();
+        } catch (Throwable $e) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $e;
+        }
+
+        $this->auditLogger->registrar(
+            'ELIMINAR_SUCURSAL',
+            'sucursales',
+            $id,
+            [
+                'codigo'    => $codigoOriginal,
+                'nombre'    => (string) $actual['nombre'],
+                'tipo'      => (string) $actual['tipo'],
+                'direccion' => $actual['direccion'],
+                'estado'    => (string) $actual['estado'],
+            ],
+            [
+                'eliminado_logico' => true,
+                'codigo_archivado' => $codigoArchivado,
+            ],
+            $actorId,
+            $empresaId
+        );
+
+        return [
+            'ok'      => true,
+            'message' => sprintf('Sucursal "%s" (%s) eliminada correctamente.', (string) $actual['nombre'], $codigoOriginal),
+            'data'    => ['id' => $id],
         ];
     }
 }

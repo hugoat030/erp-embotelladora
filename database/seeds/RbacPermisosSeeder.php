@@ -46,16 +46,19 @@ class RbacPermisosSeeder extends AbstractSeed
             ['CONFIGURACION', 'Configuración', 'empresas', 'Empresas', 'crear', 'Crear', 'configuracion.empresas.crear', 'Registrar nuevas empresas o razones sociales', 201],
             ['CONFIGURACION', 'Configuración', 'empresas', 'Empresas', 'editar', 'Editar', 'configuracion.empresas.editar', 'Modificar datos fiscales y comerciales de empresas', 202],
             ['CONFIGURACION', 'Configuración', 'empresas', 'Empresas', 'estado', 'Activar / Desactivar', 'configuracion.empresas.estado', 'Activar o desactivar empresas', 203],
+            ['CONFIGURACION', 'Configuración', 'empresas', 'Empresas', 'eliminar', 'Eliminar', 'configuracion.empresas.eliminar', 'Eliminar lógicamente empresas sin registros vinculados', 204],
 
             ['CONFIGURACION', 'Configuración', 'sucursales', 'Sucursales', 'ver', 'Ver módulo', 'configuracion.sucursales.ver', 'Visualizar plantas y sucursales', 210],
             ['CONFIGURACION', 'Configuración', 'sucursales', 'Sucursales', 'crear', 'Crear', 'configuracion.sucursales.crear', 'Crear nuevas plantas o sucursales', 211],
             ['CONFIGURACION', 'Configuración', 'sucursales', 'Sucursales', 'editar', 'Editar', 'configuracion.sucursales.editar', 'Editar datos de plantas o sucursales', 212],
             ['CONFIGURACION', 'Configuración', 'sucursales', 'Sucursales', 'estado', 'Activar / Desactivar', 'configuracion.sucursales.estado', 'Activar o desactivar sucursales', 213],
+            ['CONFIGURACION', 'Configuración', 'sucursales', 'Sucursales', 'eliminar', 'Eliminar', 'configuracion.sucursales.eliminar', 'Eliminar lógicamente sucursales sin almacenes vinculados', 214],
 
             ['CONFIGURACION', 'Configuración', 'almacenes', 'Almacenes', 'ver', 'Ver módulo', 'configuracion.almacenes.ver', 'Visualizar almacenes físicos configurados', 220],
             ['CONFIGURACION', 'Configuración', 'almacenes', 'Almacenes', 'crear', 'Crear', 'configuracion.almacenes.crear', 'Crear nuevos almacenes físicos', 221],
             ['CONFIGURACION', 'Configuración', 'almacenes', 'Almacenes', 'editar', 'Editar', 'configuracion.almacenes.editar', 'Editar parámetros de almacenes', 222],
             ['CONFIGURACION', 'Configuración', 'almacenes', 'Almacenes', 'estado', 'Activar / Desactivar', 'configuracion.almacenes.estado', 'Activar o desactivar almacenes', 223],
+            ['CONFIGURACION', 'Configuración', 'almacenes', 'Almacenes', 'eliminar', 'Eliminar', 'configuracion.almacenes.eliminar', 'Eliminar lógicamente almacenes sin usuarios ni movimientos vinculados', 224],
 
             ['CONFIGURACION', 'Configuración', 'branding', 'Branding y Login', 'ver', 'Ver módulo', 'configuracion.branding.ver', 'Acceder a la personalización de identidad visual y sesión', 230],
             ['CONFIGURACION', 'Configuración', 'branding', 'Branding y Login', 'editar', 'Editar', 'configuracion.branding.editar', 'Modificar logo, nombre comercial, soporte y tiempo de sesión', 231],

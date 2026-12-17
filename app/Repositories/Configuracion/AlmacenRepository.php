@@ -89,9 +89,11 @@ class AlmacenRepository extends BaseRepository
                 FROM almacenes a
                 INNER JOIN sucursales s ON s.id = a.sucursal_id
                 LEFT JOIN (
-                    SELECT almacen_id, COUNT(*) AS usuarios_asignados
-                    FROM usuario_almacenes
-                    GROUP BY almacen_id
+                    SELECT ua.almacen_id, COUNT(DISTINCT u.id) AS usuarios_asignados
+                    FROM usuario_almacenes ua
+                    INNER JOIN usuarios u ON u.id = ua.usuario_id
+                    WHERE u.deleted_at IS NULL
+                    GROUP BY ua.almacen_id
                 ) ua_cnt ON ua_cnt.almacen_id = a.id
                 WHERE {$whereSql}
                 ORDER BY a.estado ASC, s.es_principal DESC, s.nombre ASC, a.codigo ASC
@@ -311,6 +313,30 @@ class AlmacenRepository extends BaseRepository
     }
 
     /**
+     * Cuenta referencias operativas vinculadas al almacén (usuarios con acceso explícito;
+     * en Etapa 1.2 se sumarán saldos de stock y movimientos de Kardex).
+     *
+     * @return array{usuarios: int, total: int}
+     */
+    public function contarReferenciasTotales(int $almacenId): array
+    {
+        $sql = 'SELECT COUNT(DISTINCT u.id)
+                FROM usuario_almacenes ua
+                INNER JOIN usuarios u ON u.id = ua.usuario_id
+                WHERE ua.almacen_id = :almacen_id
+                  AND u.deleted_at IS NULL';
+
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute(['almacen_id' => $almacenId]);
+        $usuarios = (int) $stmt->fetchColumn();
+
+        return [
+            'usuarios' => $usuarios,
+            'total'    => $usuarios,
+        ];
+    }
+
+    /**
      * @param array<string, mixed> $data
      */
     public function crear(array $data): int
@@ -388,6 +414,29 @@ class AlmacenRepository extends BaseRepository
             'updated_by' => $updatedBy,
             'id'         => $id,
             'empresa_id' => $empresaId,
+        ]);
+    }
+
+    /**
+     * Ejecuta borrado lógico (Soft Delete) archivando el código para liberar el índice UNIQUE `(empresa_id, codigo)`.
+     */
+    public function eliminarLogico(int $id, int $empresaId, string $codigoArchivado, int $updatedBy): void
+    {
+        $sql = "UPDATE almacenes
+                SET codigo = :codigo_archivado,
+                    estado = 'INACTIVO',
+                    deleted_at = NOW(),
+                    updated_by = :updated_by
+                WHERE id = :id
+                  AND empresa_id = :empresa_id
+                  AND deleted_at IS NULL";
+
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute([
+            'codigo_archivado' => $codigoArchivado,
+            'updated_by'       => $updatedBy,
+            'id'               => $id,
+            'empresa_id'       => $empresaId,
         ]);
     }
 }

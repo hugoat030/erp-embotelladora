@@ -206,6 +206,22 @@ class SucursalRepository extends BaseRepository
     }
 
     /**
+     * Cuenta todos los almacenes (activos e inactivos, no eliminados) vinculados a la sucursal.
+     */
+    public function contarAlmacenesTotales(int $sucursalId): int
+    {
+        $sql = 'SELECT COUNT(*)
+                FROM almacenes
+                WHERE sucursal_id = :sucursal_id
+                  AND deleted_at IS NULL';
+
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute(['sucursal_id' => $sucursalId]);
+
+        return (int) $stmt->fetchColumn();
+    }
+
+    /**
      * @param array<string, mixed> $data
      */
     public function crear(array $data): int
@@ -275,6 +291,29 @@ class SucursalRepository extends BaseRepository
             'updated_by' => $updatedBy,
             'id'         => $id,
             'empresa_id' => $empresaId,
+        ]);
+    }
+
+    /**
+     * Ejecuta borrado lógico (Soft Delete) archivando el código para liberar el índice UNIQUE `(empresa_id, codigo)`.
+     */
+    public function eliminarLogico(int $id, int $empresaId, string $codigoArchivado, int $updatedBy): void
+    {
+        $sql = "UPDATE sucursales
+                SET codigo = :codigo_archivado,
+                    estado = 'INACTIVO',
+                    deleted_at = NOW(),
+                    updated_by = :updated_by
+                WHERE id = :id
+                  AND empresa_id = :empresa_id
+                  AND deleted_at IS NULL";
+
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute([
+            'codigo_archivado' => $codigoArchivado,
+            'updated_by'       => $updatedBy,
+            'id'               => $id,
+            'empresa_id'       => $empresaId,
         ]);
     }
 }

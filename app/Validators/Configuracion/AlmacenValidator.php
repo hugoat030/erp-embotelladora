@@ -108,4 +108,25 @@ class AlmacenValidator
             'message' => empty($errors) ? null : (reset($errors) ?: 'Datos inválidos.'),
         ];
     }
+
+    /**
+     * @param array<string, mixed> $input
+     * @return array{valid: bool, data: array{id: int}, errors: array<string, string>, message: ?string}
+     */
+    public function validateEliminar(array $input): array
+    {
+        $id = (int) ($input['id'] ?? 0);
+        $errors = [];
+
+        if ($id <= 0) {
+            $errors['id'] = 'El almacén especificado no es válido.';
+        }
+
+        return [
+            'valid'   => empty($errors),
+            'data'    => ['id' => $id],
+            'errors'  => $errors,
+            'message' => empty($errors) ? null : (reset($errors) ?: 'Datos inválidos.'),
+        ];
+    }
 }

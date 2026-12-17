@@ -15,11 +15,13 @@ $tiposIndustriales = isset($tiposIndustriales) && is_array($tiposIndustriales) ?
 $puedeCrear = isset($tienePermiso) ? (bool) $tienePermiso('configuracion.almacenes.crear') : false;
 $puedeEditar = isset($tienePermiso) ? (bool) $tienePermiso('configuracion.almacenes.editar') : false;
 $puedeEstado = isset($tienePermiso) ? (bool) $tienePermiso('configuracion.almacenes.estado') : false;
+$puedeEliminar = isset($tienePermiso) ? (bool) $tienePermiso('configuracion.almacenes.eliminar') : false;
 
 $permisosUi = [
-    'crear'  => $puedeCrear,
-    'editar' => $puedeEditar,
-    'estado' => $puedeEstado,
+    'crear'    => $puedeCrear,
+    'editar'   => $puedeEditar,
+    'estado'   => $puedeEstado,
+    'eliminar' => $puedeEliminar,
 ];
 ?>
 

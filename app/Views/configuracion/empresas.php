@@ -8,11 +8,13 @@ $icons = isset($icons) && is_array($icons) ? $icons : require dirname(__DIR__, 3
 $puedeCrear = isset($tienePermiso) ? (bool) $tienePermiso('configuracion.empresas.crear') : false;
 $puedeEditar = isset($tienePermiso) ? (bool) $tienePermiso('configuracion.empresas.editar') : false;
 $puedeEstado = isset($tienePermiso) ? (bool) $tienePermiso('configuracion.empresas.estado') : false;
+$puedeEliminar = isset($tienePermiso) ? (bool) $tienePermiso('configuracion.empresas.eliminar') : false;
 
 $permisosUi = [
-    'crear'  => $puedeCrear,
-    'editar' => $puedeEditar,
-    'estado' => $puedeEstado,
+    'crear'    => $puedeCrear,
+    'editar'   => $puedeEditar,
+    'estado'   => $puedeEstado,
+    'eliminar' => $puedeEliminar,
 ];
 ?>
 

@@ -54,12 +54,15 @@ class AuditService
         'CREAR_EMPRESA'             => ['etiqueta' => 'Creación de empresa', 'nivel' => 'success'],
         'EDITAR_EMPRESA'            => ['etiqueta' => 'Edición de empresa', 'nivel' => 'info'],
         'CAMBIAR_ESTADO_EMPRESA'    => ['etiqueta' => 'Cambio de estado de empresa', 'nivel' => 'warning'],
+        'ELIMINAR_EMPRESA'          => ['etiqueta' => 'Eliminación de empresa', 'nivel' => 'danger'],
         'CREAR_SUCURSAL'            => ['etiqueta' => 'Creación de sucursal', 'nivel' => 'success'],
         'EDITAR_SUCURSAL'           => ['etiqueta' => 'Edición de sucursal', 'nivel' => 'info'],
         'CAMBIAR_ESTADO_SUCURSAL'   => ['etiqueta' => 'Cambio de estado de sucursal', 'nivel' => 'warning'],
+        'ELIMINAR_SUCURSAL'         => ['etiqueta' => 'Eliminación de sucursal', 'nivel' => 'danger'],
         'CREAR_ALMACEN'             => ['etiqueta' => 'Creación de almacén', 'nivel' => 'success'],
         'EDITAR_ALMACEN'            => ['etiqueta' => 'Edición de almacén', 'nivel' => 'info'],
         'CAMBIAR_ESTADO_ALMACEN'    => ['etiqueta' => 'Cambio de estado de almacén', 'nivel' => 'warning'],
+        'ELIMINAR_ALMACEN'          => ['etiqueta' => 'Eliminación de almacén', 'nivel' => 'danger'],
     ];
 
     private AuditLogRepository $repository;

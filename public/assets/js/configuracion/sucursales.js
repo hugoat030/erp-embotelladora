@@ -33,6 +33,8 @@ if (rootEl) {
     const modal = modalEl ? new window.bootstrap.Modal(modalEl) : null;
     const form = document.getElementById('formSucursal');
     const modalTitle = document.getElementById('modalSucursalTitleText');
+    const inputSucCodigo = document.getElementById('suc_codigo');
+    const sucCodigoHelp = document.getElementById('sucCodigoHelp');
     const btnGuardar = document.getElementById('btnGuardarSucursal');
 
     let isDirty = false;
@@ -134,12 +136,16 @@ if (rootEl) {
             if (perms.editar) {
                 btns.push(`<button type="button" class="btn btn-outline-primary erp-org-action-btn" data-action="editar" data-id="${id}" title="Editar sucursal">${renderIcon('editar')}</button>`);
             }
+            const almacenesTotal = Number(item.almacenes_total ?? 0);
             if (perms.estado && !item.es_principal) {
                 if (activo) {
                     btns.push(`<button type="button" class="btn btn-outline-danger erp-org-action-btn" data-action="estado" data-id="${id}" data-next="INACTIVO" title="Desactivar sucursal">${renderIcon('inactivo')}</button>`);
                 } else {
                     btns.push(`<button type="button" class="btn btn-outline-success erp-org-action-btn" data-action="estado" data-id="${id}" data-next="ACTIVO" title="Activar sucursal">${renderIcon('activo')}</button>`);
                 }
+            }
+            if (perms.eliminar && !item.es_principal && almacenesTotal === 0) {
+                btns.push(`<button type="button" class="btn btn-outline-danger erp-org-action-btn" data-action="eliminar" data-id="${id}" title="Eliminar sucursal sin almacenes vinculados">${renderIcon('eliminar')}</button>`);
             }
 
             return `
@@ -166,6 +172,10 @@ if (rootEl) {
         form.reset();
         clearErrors();
         document.getElementById('suc_id').value = '';
+        if (inputSucCodigo) inputSucCodigo.readOnly = false;
+        if (sucCodigoHelp) {
+            sucCodigoHelp.textContent = 'Editable únicamente mientras no tenga almacenes vinculados.';
+        }
         modalTitle.textContent = 'Nueva sucursal';
         isDirty = false;
         modal?.show();
@@ -219,6 +229,18 @@ if (rootEl) {
             clearErrors();
             document.getElementById('suc_id').value = String(item.id);
             document.getElementById('suc_codigo').value = item.codigo;
+            const almacenesTotal = Number(item.almacenes_total ?? 0);
+            const codigoBloqueado = Boolean(item.es_principal) || almacenesTotal > 0;
+            if (inputSucCodigo) inputSucCodigo.readOnly = codigoBloqueado;
+            if (sucCodigoHelp) {
+                if (item.es_principal) {
+                    sucCodigoHelp.textContent = 'Código protegido: la sucursal/planta principal no puede cambiar de código.';
+                } else if (almacenesTotal > 0) {
+                    sucCodigoHelp.textContent = `Código bloqueado: esta sucursal tiene ${almacenesTotal} almacén(es) vinculado(s). Solo puedes editar sus demás datos.`;
+                } else {
+                    sucCodigoHelp.textContent = 'Editable mientras la sucursal tenga 0 almacenes vinculados.';
+                }
+            }
             document.getElementById('suc_nombre').value = item.nombre;
             document.getElementById('suc_tipo').value = item.tipo;
             document.getElementById('suc_direccion').value = item.direccion ?? '';
@@ -254,6 +276,33 @@ if (rootEl) {
                 await tabla.reload();
             } catch {
                 mostrarToast({ mensaje: 'Error de conexión.', tipo: 'error' });
+            }
+            return;
+        }
+
+        if (btn.dataset.action === 'eliminar') {
+            const ok = await confirmarAccion({
+                titulo: '¿Eliminar sucursal?',
+                texto: `Se retirará "${item.nombre}" (${item.codigo}) del catálogo (borrado lógico auditable) y su código quedará libre. Esta acción solo está disponible porque no tiene almacenes vinculados.`,
+                textoConfirmar: 'Sí, eliminar',
+                icono: 'warning',
+                peligro: true,
+            });
+            if (!ok) return;
+
+            try {
+                const res = await apiFetch(`${baseUrl}/configuracion/sucursales/eliminar`, {
+                    method: 'POST',
+                    bodyJson: { id },
+                });
+                if (!res.ok) {
+                    await mostrarAlerta({ titulo: 'Acción no permitida', texto: res.message, icono: 'warning' });
+                    return;
+                }
+                mostrarToast({ mensaje: res.message, tipo: 'exito' });
+                await tabla.reload();
+            } catch {
+                mostrarToast({ mensaje: 'Error de conexión al eliminar la sucursal.', tipo: 'error' });
             }
         }
     });

@@ -38,6 +38,7 @@ $tiposIndustriales = isset($tiposIndustriales) && is_array($tiposIndustriales) ?
                                 placeholder="ALM-PT-02"
                                 required
                             >
+                            <div class="form-text small" id="almCodigoHelp">Editable únicamente mientras no tenga usuarios ni movimientos operativos vinculados.</div>
                             <div class="invalid-feedback" data-error-for="codigo"></div>
                         </div>
 

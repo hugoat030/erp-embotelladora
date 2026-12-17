@@ -66,7 +66,9 @@ class EmpresaRepository extends BaseRepository
                     e.estado,
                     e.created_at,
                     COALESCE(s_cnt.total_sucursales, 0) AS sucursales_total,
-                    COALESCE(a_cnt.total_almacenes, 0) AS almacenes_total
+                    COALESCE(a_cnt.total_almacenes, 0) AS almacenes_total,
+                    COALESCE(u_cnt.total_usuarios, 0) AS usuarios_total,
+                    COALESCE(c_cnt.total_cargos, 0) AS cargos_total
                 FROM empresas e
                 LEFT JOIN (
                     SELECT empresa_id, COUNT(*) AS total_sucursales
@@ -80,6 +82,18 @@ class EmpresaRepository extends BaseRepository
                     WHERE deleted_at IS NULL
                     GROUP BY empresa_id
                 ) a_cnt ON a_cnt.empresa_id = e.id
+                LEFT JOIN (
+                    SELECT empresa_id, COUNT(*) AS total_usuarios
+                    FROM usuarios
+                    WHERE deleted_at IS NULL
+                    GROUP BY empresa_id
+                ) u_cnt ON u_cnt.empresa_id = e.id
+                LEFT JOIN (
+                    SELECT empresa_id, COUNT(*) AS total_cargos
+                    FROM cargos
+                    WHERE deleted_at IS NULL
+                    GROUP BY empresa_id
+                ) c_cnt ON c_cnt.empresa_id = e.id
                 WHERE {$whereSql}
                 ORDER BY e.es_principal DESC, e.estado ASC, e.razon_social ASC
                 LIMIT :limit OFFSET :offset";
@@ -179,6 +193,43 @@ class EmpresaRepository extends BaseRepository
     }
 
     /**
+     * Cuenta todas las referencias operativas vigentes vinculadas a la empresa
+     * (sucursales, almacenes, usuarios y cargos) para inmutabilidad condicional de RUC y borrado lógico.
+     *
+     * @return array{sucursales: int, almacenes: int, usuarios: int, cargos: int, total: int}
+     */
+    public function contarReferenciasTotales(int $empresaId): array
+    {
+        $sql = 'SELECT
+                    (SELECT COUNT(*) FROM sucursales WHERE empresa_id = :e1 AND deleted_at IS NULL) AS sucursales,
+                    (SELECT COUNT(*) FROM almacenes WHERE empresa_id = :e2 AND deleted_at IS NULL) AS almacenes,
+                    (SELECT COUNT(*) FROM usuarios WHERE empresa_id = :e3 AND deleted_at IS NULL) AS usuarios,
+                    (SELECT COUNT(*) FROM cargos WHERE empresa_id = :e4 AND deleted_at IS NULL) AS cargos';
+
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute([
+            'e1' => $empresaId,
+            'e2' => $empresaId,
+            'e3' => $empresaId,
+            'e4' => $empresaId,
+        ]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC) ?: [];
+
+        $suc = (int) ($row['sucursales'] ?? 0);
+        $alm = (int) ($row['almacenes'] ?? 0);
+        $usr = (int) ($row['usuarios'] ?? 0);
+        $car = (int) ($row['cargos'] ?? 0);
+
+        return [
+            'sucursales' => $suc,
+            'almacenes'  => $alm,
+            'usuarios'   => $usr,
+            'cargos'     => $car,
+            'total'      => $suc + $alm + $usr + $car,
+        ];
+    }
+
+    /**
      * @param array<string, mixed> $data
      */
     public function crear(array $data): int
@@ -251,6 +302,27 @@ class EmpresaRepository extends BaseRepository
             'estado'     => $estado,
             'updated_by' => $updatedBy,
             'id'         => $id,
+        ]);
+    }
+
+    /**
+     * Ejecuta borrado lógico (Soft Delete) archivando el RUC para liberar el índice UNIQUE `uq_empresas_ruc`.
+     */
+    public function eliminarLogico(int $id, string $rucArchivado, int $updatedBy): void
+    {
+        $sql = "UPDATE empresas
+                SET ruc = :ruc_archivado,
+                    estado = 'INACTIVO',
+                    deleted_at = NOW(),
+                    updated_by = :updated_by
+                WHERE id = :id
+                  AND deleted_at IS NULL";
+
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute([
+            'ruc_archivado' => $rucArchivado,
+            'updated_by'    => $updatedBy,
+            'id'            => $id,
         ]);
     }
 }

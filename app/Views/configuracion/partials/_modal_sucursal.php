@@ -36,6 +36,7 @@ $tiposSucursal = isset($tiposSucursal) && is_array($tiposSucursal) ? $tiposSucur
                                 placeholder="PLANTA_02"
                                 required
                             >
+                            <div class="form-text small" id="sucCodigoHelp">Editable únicamente mientras no tenga almacenes vinculados.</div>
                             <div class="invalid-feedback" data-error-for="codigo"></div>
                         </div>
 

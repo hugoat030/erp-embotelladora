@@ -34,6 +34,7 @@ $icons = isset($icons) && is_array($icons) ? $icons : require dirname(__DIR__, 4
                                 placeholder="20600000001"
                                 required
                             >
+                            <div class="form-text small" id="empRucHelp">RUC peruano de 11 dígitos. Editable únicamente mientras no tenga sucursales, almacenes ni usuarios vinculados.</div>
                             <div class="invalid-feedback" data-error-for="ruc"></div>
                         </div>
 

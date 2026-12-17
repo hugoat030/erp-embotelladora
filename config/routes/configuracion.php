@@ -87,6 +87,10 @@ return [
             'handler'    => [EmpresaController::class, 'cambiarEstado'],
             'middleware' => $guardPost('configuracion.empresas.estado'),
         ],
+        '/configuracion/empresas/eliminar' => [
+            'handler'    => [EmpresaController::class, 'eliminar'],
+            'middleware' => $guardPost('configuracion.empresas.eliminar'),
+        ],
 
         // Sucursales
         '/configuracion/sucursales/crear' => [
@@ -101,6 +105,10 @@ return [
             'handler'    => [SucursalController::class, 'cambiarEstado'],
             'middleware' => $guardPost('configuracion.sucursales.estado'),
         ],
+        '/configuracion/sucursales/eliminar' => [
+            'handler'    => [SucursalController::class, 'eliminar'],
+            'middleware' => $guardPost('configuracion.sucursales.eliminar'),
+        ],
 
         // Almacenes
         '/configuracion/almacenes/crear' => [
@@ -114,6 +122,10 @@ return [
         '/configuracion/almacenes/estado' => [
             'handler'    => [AlmacenController::class, 'cambiarEstado'],
             'middleware' => $guardPost('configuracion.almacenes.estado'),
+        ],
+        '/configuracion/almacenes/eliminar' => [
+            'handler'    => [AlmacenController::class, 'eliminar'],
+            'middleware' => $guardPost('configuracion.almacenes.eliminar'),
         ],
     ],
 ];
