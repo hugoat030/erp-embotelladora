@@ -21,6 +21,7 @@ class AuditService
         'empresas'        => 'Empresas',
         'sucursales'      => 'Sucursales',
         'almacenes'       => 'Almacenes',
+        'terceros'        => 'Directorio de Terceros',
         'items'           => 'Ítems',
         'kardex'          => 'Kardex',
     ];
@@ -63,6 +64,11 @@ class AuditService
         'EDITAR_ALMACEN'            => ['etiqueta' => 'Edición de almacén', 'nivel' => 'info'],
         'CAMBIAR_ESTADO_ALMACEN'    => ['etiqueta' => 'Cambio de estado de almacén', 'nivel' => 'warning'],
         'ELIMINAR_ALMACEN'          => ['etiqueta' => 'Eliminación de almacén', 'nivel' => 'danger'],
+        'CREAR_TERCERO'             => ['etiqueta' => 'Creación de tercero', 'nivel' => 'success'],
+        'EDITAR_TERCERO'            => ['etiqueta' => 'Edición de tercero', 'nivel' => 'info'],
+        'ACTUALIZAR_ROLES_TERCERO'  => ['etiqueta' => 'Cambio de roles de tercero', 'nivel' => 'warning'],
+        'CAMBIAR_ESTADO_TERCERO'    => ['etiqueta' => 'Cambio de estado de tercero', 'nivel' => 'warning'],
+        'ELIMINAR_TERCERO'          => ['etiqueta' => 'Eliminación de tercero', 'nivel' => 'danger'],
     ];
 
     private AuditLogRepository $repository;
@@ -433,6 +439,25 @@ class AuditService
             $add = count(array_diff($despues, $antes));
             $rem = count(array_diff($antes, $despues));
             return sprintf('Total %d permisos (+%d agregados, -%d retirados)', count($despues), $add, $rem);
+        }
+
+        if ($accion === 'ACTUALIZAR_ROLES_TERCERO' && is_array($nuevo)) {
+            $doc = (string) ($nuevo['documento'] ?? '');
+            $act = is_array($nuevo['activados'] ?? null) ? array_map('strval', $nuevo['activados']) : [];
+            $des = is_array($nuevo['desactivados'] ?? null) ? array_map('strval', $nuevo['desactivados']) : [];
+            $partes = [];
+            if ($doc !== '') {
+                $partes[] = $doc;
+            }
+            if (!empty($act)) {
+                $partes[] = 'Activados: ' . implode(', ', $act);
+            }
+            if (!empty($des)) {
+                $partes[] = 'Desactivados: ' . implode(', ', $des);
+            }
+            if (!empty($partes)) {
+                return implode(' · ', $partes);
+            }
         }
 
         if ($accion === 'ACCESO_DENEGADO' && is_array($nuevo)) {

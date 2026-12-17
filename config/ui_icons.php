@@ -28,7 +28,16 @@ return [
     'kardex'           => 'bi bi-arrow-left-right',
     'envases'          => 'bi bi-droplet',
     'reportes'         => 'bi bi-file-earmark-bar-graph',
+    'terceros'         => 'bi bi-person-lines-fill',
     'mi_cuenta'        => 'bi bi-person-circle',
+
+    // Directorio de terceros y roles
+    'cliente'          => 'bi bi-person-check',
+    'proveedor'        => 'bi bi-truck',
+    'distribuidor'     => 'bi bi-diagram-3',
+    'empleado'         => 'bi bi-person-vcard',
+    'documento'        => 'bi bi-card-heading',
+    'ubicacion'        => 'bi bi-geo-alt',
 
     // Acciones CRUD y controles UI
     'crear'            => 'bi bi-plus-lg',

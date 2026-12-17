@@ -1,0 +1,163 @@
+/* ==========================================================================
+   ERP Embotelladora — Directorio de Terceros
+   Cumple 100% DESIGN_SYSTEM.md usando únicamente variables var(--erp-...)
+   ========================================================================== */
+
+.erp-terceros-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+    gap: var(--erp-space-3);
+    margin-bottom: var(--erp-space-2);
+}
+
+.erp-terceros-kpi-note {
+    font-size: var(--erp-font-size-xs);
+    color: var(--erp-text-muted);
+    margin-bottom: var(--erp-space-4);
+    display: flex;
+    align-items: center;
+    gap: var(--erp-space-1);
+}
+
+.erp-org-kpi-icon.is-warning {
+    background-color: var(--erp-warning-soft);
+    color: var(--erp-warning);
+}
+
+.erp-org-kpi-icon.is-secondary {
+    background-color: var(--erp-secondary-soft);
+    color: var(--erp-secondary);
+}
+
+.erp-badge-primary {
+    background-color: var(--erp-primary-soft);
+    color: var(--erp-primary);
+    border: 1px solid var(--erp-border-strong);
+}
+
+.erp-badge-secondary {
+    background-color: var(--erp-secondary-soft);
+    color: var(--erp-secondary);
+    border: 1px solid var(--erp-border-strong);
+}
+
+.erp-terceros-roles-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--erp-space-1);
+}
+
+.erp-terceros-role-badge {
+    font-weight: 600;
+    font-size: var(--erp-font-size-xs);
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+}
+
+.erp-terceros-filter-select {
+    width: auto;
+    min-width: 155px;
+}
+
+.erp-terceros-doc-meta {
+    font-size: var(--erp-font-size-xs);
+    color: var(--erp-text-muted);
+}
+
+.erp-terceros-contact-line {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    line-height: 1.35;
+}
+
+/* Modal de alta / edición de Terceros */
+.erp-tercero-section-title {
+    display: flex;
+    align-items: center;
+    gap: var(--erp-space-2);
+    font-size: var(--erp-font-size-sm);
+    font-weight: 700;
+    color: var(--erp-text-primary);
+    padding-bottom: var(--erp-space-2);
+    margin-bottom: var(--erp-space-3);
+    border-bottom: 1px solid var(--erp-border-color);
+}
+
+.erp-tercero-roles-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--erp-space-2);
+}
+
+.erp-tercero-role-card {
+    display: block;
+    cursor: pointer;
+    background-color: var(--erp-bg-surface);
+    border: 1px solid var(--erp-border-color);
+    border-radius: var(--erp-radius-md);
+    padding: var(--erp-space-3);
+    transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+    user-select: none;
+}
+
+.erp-tercero-role-card:hover {
+    border-color: var(--erp-border-strong);
+    background-color: var(--erp-bg-surface-alt);
+}
+
+.erp-tercero-role-card.is-selected {
+    border-color: var(--erp-primary);
+    background-color: var(--erp-primary-soft);
+}
+
+.erp-tercero-role-card.is-disabled {
+    opacity: 0.65;
+    cursor: not-allowed;
+    background-color: var(--erp-bg-surface-alt);
+    border-color: var(--erp-border-color);
+}
+
+.erp-tercero-role-desc {
+    font-size: var(--erp-font-size-xs);
+    color: var(--erp-text-secondary);
+    line-height: 1.35;
+    margin-top: 0.15rem;
+}
+
+.erp-tercero-inline-notice {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--erp-space-2);
+    font-size: var(--erp-font-size-xs);
+    color: var(--erp-text-primary);
+    background-color: var(--erp-info-soft);
+    border: 1px solid var(--erp-info-border);
+    border-radius: var(--erp-radius-md);
+    padding: var(--erp-space-2) var(--erp-space-3);
+}
+
+.erp-tercero-inline-notice.is-muted {
+    background-color: var(--erp-bg-surface-alt);
+    border-color: var(--erp-border-color);
+    color: var(--erp-text-secondary);
+}
+
+.erp-tercero-inline-notice.is-warning {
+    background-color: var(--erp-warning-soft);
+    border-color: var(--erp-warning-border);
+    color: var(--erp-warning);
+}
+
+.erp-tercero-inline-notice.is-success {
+    background-color: var(--erp-success-soft);
+    border-color: var(--erp-success-border);
+    color: var(--erp-success);
+}
+
+@media (max-width: 767.98px) {
+    .erp-tercero-roles-grid {
+        grid-template-columns: 1fr;
+    }
+}

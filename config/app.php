@@ -43,4 +43,16 @@ return [
         'soporte_correo'   => $_ENV['SUPPORT_EMAIL'] ?? 'soporte@embotelladora.local',
         'soporte_horario'  => $_ENV['SUPPORT_HOURS'] ?? 'Lunes a Sábado, 08:00 – 18:00',
     ],
+    'documento_lookup' => [
+        'enabled'            => filter_var($_ENV['DOC_LOOKUP_ENABLED'] ?? true, FILTER_VALIDATE_BOOLEAN),
+        'provider'           => strtolower(trim((string) ($_ENV['DOC_LOOKUP_PROVIDER'] ?? 'decolecta'))),
+        'base_url'           => rtrim(trim((string) ($_ENV['DOC_LOOKUP_BASE_URL'] ?? 'https://api.decolecta.com')), '/'),
+        'token'              => trim((string) ($_ENV['DOC_LOOKUP_TOKEN'] ?? '')),
+        'timeout'            => max(2, min(15, (int) ($_ENV['DOC_LOOKUP_TIMEOUT'] ?? 5))),
+        'connect_timeout'    => max(1, min(10, (int) ($_ENV['DOC_LOOKUP_CONNECT_TIMEOUT'] ?? 3))),
+        'ssl_verify'         => filter_var($_ENV['DOC_LOOKUP_SSL_VERIFY'] ?? true, FILTER_VALIDATE_BOOLEAN),
+        'cache_days_dni'     => max(0, (int) ($_ENV['DOC_LOOKUP_CACHE_DAYS_DNI'] ?? 30)),
+        'cache_days_ruc'     => max(0, (int) ($_ENV['DOC_LOOKUP_CACHE_DAYS_RUC'] ?? 7)),
+        'rate_limit_per_min' => max(1, (int) ($_ENV['DOC_LOOKUP_RATE_LIMIT_PER_MIN'] ?? 20)),
+    ],
 ];

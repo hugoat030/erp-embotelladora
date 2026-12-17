@@ -157,6 +157,18 @@ class SidebarService
                 ],
             ],
             [
+                'titulo' => 'DIRECTORIO',
+                'items'  => [
+                    [
+                        'etiqueta'       => 'Terceros',
+                        'ruta'           => '/directorio/terceros',
+                        'icono'          => 'terceros',
+                        'permiso'        => 'directorio.terceros.ver',
+                        'cargos_defecto' => ['ADMIN', 'ALMACEN', 'VENTAS'],
+                    ],
+                ],
+            ],
+            [
                 'titulo' => 'CONFIGURACIÓN',
                 'items'  => [
                     [

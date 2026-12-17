@@ -154,6 +154,7 @@ class AuditLogRepository extends BaseRepository
                                      'ELIMINAR_EMPRESA',
                                      'ELIMINAR_SUCURSAL',
                                      'ELIMINAR_ALMACEN',
+                                     'ELIMINAR_TERCERO',
                                      'RESETEAR_CLAVE_USUARIO',
                                      'GENERAR_ENLACE_RECUPERACION',
                                      'REVOCAR_SESIONES_USUARIO',

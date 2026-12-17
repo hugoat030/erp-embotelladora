@@ -41,6 +41,13 @@ class RbacPermisosSeeder extends AbstractSeed
             ['ALMACEN', 'Almacén', 'reportes', 'Reportes de Almacén', 'ver', 'Ver módulo', 'almacen.reportes.ver', 'Acceder al centro de reportes de inventario', 150],
             ['ALMACEN', 'Almacén', 'reportes', 'Reportes de Almacén', 'exportar', 'Exportar', 'almacen.reportes.exportar', 'Descargar reportes gerenciales PDF y Excel', 151],
 
+            // --- DIRECTORIO ---
+            ['DIRECTORIO', 'Directorio', 'terceros', 'Terceros', 'ver', 'Ver módulo', 'directorio.terceros.ver', 'Visualizar directorio unificado de clientes, proveedores, distribuidores y empleados', 180],
+            ['DIRECTORIO', 'Directorio', 'terceros', 'Terceros', 'crear', 'Crear', 'directorio.terceros.crear', 'Registrar nuevos terceros con roles múltiples y consultar padrón DNI/RUC', 181],
+            ['DIRECTORIO', 'Directorio', 'terceros', 'Terceros', 'editar', 'Editar', 'directorio.terceros.editar', 'Editar ficha de terceros y activar o desactivar sus roles', 182],
+            ['DIRECTORIO', 'Directorio', 'terceros', 'Terceros', 'estado', 'Activar / Desactivar', 'directorio.terceros.estado', 'Habilitar o inhabilitar registros del directorio de terceros', 183],
+            ['DIRECTORIO', 'Directorio', 'terceros', 'Terceros', 'eliminar', 'Eliminar', 'directorio.terceros.eliminar', 'Eliminar lógicamente terceros sin historial ni referencias operativas', 184],
+
             // --- CONFIGURACIÓN ---
             ['CONFIGURACION', 'Configuración', 'empresas', 'Empresas', 'ver', 'Ver módulo', 'configuracion.empresas.ver', 'Visualizar empresas registradas en el ERP', 200],
             ['CONFIGURACION', 'Configuración', 'empresas', 'Empresas', 'crear', 'Crear', 'configuracion.empresas.crear', 'Registrar nuevas empresas o razones sociales', 201],
@@ -130,6 +137,7 @@ class RbacPermisosSeeder extends AbstractSeed
                 'almacen.kardex.ver', 'almacen.kardex.crear', 'almacen.kardex.anular', 'almacen.kardex.exportar',
                 'almacen.envases.ver', 'almacen.envases.crear', 'almacen.envases.editar',
                 'almacen.reportes.ver', 'almacen.reportes.exportar',
+                'directorio.terceros.ver',
                 'configuracion.almacenes.ver',
             ],
             'PRODUCCION' => [
@@ -142,6 +150,7 @@ class RbacPermisosSeeder extends AbstractSeed
                 'almacen.stock.ver',
                 'almacen.envases.ver',
                 'almacen.reportes.ver',
+                'directorio.terceros.ver',
             ],
         ];
 
