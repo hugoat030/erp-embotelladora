@@ -8,14 +8,12 @@ $icons = isset($icons) && is_array($icons) ? $icons : require dirname(__DIR__, 3
 $puedeCrear = isset($tienePermiso) ? (bool) $tienePermiso('seguridad.cargos.crear') : false;
 $puedeEditar = isset($tienePermiso) ? (bool) $tienePermiso('seguridad.cargos.editar') : false;
 $puedePermisos = isset($tienePermiso) ? (bool) $tienePermiso('seguridad.cargos.permisos') : false;
-$puedeDuplicar = isset($tienePermiso) ? (bool) $tienePermiso('seguridad.cargos.duplicar') : false;
 $puedeEstado = isset($tienePermiso) ? (bool) $tienePermiso('seguridad.cargos.estado') : false;
 
 $permisosUi = [
     'crear'    => $puedeCrear,
     'editar'   => $puedeEditar,
     'permisos' => $puedePermisos,
-    'duplicar' => $puedeDuplicar,
     'estado'   => $puedeEstado,
 ];
 ?>
@@ -145,4 +143,3 @@ $permisosUi = [
 
 <?php require __DIR__ . '/partials/_modal_cargo.php'; ?>
 <?php require __DIR__ . '/partials/_modal_permisos.php'; ?>
-<?php require __DIR__ . '/partials/_modal_duplicar_cargo.php'; ?>

@@ -41,17 +41,6 @@ if (rootEl) {
     const inputCargoDesc = document.getElementById('cargo_descripcion');
     const btnGuardarCargo = document.getElementById('btnGuardarCargo');
 
-    // Modal Duplicar cargo
-    const modalDuplicarEl = document.getElementById('modalDuplicarCargo');
-    const modalDuplicar = modalDuplicarEl ? new window.bootstrap.Modal(modalDuplicarEl) : null;
-    const formDuplicar = document.getElementById('formDuplicarCargo');
-    const inputDupOrigenId = document.getElementById('dup_origen_id');
-    const dupOrigenNombre = document.getElementById('dupOrigenNombre');
-    const inputDupCodigo = document.getElementById('dup_codigo');
-    const inputDupNombre = document.getElementById('dup_nombre');
-    const inputDupDesc = document.getElementById('dup_descripcion');
-    const btnConfirmarDup = document.getElementById('btnConfirmarDuplicarCargo');
-
     // Modal Matriz de permisos
     const modalPermisosEl = document.getElementById('modalPermisosCargo');
     const modalPermisos = modalPermisosEl ? new window.bootstrap.Modal(modalPermisosEl) : null;
@@ -67,7 +56,6 @@ if (rootEl) {
     const btnLimpiarPermisos = document.getElementById('btnPermisosLimpiar');
 
     let cargoFormDirty = false;
-    let dupFormDirty = false;
     let matrizDirty = false;
     let matrizSoloLectura = false;
     let totalPermisosCatalogo = 0;
@@ -148,17 +136,14 @@ if (rootEl) {
     }
 
     bindModalUnsavedGuard(modalCargoEl, () => cargoFormDirty, () => { cargoFormDirty = false; });
-    bindModalUnsavedGuard(modalDuplicarEl, () => dupFormDirty, () => { dupFormDirty = false; });
     bindModalUnsavedGuard(modalPermisosEl, () => matrizDirty, () => { matrizDirty = false; });
 
     window.addEventListener('erp:force-close-modals', () => {
         cargoFormDirty = false;
-        dupFormDirty = false;
         matrizDirty = false;
     });
 
     formCargo?.addEventListener('input', () => { cargoFormDirty = true; });
-    formDuplicar?.addEventListener('input', () => { dupFormDirty = true; });
 
     // Tabla paginada desde servidor
     const tablaCargos = createServerTable({
@@ -211,14 +196,6 @@ if (rootEl) {
                 btns.push(`
                     <button type="button" class="btn btn-outline-secondary erp-seg-action-btn" data-action="editar" data-id="${id}" title="Editar cargo">
                         ${renderIcon('editar')}
-                    </button>
-                `);
-            }
-
-            if (perms.duplicar) {
-                btns.push(`
-                    <button type="button" class="btn btn-outline-secondary erp-seg-action-btn" data-action="duplicar" data-id="${id}" title="Duplicar cargo con sus permisos">
-                        ${renderIcon('duplicar')}
                     </button>
                 `);
             }
@@ -327,40 +304,6 @@ if (rootEl) {
         }
     });
 
-    // Guardar Duplicar Cargo
-    formDuplicar?.addEventListener('submit', async (event) => {
-        event.preventDefault();
-        clearFormErrors(formDuplicar);
-
-        const payload = {
-            origen_id: Number(inputDupOrigenId.value || 0),
-            codigo: inputDupCodigo.value.trim().toUpperCase(),
-            nombre: inputDupNombre.value.trim(),
-            descripcion: inputDupDesc.value.trim(),
-        };
-
-        setButtonBusy(btnConfirmarDup, true, 'Duplicando...');
-        try {
-            const res = await apiFetch(`${baseUrl}/seguridad/cargos/duplicar`, { method: 'POST', bodyJson: payload });
-            if (!res.ok) {
-                applyFormErrors(formDuplicar, res.errors);
-                if (!res.errors || Object.keys(res.errors).length === 0) {
-                    mostrarToast({ mensaje: res.message || 'No se pudo duplicar el cargo.', tipo: 'error' });
-                }
-                return;
-            }
-
-            dupFormDirty = false;
-            modalDuplicar?.hide();
-            mostrarToast({ mensaje: res.message || 'Cargo duplicado correctamente.', tipo: 'exito' });
-            await tablaCargos.reload();
-        } catch {
-            mostrarToast({ mensaje: 'Error de conexión al duplicar el cargo.', tipo: 'error' });
-        } finally {
-            setButtonBusy(btnConfirmarDup, false);
-        }
-    });
-
     // Delegación de acciones por fila
     tbody.addEventListener('click', async (event) => {
         const btn = event.target.closest('button[data-action]');
@@ -385,19 +328,6 @@ if (rootEl) {
             modalCargoTitleText.textContent = `Editar cargo — ${cargo.codigo}`;
             cargoFormDirty = false;
             modalCargo?.show();
-            return;
-        }
-
-        if (action === 'duplicar') {
-            formDuplicar.reset();
-            clearFormErrors(formDuplicar);
-            inputDupOrigenId.value = String(cargo.id);
-            dupOrigenNombre.textContent = `${cargo.nombre} (${cargo.codigo})`;
-            inputDupCodigo.value = `${cargo.codigo}_COPIA`.slice(0, 50);
-            inputDupNombre.value = `${cargo.nombre} (Copia)`.slice(0, 80);
-            inputDupDesc.value = cargo.descripcion ?? '';
-            dupFormDirty = false;
-            modalDuplicar?.show();
             return;
         }
 

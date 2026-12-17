@@ -32,7 +32,6 @@ class AuditService
         'LOGIN_BLOQUEADO'               => ['etiqueta' => 'Acceso rechazado (bloqueo)', 'nivel' => 'danger'],
         'ACCESO_DENEGADO'               => ['etiqueta' => 'Acceso denegado (403)', 'nivel' => 'danger'],
         'SESION_REVOCADA_EN_VIVO'       => ['etiqueta' => 'Sesión revocada en vivo', 'nivel' => 'danger'],
-        'EXCEPCION_PERMISO_EXPIRADA'    => ['etiqueta' => 'Excepción temporal expirada', 'nivel' => 'warning'],
         'LOGOUT'                        => ['etiqueta' => 'Cierre de sesión', 'nivel' => 'info'],
         'SESION_EXPIRADA'           => ['etiqueta' => 'Sesión expirada', 'nivel' => 'warning'],
         'LOGOUT_GLOBAL'             => ['etiqueta' => 'Cierre global de sesiones', 'nivel' => 'warning'],
@@ -40,12 +39,10 @@ class AuditService
         'ACTUALIZAR_BRANDING'       => ['etiqueta' => 'Actualización de Branding', 'nivel' => 'info'],
         'CREAR_CARGO'               => ['etiqueta' => 'Creación de cargo', 'nivel' => 'success'],
         'EDITAR_CARGO'              => ['etiqueta' => 'Edición de cargo', 'nivel' => 'info'],
-        'DUPLICAR_CARGO'            => ['etiqueta' => 'Duplicación de cargo', 'nivel' => 'success'],
         'ACTUALIZAR_PERMISOS_CARGO' => ['etiqueta' => 'Cambio de matriz RBAC', 'nivel' => 'warning'],
         'CAMBIAR_ESTADO_CARGO'      => ['etiqueta' => 'Cambio de estado de cargo', 'nivel' => 'warning'],
         'CREAR_USUARIO'             => ['etiqueta' => 'Creación de usuario', 'nivel' => 'success'],
         'EDITAR_USUARIO'                => ['etiqueta' => 'Edición de usuario', 'nivel' => 'info'],
-        'ACTUALIZAR_EXCEPCIONES_USUARIO' => ['etiqueta' => 'Excepciones RBAC de usuario', 'nivel' => 'warning'],
         'CAMBIAR_ESTADO_USUARIO'        => ['etiqueta' => 'Cambio de estado de usuario', 'nivel' => 'danger'],
         'RESETEAR_CLAVE_USUARIO'        => ['etiqueta' => 'Restablecimiento de clave', 'nivel' => 'warning'],
         'GENERAR_ENLACE_RECUPERACION'   => ['etiqueta' => 'Enlace de recuperación emitido', 'nivel' => 'warning'],
@@ -380,17 +377,11 @@ class AuditService
      */
     private static function construirResumenBreve(string $accion, ?array $anterior, ?array $nuevo): string
     {
-        if (in_array($accion, ['ACTUALIZAR_PERMISOS_CARGO', 'ACTUALIZAR_EXCEPCIONES_USUARIO'], true) && is_array($anterior) && is_array($nuevo)) {
+        if ($accion === 'ACTUALIZAR_PERMISOS_CARGO' && is_array($anterior) && is_array($nuevo)) {
             $antes = is_array($anterior['permisos'] ?? null) ? array_map('strval', $anterior['permisos']) : [];
             $despues = is_array($nuevo['permisos'] ?? null) ? array_map('strval', $nuevo['permisos']) : [];
             $add = count(array_diff($despues, $antes));
             $rem = count(array_diff($antes, $despues));
-            if ($accion === 'ACTUALIZAR_EXCEPCIONES_USUARIO') {
-                $usr = (string) ($nuevo['usuario'] ?? '');
-                $pCnt = is_array($nuevo['excepciones_permitir'] ?? null) ? count($nuevo['excepciones_permitir']) : 0;
-                $dCnt = is_array($nuevo['excepciones_denegar'] ?? null) ? count($nuevo['excepciones_denegar']) : 0;
-                return sprintf('@%s · Exc: +%d / -%d · Efectivos: %d (+%d/-%d)', $usr, $pCnt, $dCnt, count($despues), $add, $rem);
-            }
             return sprintf('Total %d permisos (+%d agregados, -%d retirados)', count($despues), $add, $rem);
         }
 

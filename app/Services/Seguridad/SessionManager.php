@@ -28,7 +28,7 @@ class SessionManager
     }
 
     /**
-     * Inicia sesión en PHP, carga roles múltiples + excepciones efectivas y registra el token en `user_sessions`.
+     * Inicia sesión en PHP, carga roles múltiples efectivos y registra el token en `user_sessions`.
      *
      * @param array<string, mixed> $user
      */
@@ -65,8 +65,8 @@ class SessionManager
     }
 
     /**
-     * Recalcula y sincroniza en `$_SESSION` los cargos activos, permisos efectivos,
-     * próxima caducidad temporal y alcance de almacenes físicos del usuario.
+     * Recalcula y sincroniza en `$_SESSION` los cargos activos, permisos efectivos
+     * y alcance de almacenes físicos del usuario.
      *
      * @return array<string, mixed>
      */
@@ -95,7 +95,6 @@ class SessionManager
         $_SESSION['user_es_admin']               = $contexto['es_admin'];
         $_SESSION['user_permissions']            = $contexto['permisos'];
         $_SESSION['user_permisos_version']       = max(1, $permisosVersion);
-        $_SESSION['user_permisos_next_expiry']   = $contexto['proxima_expiracion_ts'];
         $_SESSION['user_acceso_todos_almacenes'] = $accesoTodosAlmacenes;
         $_SESSION['user_almacen_ids']            = $almacenIds;
 
@@ -213,14 +212,12 @@ class SessionManager
             ];
         }
 
-        // Sincronizar matriz RBAC efectiva (multi-rol + excepciones + almacenes) en O(1)
-        // si cambió `usuarios.permisos_version` o venció alguna excepción temporal (`expira_at`)
+        // Sincronizar matriz RBAC efectiva (multi-rol + almacenes) en O(1)
+        // si cambió `usuarios.permisos_version`
         $usuarioId = (int) $registro['usuario_id'];
         $versionDb = max(1, (int) ($registro['usuario_permisos_version'] ?? 1));
         $versionSesion = (int) ($_SESSION['user_permisos_version'] ?? 0);
         $versionCambio = $versionSesion !== $versionDb;
-        $nextExpiry = isset($_SESSION['user_permisos_next_expiry']) ? (int) $_SESSION['user_permisos_next_expiry'] : 0;
-        $excepcionVencio = $nextExpiry > 0 && time() >= $nextExpiry;
         $accesoTodosAlmacenes = (bool) ($registro['acceso_todos_almacenes'] ?? true);
 
         $sesionIncompleta = !isset($_SESSION['user_permissions'])
@@ -230,23 +227,8 @@ class SessionManager
             || !isset($_SESSION['user_almacen_ids'])
             || !is_array($_SESSION['user_almacen_ids']);
 
-        if ($versionCambio || $excepcionVencio || $sesionIncompleta) {
-            $permisosAntes = is_array($_SESSION['user_permissions'] ?? null) ? $_SESSION['user_permissions'] : [];
-            $nuevoContexto = $this->refrescarContextoPermisosEnSesion($usuarioId, $versionDb, $accesoTodosAlmacenes);
-            if ($excepcionVencio) {
-                $this->auditLogger->registrar(
-                    'EXCEPCION_PERMISO_EXPIRADA',
-                    'usuarios',
-                    $usuarioId,
-                    ['permisos' => $permisosAntes],
-                    [
-                        'usuario'  => (string) $registro['usuario'],
-                        'permisos' => $nuevoContexto['permisos'],
-                    ],
-                    $usuarioId,
-                    (int) $registro['empresa_id']
-                );
-            }
+        if ($versionCambio || $sesionIncompleta) {
+            $this->refrescarContextoPermisosEnSesion($usuarioId, $versionDb, $accesoTodosAlmacenes);
         }
 
         $_SESSION['debe_cambiar_clave'] = (bool) ($registro['debe_cambiar_clave'] ?? false);
@@ -260,7 +242,7 @@ class SessionManager
             'session_id'         => (int) $registro['id'],
             'remaining_seconds'  => max(0, $timeoutSeconds - $transcurridos),
             'permisos_version'   => $versionDb,
-            'permisos_cambiaron' => $versionCambio || $excepcionVencio,
+            'permisos_cambiaron' => $versionCambio,
         ];
     }
 

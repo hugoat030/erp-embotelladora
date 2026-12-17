@@ -62,40 +62,6 @@ class CargoValidator
     }
 
     /**
-     * Valida la solicitud de duplicación de un cargo existente.
-     *
-     * @param array<string, mixed> $input
-     * @return array{
-     *     valid: bool,
-     *     data: array{origen_id: int, codigo: string, nombre: string, descripcion: ?string},
-     *     errors: array<string, string>,
-     *     message: ?string
-     * }
-     */
-    public function validateDuplicar(array $input): array
-    {
-        $origenId = (int) ($input['origen_id'] ?? 0);
-        $base = $this->validateGuardar($input, false);
-        $errors = $base['errors'];
-
-        if ($origenId <= 0) {
-            $errors['origen_id'] = 'Selecciona un cargo origen válido para duplicar.';
-        }
-
-        return [
-            'valid'   => empty($errors),
-            'data'    => [
-                'origen_id'   => $origenId,
-                'codigo'      => $base['data']['codigo'],
-                'nombre'      => $base['data']['nombre'],
-                'descripcion' => $base['data']['descripcion'],
-            ],
-            'errors'  => $errors,
-            'message' => empty($errors) ? null : (reset($errors) ?: 'Revisa los datos para duplicar el cargo.'),
-        ];
-    }
-
-    /**
      * Valida cambio de estado ACTIVO / INACTIVO.
      *
      * @param array<string, mixed> $input

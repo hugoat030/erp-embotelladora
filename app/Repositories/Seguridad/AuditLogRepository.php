@@ -148,7 +148,6 @@ class AuditLogRepository extends BaseRepository
                                 WHEN created_at >= :hace_7d_criticos
                                  AND accion IN (
                                      'ACTUALIZAR_PERMISOS_CARGO',
-                                     'ACTUALIZAR_EXCEPCIONES_USUARIO',
                                      'CAMBIAR_ESTADO_USUARIO',
                                      'CAMBIAR_ESTADO_CARGO',
                                      'RESETEAR_CLAVE_USUARIO',

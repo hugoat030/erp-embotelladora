@@ -14,7 +14,6 @@ $usuarioActualId = (int) ($usuarioActual['id'] ?? ($_SESSION['user_id'] ?? 0));
 /** @var callable(string): bool $tienePermiso */
 $puedeCrear = isset($tienePermiso) ? (bool) $tienePermiso('seguridad.usuarios.crear') : false;
 $puedeEditar = isset($tienePermiso) ? (bool) $tienePermiso('seguridad.usuarios.editar') : false;
-$puedePermisos = isset($tienePermiso) ? (bool) $tienePermiso('seguridad.usuarios.permisos') : false;
 $puedeEstado = isset($tienePermiso) ? (bool) $tienePermiso('seguridad.usuarios.estado') : false;
 $puedeReset = isset($tienePermiso) ? (bool) $tienePermiso('seguridad.usuarios.reset_clave') : false;
 $puedeCerrarSesiones = isset($tienePermiso) ? (bool) $tienePermiso('seguridad.usuarios.cerrar_sesiones') : false;
@@ -22,7 +21,6 @@ $puedeCerrarSesiones = isset($tienePermiso) ? (bool) $tienePermiso('seguridad.us
 $permisosUi = [
     'crear'           => $puedeCrear,
     'editar'          => $puedeEditar,
-    'permisos'        => $puedePermisos,
     'estado'          => $puedeEstado,
     'reset_clave'     => $puedeReset,
     'cerrar_sesiones' => $puedeCerrarSesiones,
@@ -41,7 +39,7 @@ $permisosUi = [
                 Usuarios y Accesos
             </h1>
             <p class="small text-secondary mb-0">
-                Administra cuentas del personal, asigna uno o más roles RBAC, define excepciones individuales y controla sesiones activas.
+                Administra cuentas del personal, asigna uno o más roles RBAC y controla sesiones activas.
             </p>
         </div>
 
@@ -175,6 +173,5 @@ $permisosUi = [
 </div>
 
 <?php require __DIR__ . '/partials/_modal_usuario.php'; ?>
-<?php require __DIR__ . '/partials/_modal_permisos_usuario.php'; ?>
 <?php require __DIR__ . '/partials/_modal_reset_clave.php'; ?>
 <?php require __DIR__ . '/partials/_modal_enlace_activacion.php'; ?>

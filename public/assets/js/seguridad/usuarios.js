@@ -1,5 +1,5 @@
 /**
- * Módulo Seguridad — Administración de Usuarios, Roles Múltiples, Excepciones RBAC y Control de Sesiones.
+ * Módulo Seguridad — Administración de Usuarios, Roles Múltiples y Control de Sesiones.
  */
 import { apiFetch } from '../core/api.js';
 import { getIconClass, renderIcon } from '../core/icons.js';
@@ -55,26 +55,6 @@ if (rootEl) {
     const usrAlmacenesBox = document.getElementById('usrAlmacenesBox');
     const btnGuardarUsuario = document.getElementById('btnGuardarUsuario');
 
-    // Modal Excepciones individuales RBAC
-    const modalExcEl = document.getElementById('modalPermisosUsuario');
-    const modalExc = modalExcEl ? new window.bootstrap.Modal(modalExcEl) : null;
-    const inputExcUsuarioId = document.getElementById('exc_usuario_id');
-    const excUsrNombre = document.getElementById('excUsrNombre');
-    const excUsrSubtitulo = document.getElementById('excUsrSubtitulo');
-    const excAdminProtegidoAviso = document.getElementById('excAdminProtegidoAviso');
-    const excBadgeEfectivos = document.getElementById('excBadgeEfectivos');
-    const excBadgeHeredados = document.getElementById('excBadgeHeredados');
-    const excBadgePermitir = document.getElementById('excBadgePermitir');
-    const excBadgeDenegar = document.getElementById('excBadgeDenegar');
-    const excBadgeTemporales = document.getElementById('excBadgeTemporales');
-    const excSoloExcepcionesToggle = document.getElementById('excSoloExcepcionesToggle');
-    const btnExcRestablecerTodo = document.getElementById('btnExcRestablecerTodo');
-    const inputExcMotivo = document.getElementById('exc_motivo');
-    const inputExcExpiraAt = document.getElementById('exc_expira_at');
-    const btnExcAplicarVigenciaTodas = document.getElementById('btnExcAplicarVigenciaTodas');
-    const excMatrizContainer = document.getElementById('excMatrizContainer');
-    const btnGuardarExcepciones = document.getElementById('btnGuardarExcepcionesUsuario');
-
     // Modal Generar enlace de recuperación
     const modalResetEl = document.getElementById('modalResetClave');
     const modalReset = modalResetEl ? new window.bootstrap.Modal(modalResetEl) : null;
@@ -102,27 +82,7 @@ if (rootEl) {
 
     let usuarioFormDirty = false;
     let resetFormDirty = false;
-    let excFormDirty = false;
     let homonimoTimer = null;
-
-    // Estado en memoria de la matriz tri-estado del usuario abierto
-    let excModulosData = [];
-    const excStateByPermId = new Map();  // permId -> 'HEREDADO' | 'PERMITIR' | 'DENEGAR'
-    const excExpiryByPermId = new Map(); // permId -> 'YYYY-MM-DDTHH:MM' | ''
-    const excMetaByPermId = new Map();   // permId -> permiso object + resourceKey
-
-    function toDatetimeLocalValue(dateObj) {
-        const pad = (n) => String(n).padStart(2, '0');
-        return `${dateObj.getFullYear()}-${pad(dateObj.getMonth() + 1)}-${pad(dateObj.getDate())}T${pad(dateObj.getHours())}:${pad(dateObj.getMinutes())}`;
-    }
-
-    function formatearExpiracionUi(isoLocal) {
-        if (!isoLocal || !isoLocal.includes('T')) return '';
-        const [fecha, hora] = isoLocal.split('T');
-        const [y, m, d] = fecha.split('-');
-        if (!y || !m || !d) return isoLocal;
-        return `${d}/${m}/${y} ${(hora || '').slice(0, 5)}`;
-    }
 
     function parseJsonSafe(raw, fallback) {
         try {
@@ -317,19 +277,16 @@ if (rootEl) {
 
     bindModalUnsavedGuard(modalUsuarioEl, () => usuarioFormDirty, () => { usuarioFormDirty = false; });
     bindModalUnsavedGuard(modalResetEl, () => resetFormDirty, () => { resetFormDirty = false; });
-    bindModalUnsavedGuard(modalExcEl, () => excFormDirty, () => { excFormDirty = false; });
 
     // Si la sesión expira o se revocan permisos en vivo, liberar guards para cerrar modales sin bloqueo
     window.addEventListener('erp:force-close-modals', () => {
         usuarioFormDirty = false;
         resetFormDirty = false;
-        excFormDirty = false;
     });
 
     formUsuario?.addEventListener('input', () => { usuarioFormDirty = true; });
     formUsuario?.addEventListener('change', () => { usuarioFormDirty = true; });
     formReset?.addEventListener('input', () => { resetFormDirty = true; });
-    inputExcMotivo?.addEventListener('input', () => { excFormDirty = true; });
 
     // ---------- Multi-rol en Modal Usuario ----------
     function syncCargoPrincipalOptions(preferredPrincipalId = null) {
@@ -551,15 +508,6 @@ if (rootEl) {
                 }).join('')
                 : `<span class="badge bg-light text-secondary border">${escapeHtml(item.cargo_nombre || 'Sin rol')}</span>`;
 
-            const excPermitir = Number(item.excepciones_permitir ?? 0);
-            const excDenegar = Number(item.excepciones_denegar ?? 0);
-            const excTemporales = Number(item.excepciones_temporales ?? 0);
-            const excTotal = Number(item.excepciones_total ?? 0);
-            const excTempSuffix = excTemporales > 0 ? ` · ${renderIcon('reloj')}${excTemporales}` : '';
-            const excBadgeHtml = excTotal > 0
-                ? `<span class="badge erp-badge-warning erp-mono mt-1" title="Excepciones individuales (+${excPermitir} permitir / -${excDenegar} denegar${excTemporales > 0 ? `, ${excTemporales} temporal(es)` : ''})">${renderIcon('permisos', 'me-1')}+${excPermitir} / -${excDenegar} exc.${excTempSuffix}</span>`
-                : '';
-
             const contactoParts = [];
             if (item.correo) {
                 contactoParts.push(`<div>${renderIcon('correo', 'text-secondary me-1')}${escapeHtml(item.correo)}</div>`);
@@ -580,13 +528,6 @@ if (rootEl) {
                 btns.push(`
                     <button type="button" class="btn btn-outline-primary erp-seg-action-btn" data-action="editar" data-id="${id}" title="Editar usuario y roles">
                         ${renderIcon('editar')}
-                    </button>
-                `);
-            }
-            if (perms.permisos) {
-                btns.push(`
-                    <button type="button" class="btn btn-outline-info erp-seg-action-btn" data-action="permisos" data-id="${id}" title="Excepciones individuales de permisos">
-                        ${renderIcon('permisos')}
                     </button>
                 `);
             }
@@ -641,7 +582,7 @@ if (rootEl) {
                     </td>
                     <td>
                         <div class="erp-roles-pills-wrap">${rolesBadgesHtml}</div>
-                        <div class="d-flex flex-wrap gap-1">${alcanceHtml}${excBadgeHtml}</div>
+                        <div class="d-flex flex-wrap gap-1">${alcanceHtml}</div>
                     </td>
                     <td>${contactoHtml}</td>
                     <td class="erp-mono small text-secondary">${escapeHtml(item.ultimo_acceso_ui)}</td>
@@ -738,368 +679,6 @@ if (rootEl) {
         }
     });
 
-    // ---------- Modal Excepciones Individuales (Tri-Estado) ----------
-    function calcularEfectivoLocal(permMeta) {
-        const pid = Number(permMeta.id);
-        const state = excStateByPermId.get(pid) || 'HEREDADO';
-        const verMeta = excMetaByPermId.get(permMeta.verId);
-        const verState = verMeta ? (excStateByPermId.get(Number(verMeta.id)) || 'HEREDADO') : 'HEREDADO';
-
-        // Cascada: si el `.ver` del recurso está explícitamente DENEGAR, todo el recurso queda bloqueado
-        if (verMeta && verState === 'DENEGAR') {
-            return { efectivo: false, cascadedDeny: permMeta.accion !== 'ver' };
-        }
-        if (state === 'DENEGAR') {
-            return { efectivo: false, cascadedDeny: false };
-        }
-        if (state === 'PERMITIR') {
-            return { efectivo: true, cascadedDeny: false };
-        }
-        return { efectivo: Boolean(permMeta.heredado), cascadedDeny: false };
-    }
-
-    function renderMatrizExcepciones() {
-        if (!excMatrizContainer) return;
-        const soloExc = Boolean(excSoloExcepcionesToggle?.checked);
-
-        let totalEfectivos = 0;
-        let totalHeredados = 0;
-        let totalPermitir = 0;
-        let totalDenegar = 0;
-        let totalTemporales = 0;
-
-        for (const meta of excMetaByPermId.values()) {
-            const pid = Number(meta.id);
-            if (meta.heredado) totalHeredados += 1;
-            const st = excStateByPermId.get(pid) || 'HEREDADO';
-            if (st === 'PERMITIR') totalPermitir += 1;
-            if (st === 'DENEGAR') totalDenegar += 1;
-            if (st !== 'HEREDADO' && (excExpiryByPermId.get(pid) || '') !== '') {
-                totalTemporales += 1;
-            }
-            if (calcularEfectivoLocal(meta).efectivo) totalEfectivos += 1;
-        }
-
-        if (excBadgeEfectivos) excBadgeEfectivos.textContent = `${totalEfectivos} efectivos`;
-        if (excBadgeHeredados) excBadgeHeredados.textContent = `${totalHeredados} por rol`;
-        if (excBadgePermitir) excBadgePermitir.textContent = `+${totalPermitir} permitir`;
-        if (excBadgeDenegar) excBadgeDenegar.textContent = `-${totalDenegar} denegar`;
-        if (excBadgeTemporales) {
-            excBadgeTemporales.textContent = `${totalTemporales} temp.`;
-            excBadgeTemporales.classList.toggle('d-none', totalTemporales === 0);
-        }
-
-        const modulosHtml = excModulosData.map((mod) => {
-            const recursosHtml = (mod.recursos ?? []).map((rec) => {
-                const permisosFiltrados = (rec.permisos ?? []).filter((p) => {
-                    if (!soloExc) return true;
-                    const st = excStateByPermId.get(Number(p.id)) || 'HEREDADO';
-                    return st !== 'HEREDADO';
-                });
-
-                if (permisosFiltrados.length === 0) {
-                    return '';
-                }
-
-                const cardsHtml = permisosFiltrados.map((p) => {
-                    const pid = Number(p.id);
-                    const meta = excMetaByPermId.get(pid);
-                    const st = excStateByPermId.get(pid) || 'HEREDADO';
-                    const { efectivo, cascadedDeny } = calcularEfectivoLocal(meta);
-                    const rolesOrigen = Array.isArray(p.roles_origen) ? p.roles_origen : [];
-                    const origenTxt = rolesOrigen.length > 0
-                        ? `Heredado de: ${rolesOrigen.join(', ')}`
-                        : 'No otorgado por sus roles';
-
-                    const cardClasses = [
-                        'erp-exc-card',
-                        st === 'PERMITIR' ? 'is-state-permitir' : '',
-                        st === 'DENEGAR' ? 'is-state-denegar' : '',
-                        cascadedDeny ? 'is-cascaded-deny' : '',
-                    ].filter(Boolean).join(' ');
-
-                    const badgeFinal = efectivo
-                        ? `<span class="badge erp-badge-success">${renderIcon('activo', 'me-1')}Sí</span>`
-                        : `<span class="badge erp-badge-danger">${renderIcon('inactivo', 'me-1')}No</span>`;
-
-                    const denyDisabled = p.bloqueado_denegar ? 'disabled title="Permiso crítico protegido (Anti-Lockout)"' : '';
-                    const expiraVal = st !== 'HEREDADO' ? (excExpiryByPermId.get(pid) || '') : '';
-                    const expiraHtml = expiraVal !== ''
-                        ? `<div class="d-flex align-items-center justify-content-between gap-1 small mt-1">
-                               <span class="badge erp-badge-warning erp-mono">${renderIcon('reloj', 'me-1')}Hasta ${escapeHtml(formatearExpiracionUi(expiraVal))}</span>
-                               <button type="button" class="btn btn-link btn-sm p-0 text-secondary text-decoration-none" data-exc-clear-exp="${pid}" title="Convertir en permanente">${renderIcon('cerrar')}</button>
-                           </div>`
-                        : '';
-
-                    return `
-                        <div class="${cardClasses}" title="${escapeHtml(p.descripcion || p.codigo)}">
-                            <div class="erp-exc-card-head">
-                                <span class="erp-exc-title">${escapeHtml(p.accion_nombre)}</span>
-                                ${badgeFinal}
-                            </div>
-                            <div class="erp-exc-origin">${escapeHtml(origenTxt)}</div>
-                            <div class="erp-exc-tri-group" role="group" aria-label="Excepción para ${escapeHtml(p.codigo)}">
-                                <button type="button" class="erp-exc-tri-btn ${st === 'HEREDADO' ? 'is-active-heredado' : ''}" data-exc-perm="${pid}" data-exc-val="HEREDADO">
-                                    Heredado
-                                </button>
-                                <button type="button" class="erp-exc-tri-btn ${st === 'PERMITIR' ? 'is-active-permitir' : ''}" data-exc-perm="${pid}" data-exc-val="PERMITIR">
-                                    + Permitir
-                                </button>
-                                <button type="button" class="erp-exc-tri-btn ${st === 'DENEGAR' ? 'is-active-denegar' : ''}" data-exc-perm="${pid}" data-exc-val="DENEGAR" ${denyDisabled}>
-                                    − Denegar
-                                </button>
-                            </div>
-                            ${expiraHtml}
-                        </div>
-                    `;
-                }).join('');
-
-                return `
-                    <div class="erp-perm-resource-row">
-                        <div>
-                            <div class="erp-perm-resource-name">${escapeHtml(rec.nombre)}</div>
-                        </div>
-                        <div class="erp-exc-grid">${cardsHtml}</div>
-                    </div>
-                `;
-            }).filter(Boolean).join('');
-
-            if (recursosHtml === '') {
-                return '';
-            }
-
-            return `
-                <section class="erp-perm-module-card">
-                    <header class="erp-perm-module-header">
-                        <div class="erp-perm-module-title">
-                            ${renderIcon('seguridad', 'text-primary')}
-                            <span>${escapeHtml(mod.nombre)}</span>
-                        </div>
-                    </header>
-                    <div>${recursosHtml}</div>
-                </section>
-            `;
-        }).filter(Boolean).join('');
-
-        excMatrizContainer.innerHTML = modulosHtml !== ''
-            ? modulosHtml
-            : '<div class="erp-table-state py-4 text-secondary small">No hay excepciones activas para mostrar con el filtro actual.</div>';
-    }
-
-    async function abrirModalExcepciones(usuarioId) {
-        if (!modalExc || !excMatrizContainer) return;
-        excFormDirty = false;
-        inputExcUsuarioId.value = String(usuarioId);
-        if (inputExcMotivo) inputExcMotivo.value = '';
-        if (inputExcExpiraAt) inputExcExpiraAt.value = '';
-        if (excSoloExcepcionesToggle) excSoloExcepcionesToggle.checked = false;
-        excAdminProtegidoAviso?.classList.add('d-none');
-        excUsrNombre.textContent = 'Cargando...';
-        excUsrSubtitulo.innerHTML = '';
-        excMatrizContainer.innerHTML = `
-            <div class="erp-table-state">
-                <span class="fs-4 text-primary">${renderIcon('cargando', 'erp-spin')}</span>
-                <div class="small text-secondary mt-2">Cargando matriz de excepciones individuales...</div>
-            </div>
-        `;
-        modalExc.show();
-
-        try {
-            const res = await apiFetch(`${baseUrl}/seguridad/usuarios/permisos?id=${usuarioId}`, { method: 'GET' });
-            if (!res.ok) {
-                excMatrizContainer.innerHTML = `<div class="alert alert-danger mb-0">${escapeHtml(res.message || 'No se pudo cargar la matriz.')}</div>`;
-                return;
-            }
-
-            const usr = res.data.usuario ?? {};
-            const modulos = Array.isArray(res.data.modulos) ? res.data.modulos : [];
-            excModulosData = modulos;
-            excStateByPermId.clear();
-            excExpiryByPermId.clear();
-            excMetaByPermId.clear();
-
-            modulos.forEach((mod) => {
-                (mod.recursos ?? []).forEach((rec) => {
-                    const verItem = (rec.permisos ?? []).find((p) => p.accion === 'ver');
-                    const verId = verItem ? Number(verItem.id) : 0;
-                    const recKey = `${mod.codigo}.${rec.codigo}`;
-                    (rec.permisos ?? []).forEach((p) => {
-                        const pid = Number(p.id);
-                        excStateByPermId.set(pid, p.excepcion || 'HEREDADO');
-                        excExpiryByPermId.set(pid, p.expira_at || '');
-                        excMetaByPermId.set(pid, { ...p, verId, recKey });
-                    });
-                });
-            });
-
-            excUsrNombre.textContent = `${usr.nombre_completo || ''} (@${usr.usuario || ''})`;
-            const rolesBadges = (usr.cargos ?? []).map((c) =>
-                `<span class="badge ${c.es_principal ? 'erp-badge-info' : 'bg-light text-dark border'}">${escapeHtml(c.nombre)}</span>`
-            ).join('');
-            excUsrSubtitulo.innerHTML = `<span>Roles actuales:</span>${rolesBadges || '<span class="text-muted">Sin roles</span>'}`;
-            excAdminProtegidoAviso?.classList.toggle('d-none', !res.data.proteger_admin_core);
-
-            renderMatrizExcepciones();
-        } catch {
-            excMatrizContainer.innerHTML = '<div class="alert alert-danger mb-0">Error de conexión al cargar las excepciones.</div>';
-        }
-    }
-
-    excMatrizContainer?.addEventListener('click', (event) => {
-        const clearExpBtn = event.target.closest('button[data-exc-clear-exp]');
-        if (clearExpBtn) {
-            const pid = Number(clearExpBtn.dataset.excClearExp);
-            excExpiryByPermId.set(pid, '');
-            excFormDirty = true;
-            renderMatrizExcepciones();
-            return;
-        }
-
-        const btn = event.target.closest('button[data-exc-perm]');
-        if (!btn || btn.disabled) return;
-
-        const pid = Number(btn.dataset.excPerm);
-        const nextVal = String(btn.dataset.excVal || 'HEREDADO');
-        const meta = excMetaByPermId.get(pid);
-        if (!meta) return;
-
-        const prevVal = excStateByPermId.get(pid) || 'HEREDADO';
-        if (prevVal === nextVal) return;
-
-        const vigenciaActual = inputExcExpiraAt ? inputExcExpiraAt.value.trim() : '';
-        excStateByPermId.set(pid, nextVal);
-        if (nextVal === 'HEREDADO') {
-            excExpiryByPermId.set(pid, '');
-        } else {
-            excExpiryByPermId.set(pid, vigenciaActual);
-        }
-
-        // Coherencia: permitir acción hija habilita `.ver` si no era heredado o si estaba denegado
-        if (nextVal === 'PERMITIR' && meta.accion !== 'ver' && meta.verId > 0) {
-            const verMeta = excMetaByPermId.get(meta.verId);
-            const verState = excStateByPermId.get(meta.verId) || 'HEREDADO';
-            if (verMeta && (verState === 'DENEGAR' || (!verMeta.heredado && verState === 'HEREDADO'))) {
-                excStateByPermId.set(meta.verId, 'PERMITIR');
-                excExpiryByPermId.set(meta.verId, vigenciaActual);
-            }
-        }
-
-        // Coherencia: denegar `.ver` quita cualquier `PERMITIR` explícito de sus acciones hijas
-        if (nextVal === 'DENEGAR' && meta.accion === 'ver') {
-            for (const other of excMetaByPermId.values()) {
-                if (other.recKey === meta.recKey && Number(other.id) !== pid) {
-                    if (excStateByPermId.get(Number(other.id)) === 'PERMITIR') {
-                        excStateByPermId.set(Number(other.id), 'HEREDADO');
-                        excExpiryByPermId.set(Number(other.id), '');
-                    }
-                }
-            }
-        }
-
-        excFormDirty = true;
-        renderMatrizExcepciones();
-    });
-
-    // Presets rápidos de vigencia temporal
-    modalExcEl?.querySelectorAll('button[data-exc-preset]').forEach((presetBtn) => {
-        presetBtn.addEventListener('click', () => {
-            if (!inputExcExpiraAt) return;
-            const preset = presetBtn.dataset.excPreset;
-            if (preset === 'permanente') {
-                inputExcExpiraAt.value = '';
-                return;
-            }
-            const target = new Date();
-            if (preset === '24h') {
-                target.setHours(target.getHours() + 24);
-            } else if (preset === '7d') {
-                target.setDate(target.getDate() + 7);
-            }
-            inputExcExpiraAt.value = toDatetimeLocalValue(target);
-        });
-    });
-
-    btnExcAplicarVigenciaTodas?.addEventListener('click', () => {
-        const vigencia = inputExcExpiraAt ? inputExcExpiraAt.value.trim() : '';
-        let aplicadas = 0;
-        for (const [pid, st] of excStateByPermId.entries()) {
-            if (st === 'PERMITIR' || st === 'DENEGAR') {
-                excExpiryByPermId.set(pid, vigencia);
-                aplicadas += 1;
-            }
-        }
-        if (aplicadas > 0) {
-            excFormDirty = true;
-            renderMatrizExcepciones();
-            mostrarToast({
-                mensaje: vigencia !== ''
-                    ? `Vigencia aplicada a ${aplicadas} excepción(es) activa(s).`
-                    : `${aplicadas} excepción(es) marcada(s) como permanentes.`,
-                tipo: 'info',
-            });
-        }
-    });
-
-    excSoloExcepcionesToggle?.addEventListener('change', renderMatrizExcepciones);
-
-    btnExcRestablecerTodo?.addEventListener('click', () => {
-        let cambio = false;
-        for (const [pid, st] of excStateByPermId.entries()) {
-            if (st !== 'HEREDADO') {
-                excStateByPermId.set(pid, 'HEREDADO');
-                excExpiryByPermId.set(pid, '');
-                cambio = true;
-            }
-        }
-        if (cambio) {
-            excFormDirty = true;
-            renderMatrizExcepciones();
-        }
-    });
-
-    btnGuardarExcepciones?.addEventListener('click', async () => {
-        const usuarioId = Number(inputExcUsuarioId?.value || 0);
-        if (usuarioId <= 0) return;
-
-        const excepciones = [];
-        for (const [pid, tipo] of excStateByPermId.entries()) {
-            if (tipo === 'PERMITIR' || tipo === 'DENEGAR') {
-                const expiraAt = (excExpiryByPermId.get(pid) || '').trim();
-                excepciones.push({
-                    permiso_id: pid,
-                    tipo,
-                    expira_at: expiraAt !== '' ? expiraAt : null,
-                });
-            }
-        }
-
-        setButtonBusy(btnGuardarExcepciones, true, 'Guardando...');
-        try {
-            const res = await apiFetch(`${baseUrl}/seguridad/usuarios/permisos`, {
-                method: 'POST',
-                bodyJson: {
-                    usuario_id: usuarioId,
-                    excepciones,
-                    motivo: inputExcMotivo ? inputExcMotivo.value.trim() : '',
-                },
-            });
-
-            if (!res.ok) {
-                mostrarToast({ mensaje: res.message || 'No se pudieron guardar las excepciones.', tipo: 'error' });
-                return;
-            }
-
-            excFormDirty = false;
-            modalExc?.hide();
-            mostrarToast({ mensaje: res.message || 'Excepciones guardadas correctamente.', tipo: 'exito' });
-            await tablaUsuarios.reload();
-        } catch {
-            mostrarToast({ mensaje: 'Error de conexión al guardar las excepciones.', tipo: 'error' });
-        } finally {
-            setButtonBusy(btnGuardarExcepciones, false);
-        }
-    });
-
     // ---------- Generar enlace de recuperación ----------
     formReset?.addEventListener('submit', async (event) => {
         event.preventDefault();
@@ -1173,11 +752,6 @@ if (rootEl) {
             usuarioFormDirty = false;
             modalUsuario?.show();
             void consultarHomonimos();
-            return;
-        }
-
-        if (action === 'permisos') {
-            await abrirModalExcepciones(id);
             return;
         }
 

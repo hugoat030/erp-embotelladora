@@ -135,34 +135,6 @@ class CargoController
         }
     }
 
-    public function duplicar(): void
-    {
-        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
-        $actorId = (int) ($_SESSION['user_id'] ?? 0);
-        $input = $this->obtenerEntradaJsonOForm();
-
-        $validator = new CargoValidator();
-        $validation = $validator->validateDuplicar($input);
-
-        if (!$validation['valid']) {
-            Response::json(false, $validation['message'] ?? 'Revisa los datos ingresados.', [], $validation['errors'], null, 422);
-        }
-
-        try {
-            $service = new CargoService();
-            $resultado = $service->duplicar($empresaId, $validation['data'], $actorId);
-
-            if (!$resultado['ok']) {
-                Response::json(false, $resultado['message'], [], $resultado['errors'], null, 422);
-            }
-
-            Response::json(true, $resultado['message'], $resultado['data'], [], null, 201);
-        } catch (Throwable $e) {
-            $this->logError('Error al duplicar cargo: ' . $e->getMessage());
-            Response::json(false, 'No se pudo duplicar el cargo en este momento.', [], [], null, 500);
-        }
-    }
-
     public function guardarPermisos(): void
     {
         $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);

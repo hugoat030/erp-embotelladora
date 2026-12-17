@@ -80,10 +80,6 @@ return [
             'handler'    => [UsuarioController::class, 'verificarHomonimos'],
             'middleware' => $guardGet('seguridad.usuarios.ver'),
         ],
-        '/seguridad/usuarios/permisos' => [
-            'handler'    => [UsuarioController::class, 'obtenerExcepciones'],
-            'middleware' => $guardGet('seguridad.usuarios.permisos'),
-        ],
 
         // Auditoría Forense (solo lectura + exportación)
         '/seguridad/auditoria' => [
@@ -138,10 +134,6 @@ return [
             'handler'    => [CargoController::class, 'editar'],
             'middleware' => $guardPost('seguridad.cargos.editar'),
         ],
-        '/seguridad/cargos/duplicar' => [
-            'handler'    => [CargoController::class, 'duplicar'],
-            'middleware' => $guardPost('seguridad.cargos.duplicar'),
-        ],
         '/seguridad/cargos/permisos' => [
             'handler'    => [CargoController::class, 'guardarPermisos'],
             'middleware' => $guardPost('seguridad.cargos.permisos'),
@@ -159,10 +151,6 @@ return [
         '/seguridad/usuarios/editar' => [
             'handler'    => [UsuarioController::class, 'editar'],
             'middleware' => $guardPost('seguridad.usuarios.editar'),
-        ],
-        '/seguridad/usuarios/permisos' => [
-            'handler'    => [UsuarioController::class, 'guardarExcepciones'],
-            'middleware' => $guardPost('seguridad.usuarios.permisos'),
         ],
         '/seguridad/usuarios/estado' => [
             'handler'    => [UsuarioController::class, 'cambiarEstado'],

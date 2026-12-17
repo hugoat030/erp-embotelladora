@@ -92,52 +92,6 @@ class UsuarioRolPermisoRepository extends BaseRepository
     }
 
     /**
-     * Carga en bloque (sin N+1) el resumen de excepciones individuales vigentes por usuario.
-     *
-     * @param array<int, int> $usuarioIds
-     * @return array<int, array{permitir: int, denegar: int, temporales: int, total: int}>
-     */
-    public function obtenerResumenExcepcionesPorUsuarios(array $usuarioIds): array
-    {
-        $ids = array_values(array_unique(array_filter(array_map('intval', $usuarioIds), static fn (int $id): bool => $id > 0)));
-        if (empty($ids)) {
-            return [];
-        }
-
-        $ahora = date('Y-m-d H:i:s');
-        $placeholders = implode(', ', array_fill(0, count($ids), '?'));
-        $sql = "SELECT
-                    usuario_id,
-                    SUM(CASE WHEN tipo = 'PERMITIR' THEN 1 ELSE 0 END) AS permitir,
-                    SUM(CASE WHEN tipo = 'DENEGAR' THEN 1 ELSE 0 END) AS denegar,
-                    SUM(CASE WHEN expira_at IS NOT NULL THEN 1 ELSE 0 END) AS temporales,
-                    COUNT(*) AS total
-                FROM usuario_permisos
-                WHERE usuario_id IN ({$placeholders})
-                  AND (expira_at IS NULL OR expira_at > ?)
-                GROUP BY usuario_id";
-
-        $stmt = $this->pdo->prepare($sql);
-        foreach ($ids as $index => $uid) {
-            $stmt->bindValue($index + 1, $uid, PDO::PARAM_INT);
-        }
-        $stmt->bindValue(count($ids) + 1, $ahora);
-        $stmt->execute();
-
-        $resumen = [];
-        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
-            $resumen[(int) $row['usuario_id']] = [
-                'permitir'   => (int) ($row['permitir'] ?? 0),
-                'denegar'    => (int) ($row['denegar'] ?? 0),
-                'temporales' => (int) ($row['temporales'] ?? 0),
-                'total'      => (int) ($row['total'] ?? 0),
-            ];
-        }
-
-        return $resumen;
-    }
-
-    /**
      * Reemplaza atómicamente los cargos asignados a un usuario dentro de una transacción activa.
      *
      * @param array<int, int> $cargoIds
@@ -201,72 +155,6 @@ class UsuarioRolPermisoRepository extends BaseRepository
         $stmt->execute(['usuario_id' => $usuarioId]);
 
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
-    }
-
-    /**
-     * Obtiene las excepciones individuales (`PERMITIR` / `DENEGAR`) de un usuario.
-     * Por defecto solo devuelve excepciones vigentes (`expira_at IS NULL` o futura).
-     *
-     * @return array<int, array<string, mixed>>
-     */
-    public function obtenerExcepcionesUsuario(int $usuarioId, bool $soloVigentes = true): array
-    {
-        $sql = 'SELECT
-                    up.permiso_id,
-                    p.codigo,
-                    up.tipo,
-                    up.motivo,
-                    up.expira_at,
-                    up.created_at,
-                    up.updated_at
-                FROM usuario_permisos up
-                INNER JOIN permisos p ON p.id = up.permiso_id
-                WHERE up.usuario_id = :usuario_id';
-
-        $params = ['usuario_id' => $usuarioId];
-        if ($soloVigentes) {
-            $sql .= ' AND (up.expira_at IS NULL OR up.expira_at > :ahora)';
-            $params['ahora'] = date('Y-m-d H:i:s');
-        }
-
-        $sql .= ' ORDER BY p.orden ASC, p.id ASC';
-
-        $stmt = $this->pdo->prepare($sql);
-        $stmt->execute($params);
-
-        return $stmt->fetchAll(PDO::FETCH_ASSOC);
-    }
-
-    /**
-     * Reemplaza atómicamente las excepciones individuales de un usuario dentro de una transacción activa.
-     *
-     * @param array<int, array{permiso_id: int, tipo: string, motivo: ?string, expira_at?: ?string}> $excepciones
-     */
-    public function sincronizarExcepcionesUsuario(int $usuarioId, array $excepciones, ?int $actorId): void
-    {
-        $stmtDelete = $this->pdo->prepare('DELETE FROM usuario_permisos WHERE usuario_id = :usuario_id');
-        $stmtDelete->execute(['usuario_id' => $usuarioId]);
-
-        if (empty($excepciones)) {
-            return;
-        }
-
-        $stmtInsert = $this->pdo->prepare(
-            'INSERT INTO usuario_permisos (usuario_id, permiso_id, tipo, motivo, expira_at, created_by, updated_by)
-             VALUES (:usuario_id, :permiso_id, :tipo, :motivo, :expira_at, :created_by, :updated_by)'
-        );
-
-        foreach ($excepciones as $exc) {
-            $stmtInsert->execute([
-                'usuario_id' => $usuarioId,
-                'permiso_id' => $exc['permiso_id'],
-                'tipo'       => $exc['tipo'],
-                'motivo'     => $exc['motivo'],
-                'expira_at'  => $exc['expira_at'] ?? null,
-                'created_by' => $actorId,
-                'updated_by' => $actorId,
-            ]);
-        }
     }
 
     /**
