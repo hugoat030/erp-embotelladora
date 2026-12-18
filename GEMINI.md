@@ -6,7 +6,7 @@
 ---
 
 ## 1. Identidad del Proyecto y Stack Tecnológico Oficial
-- **Naturaleza del Sistema:** ERP Web App Industrial y Comercial (Mobile-First) diseñado para una empresa manufacturera embotelladora de bebidas (producción propia, servicio de soplado a terceros/maquila, recarga y control de envases retornables/bidones, y comercialización de líneas complementarias).
+- **Naturaleza del Sistema:** ERP Web App Industrial, Comercial y Financiero (Mobile-First) diseñado para una empresa manufacturera embotelladora de bebidas (producción propia, servicio de soplado a terceros/maquila, recarga y control de envases retornables/bidones, comercialización de líneas complementarias, **Contabilidad, Costos y Finanzas**, y **asistencia transversal con Inteligencia Artificial (IA)** en múltiples módulos).
 - **Entorno de Desarrollo y Producción:** Desarrollo local en XAMPP (PHP 8.2+ / MariaDB-MySQL); despliegue al cierre de etapa en cPanel compartido.
 - **Backend:** PHP 8.2+ con arquitectura **MVC Nativo en Capas** siguiendo estrictamente los estándares **PSR-4** (autoloading con Composer bajo el namespace raíz `App\`) y **PSR-12** (estilo de código, indentación de 4 espacios y `declare(strict_types=1);` en todo archivo PHP).
 - **Base de Datos:** MySQL 8 / MariaDB 10.6+ con motor **InnoDB** y cotejamiento `utf8mb4_unicode_ci`. Acceso exclusivo mediante **PDO** con sentencias preparadas reales (`PDO::ATTR_EMULATE_PREPARES => false`).
@@ -105,10 +105,25 @@ Todo el código fuente debe respetar simétricamente la separación de responsab
 
 ---
 
-## 6. Alcance Funcional de la Etapa 1 y Preparación Futura
-- **Módulo 1.1 (Seguridad, Branding y Estructura):** Login seguro, personalización visual del Login (logo, nombre comercial, teléfono, correo, pie), Empresas/Sucursales/Almacenes (clasificados por tipo industrial), Usuarios, Cargos/Permisos (matriz RBAC), Sidebar Dinámico + Mi Cuenta, y Bitácora forense.
+## 6. Alcance Funcional de la Etapa 1 y Contexto Arquitectónico de Crecimiento
+- **Módulo 1.1 (Seguridad, Branding, Estructura y Directorio de Terceros):** Login seguro, personalización visual del Login (logo, nombre comercial, teléfono, correo, pie), Empresas/Sucursales/Almacenes (clasificados por tipo industrial), Directorio unificado de Terceros (`CLIENTE`, `PROVEEDOR`, `DISTRIBUIDOR`, `EMPLEADO`) con consulta DNI/RUC desacoplada (Decolecta + caché), Usuarios vinculados 1 a 0..1 con Terceros (`usuarios.tercero_id`), Ficha de Identificación confidencial de Empleados (`empleado_perfiles`) + widget de Cumpleaños del mes controlado por RBAC, Cargos/Permisos (matriz RBAC), Sidebar Dinámico + Mi Cuenta, y Bitácora forense.
 - **Módulo 1.2 (Almacén Manufacturero):**
   - Catálogo de Ítems con tipos estrictos: `MATERIA_PRIMA`, `SEMIELABORADO`, `PRODUCTO_TERMINADO`, `ENVASE_RETORNABLE`, `MERCADERIA`, `SERVICIO`, y switches (`controla_stock`, `es_envase_retornable`, `es_producido`, `es_comprable`, `es_vendible`).
   - Unidades de medida (con código SUNAT reservado `NIU`, `KGM`, `LTR`, `BX`, `ZZ`) y conversiones por ítem.
   - Stock por almacén en tiempo real (solo lectura calculada desde movimientos), alertas de stock mínimo, Kardex Transaccional Atómico (entradas, salidas, transferencias entre almacenes, ajustes justificados y anulaciones con contra-movimiento), control base de envases retornables (bidones vacíos/llenos/dañados) y reportes PDF/Excel.
-- **Puertas Abiertas (NO programar aún, mantener compatibilidad):** Dejar preparados `referencia_tipo`/`referencia_id` y `costo_unitario` en Kardex para conectar en etapas futuras Compras, Producción (BOM/Recetas de soplado y embotellado), Ventas Internas/Bidones, Costos, Contabilidad, Finanzas, SUNAT e IA.
+
+### 6.1 Visión Transversal de Inteligencia Artificial (IA) — Estándar *Human-in-the-Loop*
+El ERP incorporará capacidades de **Inteligencia Artificial en múltiples módulos** (Ventas, Compras, Almacén, Producción, Finanzas y Gerencia) orientadas a reducir la digitación manual y acelerar la operación diaria:
+- **Flujo rector de asistencia operativa (ej. Ventas / Cuentas):** La IA podrá recibir entradas multimodales —como **notas de voz**, **capturas de pantalla de conversaciones con el cliente** (WhatsApp/mensajería) o **instrucciones escritas en un chatbox interno**— para interpretar automáticamente al tercero/cliente, ítems, cantidades, envases retornables y condiciones, y **crear un borrador estructurado** de la venta/cuenta. Con ese borrador precargado, el personal solo ingresa a **revisar, corregir si hace falta y validar/confirmar** la operación.
+- **Reglas arquitectónicas obligatorias para todo módulo que convivirá con IA (NO programar IA antes de su etapa, SÍ diseñar compatible):**
+  1. **Solo borradores, nunca confirmación autónoma:** La IA puede proponer y guardar registros en estado `BORRADOR`, pero **jamás** debe confirmar documentos definitivos, mover stock/Kardex ni emitir asientos contables sin validación explícita de un usuario autenticado con permiso RBAC.
+  2. **Estados y trazabilidad de origen:** Los documentos operativos futuros (pedidos, ventas, compras, órdenes de producción, comprobantes) contemplarán ciclo de vida (`BORRADOR` → `CONFIRMADO` → `ANULADO`) y metadato de origen (`MANUAL`, `IA_VOZ`, `IA_IMAGEN`, `IA_CHAT`) para auditar en `audit_logs` qué propuso la IA y qué usuario humano validó el documento.
+  3. **Adaptadores desacoplados y secretos protegidos:** Toda integración con proveedores de IA se implementará mediante interfaces/adaptadores (mismo patrón que `DocumentoLookupProviderInterface`), con claves únicamente en `.env`, límites de uso/timeout y degradación elegante al ingreso manual.
+
+### 6.2 Contexto de Contabilidad, Costos Industriales y Finanzas (Puertas Abiertas)
+El sistema está concebido para llevar de manera integrada la gestión económica y financiera completa de la embotelladora en etapas posteriores:
+- **Contabilidad:** Plan Contable General Empresarial (PCGE), generación automática de asientos desde compras, ventas, movimientos de inventario, producción y tesorería, libros contables y cierres de periodo.
+- **Costos Industriales:** Costeo real/promedio de materias primas (preformas, tapas, etiquetas, agua tratada, insumos), órdenes de producción y servicio de soplado/maquila, control de mermas, costo unitario por lote/producto terminado y rentabilidad por línea comercial.
+- **Finanzas y Tesorería:** Cuentas por cobrar, cuentas por pagar, cajas/bancos, conciliación de pagos, flujo de caja proyectado y control financiero de garantías o saldos de envases retornables/bidones.
+- **Compromisos de compatibilidad desde hoy (NO programar módulos contables aún, mantener puertas abiertas):**
+  - Mantener en toda tabla operativa y de Kardex: `empresa_id`, `sucursal_id`, `tercero_id`, `referencia_tipo`/`referencia_id`, `costo_unitario` (`DECIMAL(12,4)`), montos en `DECIMAL(12,2)` con moneda base `PEN` e inmutabilidad estricta de documentos confirmados (reversión exclusivamente por anulación/contra-movimiento) para garantizar cuadre contable, tributario (SUNAT) y financiero sin rehacer el núcleo del ERP.
