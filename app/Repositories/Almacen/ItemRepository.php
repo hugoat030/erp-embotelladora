@@ -1,0 +1,500 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Repositories\Almacen;
+
+use App\Repositories\BaseRepository;
+use PDO;
+
+class ItemRepository extends BaseRepository
+{
+    /**
+     * Lista ítems paginados con categoría, unidad base, stock consolidado y conteo de referencias (sin N+1).
+     *
+     * @param array{q?: string, tipo_item?: string, categoria_id?: int, estado?: string, solo_retornables?: bool} $filtros
+     * @return array{
+     *     items: array<int, array<string, mixed>>,
+     *     meta: array{page: int, per_page: int, total: int, last_page: int},
+     *     resumen: array{total: int, activos: int, retornables: int, materia_prima: int, producto_terminado: int}
+     * }
+     */
+    public function paginar(int $empresaId, array $filtros, int $page, int $perPage): array
+    {
+        $pag = $this->normalizarPaginacion($page, $perPage);
+        $where = ['i.empresa_id = :empresa_id', 'i.deleted_at IS NULL'];
+        $params = ['empresa_id' => $empresaId];
+
+        $q = trim((string) ($filtros['q'] ?? ''));
+        if ($q !== '') {
+            $where[] = "(i.sku LIKE :q_sku
+                OR i.nombre LIKE :q_nom
+                OR COALESCE(i.codigo_barras, '') LIKE :q_bar
+                OR COALESCE(c.nombre, '') LIKE :q_cat)";
+            $like = '%' . $q . '%';
+            $params['q_sku'] = $like;
+            $params['q_nom'] = $like;
+            $params['q_bar'] = $like;
+            $params['q_cat'] = $like;
+        }
+
+        $tipo = strtoupper(trim((string) ($filtros['tipo_item'] ?? '')));
+        if ($tipo !== '') {
+            $where[] = 'i.tipo_item = :tipo_item';
+            $params['tipo_item'] = $tipo;
+        }
+
+        $catId = (int) ($filtros['categoria_id'] ?? 0);
+        if ($catId > 0) {
+            $where[] = 'i.categoria_id = :categoria_id';
+            $params['categoria_id'] = $catId;
+        }
+
+        $estado = strtoupper(trim((string) ($filtros['estado'] ?? '')));
+        if (in_array($estado, ['ACTIVO', 'INACTIVO'], true)) {
+            $where[] = 'i.estado = :estado';
+            $params['estado'] = $estado;
+        }
+
+        if (!empty($filtros['solo_retornables'])) {
+            $where[] = 'i.es_envase_retornable = 1';
+        }
+
+        $whereSql = implode(' AND ', $where);
+
+        $stmtTotal = $this->pdo->prepare(
+            "SELECT COUNT(*)
+             FROM items i
+             LEFT JOIN item_categorias c ON c.id = i.categoria_id
+             WHERE {$whereSql}"
+        );
+        $stmtTotal->execute($params);
+        $total = (int) $stmtTotal->fetchColumn();
+
+        $meta = $this->construirMetaPaginacion($pag['page'], $pag['per_page'], $total);
+        $offset = ($meta['page'] - 1) * $meta['per_page'];
+
+        $sql = "SELECT
+                    i.*,
+                    u.codigo AS unidad_codigo,
+                    u.abreviatura AS unidad_abrev,
+                    u.nombre AS unidad_nombre,
+                    c.codigo AS categoria_codigo,
+                    c.nombre AS categoria_nombre,
+                    COALESCE(st.stock_total, 0) AS stock_total,
+                    COALESCE(conv.total_conv, 0) AS conversiones_count,
+                    COALESCE(km.total_movs, 0) AS movimientos_count,
+                    COALESCE(env_m.total_env_movs, 0) AS envases_movs_count
+                FROM items i
+                INNER JOIN unidades_medida u ON u.id = i.unidad_base_id
+                LEFT JOIN item_categorias c ON c.id = i.categoria_id AND c.deleted_at IS NULL
+                LEFT JOIN (
+                    SELECT item_id, SUM(stock_actual) AS stock_total
+                    FROM stock_almacen
+                    WHERE empresa_id = :emp_st
+                    GROUP BY item_id
+                ) st ON st.item_id = i.id
+                LEFT JOIN (
+                    SELECT item_id, COUNT(*) AS total_conv
+                    FROM item_unidades
+                    WHERE empresa_id = :emp_conv AND estado = 'ACTIVO'
+                    GROUP BY item_id
+                ) conv ON conv.item_id = i.id
+                LEFT JOIN (
+                    SELECT item_id, COUNT(*) AS total_movs
+                    FROM kardex_movimientos
+                    WHERE empresa_id = :emp_km
+                    GROUP BY item_id
+                ) km ON km.item_id = i.id
+                LEFT JOIN (
+                    SELECT item_id, COUNT(*) AS total_env_movs
+                    FROM envases_retornables_movimientos
+                    WHERE empresa_id = :emp_env
+                    GROUP BY item_id
+                ) env_m ON env_m.item_id = i.id
+                WHERE {$whereSql}
+                ORDER BY i.estado ASC, i.sku ASC
+                LIMIT :limit OFFSET :offset";
+
+        $stmt = $this->pdo->prepare($sql);
+        foreach ($params as $k => $v) {
+            $stmt->bindValue(':' . $k, $v);
+        }
+        $stmt->bindValue(':emp_st', $empresaId, PDO::PARAM_INT);
+        $stmt->bindValue(':emp_conv', $empresaId, PDO::PARAM_INT);
+        $stmt->bindValue(':emp_km', $empresaId, PDO::PARAM_INT);
+        $stmt->bindValue(':emp_env', $empresaId, PDO::PARAM_INT);
+        $stmt->bindValue(':limit', $meta['per_page'], PDO::PARAM_INT);
+        $stmt->bindValue(':offset', $offset, PDO::PARAM_INT);
+        $stmt->execute();
+
+        $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        $stmtRes = $this->pdo->prepare(
+            "SELECT
+                COUNT(*) AS total,
+                SUM(CASE WHEN estado = 'ACTIVO' THEN 1 ELSE 0 END) AS activos,
+                SUM(CASE WHEN estado = 'ACTIVO' AND es_envase_retornable = 1 THEN 1 ELSE 0 END) AS retornables,
+                SUM(CASE WHEN estado = 'ACTIVO' AND tipo_item = 'MATERIA_PRIMA' THEN 1 ELSE 0 END) AS materia_prima,
+                SUM(CASE WHEN estado = 'ACTIVO' AND tipo_item = 'PRODUCTO_TERMINADO' THEN 1 ELSE 0 END) AS producto_terminado
+             FROM items
+             WHERE empresa_id = :empresa_id
+               AND deleted_at IS NULL"
+        );
+        $stmtRes->execute(['empresa_id' => $empresaId]);
+        $r = $stmtRes->fetch(PDO::FETCH_ASSOC) ?: [];
+
+        return [
+            'items'   => $items,
+            'meta'    => $meta,
+            'resumen' => [
+                'total'              => (int) ($r['total'] ?? 0),
+                'activos'            => (int) ($r['activos'] ?? 0),
+                'retornables'        => (int) ($r['retornables'] ?? 0),
+                'materia_prima'      => (int) ($r['materia_prima'] ?? 0),
+                'producto_terminado' => (int) ($r['producto_terminado'] ?? 0),
+            ],
+        ];
+    }
+
+    /**
+     * Búsqueda acotada (LIMIT 20) para `createRemoteSelect` (Tom Select remoto) en Kardex, Stock y Envases.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function buscarParaSelector(
+        int $empresaId,
+        string $q = '',
+        int $limit = 20,
+        bool $soloControlaStock = false,
+        bool $soloRetornables = false
+    ): array {
+        $limiteSeguro = max(1, min(50, $limit));
+        $where = [
+            'i.empresa_id = :empresa_id',
+            "i.estado = 'ACTIVO'",
+            'i.deleted_at IS NULL',
+        ];
+        $params = ['empresa_id' => $empresaId];
+
+        if ($soloControlaStock) {
+            $where[] = 'i.controla_stock = 1';
+        }
+        if ($soloRetornables) {
+            $where[] = 'i.es_envase_retornable = 1';
+        }
+
+        $busq = trim($q);
+        if ($busq !== '') {
+            $where[] = "(i.sku LIKE :q_sku OR i.nombre LIKE :q_nom OR COALESCE(i.codigo_barras, '') LIKE :q_bar)";
+            $like = '%' . $busq . '%';
+            $params['q_sku'] = $like;
+            $params['q_nom'] = $like;
+            $params['q_bar'] = $like;
+        }
+
+        $whereSql = implode(' AND ', $where);
+        $sql = "SELECT
+                    i.id,
+                    i.sku,
+                    i.nombre,
+                    i.tipo_item,
+                    i.unidad_base_id,
+                    i.controla_lote,
+                    i.controla_stock,
+                    i.es_envase_retornable,
+                    i.costo_referencial,
+                    u.codigo AS unidad_codigo,
+                    u.abreviatura AS unidad_abrev,
+                    u.nombre AS unidad_nombre,
+                    u.permite_decimales
+                FROM items i
+                INNER JOIN unidades_medida u ON u.id = i.unidad_base_id
+                WHERE {$whereSql}
+                ORDER BY i.sku ASC, i.nombre ASC
+                LIMIT :limit";
+
+        $stmt = $this->pdo->prepare($sql);
+        foreach ($params as $k => $v) {
+            $stmt->bindValue(':' . $k, $v);
+        }
+        $stmt->bindValue(':limit', $limiteSeguro, PDO::PARAM_INT);
+        $stmt->execute();
+
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    public function buscarPorId(int $id, int $empresaId): ?array
+    {
+        $sql = 'SELECT
+                    i.*,
+                    u.codigo AS unidad_codigo,
+                    u.abreviatura AS unidad_abrev,
+                    u.nombre AS unidad_nombre,
+                    u.permite_decimales,
+                    c.nombre AS categoria_nombre
+                FROM items i
+                INNER JOIN unidades_medida u ON u.id = i.unidad_base_id
+                LEFT JOIN item_categorias c ON c.id = i.categoria_id AND c.deleted_at IS NULL
+                WHERE i.id = :id
+                  AND i.empresa_id = :empresa_id
+                  AND i.deleted_at IS NULL
+                LIMIT 1';
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute(['id' => $id, 'empresa_id' => $empresaId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        return $row !== false ? $row : null;
+    }
+
+    /**
+     * Obtiene las conversiones de unidades configuradas para un ítem.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function listarConversiones(int $itemId, int $empresaId): array
+    {
+        $sql = "SELECT
+                    iu.id,
+                    iu.unidad_id,
+                    iu.factor_conversion,
+                    iu.codigo_barras,
+                    iu.es_compra,
+                    iu.es_venta,
+                    iu.estado,
+                    u.codigo AS unidad_codigo,
+                    u.nombre AS unidad_nombre,
+                    u.abreviatura AS unidad_abrev,
+                    u.permite_decimales
+                FROM item_unidades iu
+                INNER JOIN unidades_medida u ON u.id = iu.unidad_id
+                WHERE iu.item_id = :item_id
+                  AND iu.empresa_id = :empresa_id
+                  AND u.deleted_at IS NULL
+                ORDER BY iu.factor_conversion ASC, u.nombre ASC";
+
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute(['item_id' => $itemId, 'empresa_id' => $empresaId]);
+
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /**
+     * Reemplaza atómicamente las conversiones de un ítem dentro de la transacción activa.
+     *
+     * @param array<int, array{unidad_id: int, factor_conversion: string, codigo_barras: ?string, es_compra: bool, es_venta: bool}> $conversiones
+     */
+    public function sincronizarConversiones(int $itemId, int $empresaId, array $conversiones, int $actorId): void
+    {
+        $stmtDel = $this->pdo->prepare('DELETE FROM item_unidades WHERE item_id = :item_id AND empresa_id = :empresa_id');
+        $stmtDel->execute(['item_id' => $itemId, 'empresa_id' => $empresaId]);
+
+        if (empty($conversiones)) {
+            return;
+        }
+
+        $stmtIns = $this->pdo->prepare(
+            "INSERT INTO item_unidades (
+                empresa_id, item_id, unidad_id, factor_conversion, codigo_barras, es_compra, es_venta,
+                estado, created_by, updated_by
+            ) VALUES (
+                :empresa_id, :item_id, :unidad_id, :factor_conversion, :codigo_barras, :es_compra, :es_venta,
+                'ACTIVO', :created_by, :updated_by
+            )"
+        );
+
+        foreach ($conversiones as $conv) {
+            $stmtIns->execute([
+                'empresa_id'        => $empresaId,
+                'item_id'           => $itemId,
+                'unidad_id'         => $conv['unidad_id'],
+                'factor_conversion' => $conv['factor_conversion'],
+                'codigo_barras'     => $conv['codigo_barras'],
+                'es_compra'         => $conv['es_compra'] ? 1 : 0,
+                'es_venta'          => $conv['es_venta'] ? 1 : 0,
+                'created_by'        => $actorId,
+                'updated_by'        => $actorId,
+            ]);
+        }
+    }
+
+    public function existeSku(int $empresaId, string $sku, ?int $excluirId = null): bool
+    {
+        $sql = 'SELECT COUNT(*) FROM items WHERE empresa_id = :empresa_id AND sku = :sku AND deleted_at IS NULL';
+        $params = ['empresa_id' => $empresaId, 'sku' => $sku];
+        if ($excluirId !== null && $excluirId > 0) {
+            $sql .= ' AND id <> :excluir_id';
+            $params['excluir_id'] = $excluirId;
+        }
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute($params);
+
+        return (int) $stmt->fetchColumn() > 0;
+    }
+
+    /**
+     * Cuenta referencias operativas (stock, Kardex y envases retornables) para proteger SKU y borrado lógico.
+     *
+     * @return array{stock: int, kardex: int, envases: int, total: int}
+     */
+    public function contarReferenciasTotales(int $itemId, int $empresaId): array
+    {
+        $stmtSt = $this->pdo->prepare('SELECT COUNT(*) FROM stock_almacen WHERE empresa_id = :e AND item_id = :id');
+        $stmtSt->execute(['e' => $empresaId, 'id' => $itemId]);
+        $stock = (int) $stmtSt->fetchColumn();
+
+        $stmtKm = $this->pdo->prepare('SELECT COUNT(*) FROM kardex_movimientos WHERE empresa_id = :e AND item_id = :id');
+        $stmtKm->execute(['e' => $empresaId, 'id' => $itemId]);
+        $kardex = (int) $stmtKm->fetchColumn();
+
+        $stmtEnv = $this->pdo->prepare(
+            'SELECT (
+                (SELECT COUNT(*) FROM envases_retornables_saldos WHERE empresa_id = :e1 AND item_id = :id1)
+                + (SELECT COUNT(*) FROM envases_retornables_terceros WHERE empresa_id = :e2 AND item_id = :id2)
+                + (SELECT COUNT(*) FROM envases_retornables_movimientos WHERE empresa_id = :e3 AND item_id = :id3)
+            )'
+        );
+        $stmtEnv->execute([
+            'e1' => $empresaId, 'id1' => $itemId,
+            'e2' => $empresaId, 'id2' => $itemId,
+            'e3' => $empresaId, 'id3' => $itemId,
+        ]);
+        $envases = (int) $stmtEnv->fetchColumn();
+
+        return [
+            'stock'   => $stock,
+            'kardex'  => $kardex,
+            'envases' => $envases,
+            'total'   => $stock + $kardex + $envases,
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     */
+    public function crear(array $data): int
+    {
+        $sql = "INSERT INTO items (
+                    empresa_id, categoria_id, sku, codigo_barras, nombre, descripcion,
+                    tipo_item, unidad_base_id, controla_stock, controla_lote, es_envase_retornable,
+                    es_producido, es_comprable, es_vendible, stock_minimo, stock_maximo,
+                    costo_referencial, precio_referencial, estado, created_by, updated_by
+                ) VALUES (
+                    :empresa_id, :categoria_id, :sku, :codigo_barras, :nombre, :descripcion,
+                    :tipo_item, :unidad_base_id, :controla_stock, :controla_lote, :es_envase_retornable,
+                    :es_producido, :es_comprable, :es_vendible, :stock_minimo, :stock_maximo,
+                    :costo_referencial, :precio_referencial, 'ACTIVO', :created_by, :updated_by
+                )";
+
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute([
+            'empresa_id'           => $data['empresa_id'],
+            'categoria_id'         => $data['categoria_id'],
+            'sku'                  => $data['sku'],
+            'codigo_barras'        => $data['codigo_barras'],
+            'nombre'               => $data['nombre'],
+            'descripcion'          => $data['descripcion'],
+            'tipo_item'            => $data['tipo_item'],
+            'unidad_base_id'       => $data['unidad_base_id'],
+            'controla_stock'       => $data['controla_stock'] ? 1 : 0,
+            'controla_lote'        => $data['controla_lote'] ? 1 : 0,
+            'es_envase_retornable' => $data['es_envase_retornable'] ? 1 : 0,
+            'es_producido'         => $data['es_producido'] ? 1 : 0,
+            'es_comprable'         => $data['es_comprable'] ? 1 : 0,
+            'es_vendible'          => $data['es_vendible'] ? 1 : 0,
+            'stock_minimo'         => $data['stock_minimo'],
+            'stock_maximo'         => $data['stock_maximo'],
+            'costo_referencial'    => $data['costo_referencial'],
+            'precio_referencial'   => $data['precio_referencial'],
+            'created_by'           => $data['created_by'],
+            'updated_by'           => $data['created_by'],
+        ]);
+
+        return (int) $this->pdo->lastInsertId();
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     */
+    public function actualizar(int $id, int $empresaId, array $data): void
+    {
+        $sql = 'UPDATE items
+                SET categoria_id = :categoria_id,
+                    sku = :sku,
+                    codigo_barras = :codigo_barras,
+                    nombre = :nombre,
+                    descripcion = :descripcion,
+                    tipo_item = :tipo_item,
+                    unidad_base_id = :unidad_base_id,
+                    controla_stock = :controla_stock,
+                    controla_lote = :controla_lote,
+                    es_envase_retornable = :es_envase_retornable,
+                    es_producido = :es_producido,
+                    es_comprable = :es_comprable,
+                    es_vendible = :es_vendible,
+                    stock_minimo = :stock_minimo,
+                    stock_maximo = :stock_maximo,
+                    costo_referencial = :costo_referencial,
+                    precio_referencial = :precio_referencial,
+                    updated_by = :updated_by
+                WHERE id = :id
+                  AND empresa_id = :empresa_id
+                  AND deleted_at IS NULL';
+
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute([
+            'categoria_id'         => $data['categoria_id'],
+            'sku'                  => $data['sku'],
+            'codigo_barras'        => $data['codigo_barras'],
+            'nombre'               => $data['nombre'],
+            'descripcion'          => $data['descripcion'],
+            'tipo_item'            => $data['tipo_item'],
+            'unidad_base_id'       => $data['unidad_base_id'],
+            'controla_stock'       => $data['controla_stock'] ? 1 : 0,
+            'controla_lote'        => $data['controla_lote'] ? 1 : 0,
+            'es_envase_retornable' => $data['es_envase_retornable'] ? 1 : 0,
+            'es_producido'         => $data['es_producido'] ? 1 : 0,
+            'es_comprable'         => $data['es_comprable'] ? 1 : 0,
+            'es_vendible'          => $data['es_vendible'] ? 1 : 0,
+            'stock_minimo'         => $data['stock_minimo'],
+            'stock_maximo'         => $data['stock_maximo'],
+            'costo_referencial'    => $data['costo_referencial'],
+            'precio_referencial'   => $data['precio_referencial'],
+            'updated_by'           => $data['updated_by'],
+            'id'                   => $id,
+            'empresa_id'           => $empresaId,
+        ]);
+    }
+
+    public function cambiarEstado(int $id, int $empresaId, string $estado, int $updatedBy): void
+    {
+        $stmt = $this->pdo->prepare(
+            'UPDATE items SET estado = :estado, updated_by = :updated_by
+             WHERE id = :id AND empresa_id = :empresa_id AND deleted_at IS NULL'
+        );
+        $stmt->execute([
+            'estado'     => $estado,
+            'updated_by' => $updatedBy,
+            'id'         => $id,
+            'empresa_id' => $empresaId,
+        ]);
+    }
+
+    public function eliminarLogico(int $id, int $empresaId, string $skuArchivado, int $updatedBy): void
+    {
+        $stmt = $this->pdo->prepare(
+            "UPDATE items
+             SET sku = :sku_archivado, estado = 'INACTIVO', deleted_at = NOW(), updated_by = :updated_by
+             WHERE id = :id AND empresa_id = :empresa_id AND deleted_at IS NULL"
+        );
+        $stmt->execute([
+            'sku_archivado' => $skuArchivado,
+            'updated_by'    => $updatedBy,
+            'id'            => $id,
+            'empresa_id'    => $empresaId,
+        ]);
+    }
+}

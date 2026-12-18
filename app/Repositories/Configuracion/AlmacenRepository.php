@@ -313,26 +313,46 @@ class AlmacenRepository extends BaseRepository
     }
 
     /**
-     * Cuenta referencias operativas vinculadas al almacén (usuarios con acceso explícito;
-     * en Etapa 1.2 se sumarán saldos de stock y movimientos de Kardex).
+     * Cuenta referencias operativas vinculadas al almacén: usuarios asignados, saldos de stock,
+     * movimientos de Kardex y movimientos/saldos de envases retornables.
      *
-     * @return array{usuarios: int, total: int}
+     * @return array{usuarios: int, stock: int, kardex: int, envases: int, total: int}
      */
     public function contarReferenciasTotales(int $almacenId): array
     {
-        $sql = 'SELECT COUNT(DISTINCT u.id)
-                FROM usuario_almacenes ua
-                INNER JOIN usuarios u ON u.id = ua.usuario_id
-                WHERE ua.almacen_id = :almacen_id
-                  AND u.deleted_at IS NULL';
-
-        $stmt = $this->pdo->prepare($sql);
+        $stmt = $this->pdo->prepare(
+            'SELECT COUNT(DISTINCT u.id)
+             FROM usuario_almacenes ua
+             INNER JOIN usuarios u ON u.id = ua.usuario_id
+             WHERE ua.almacen_id = :almacen_id
+               AND u.deleted_at IS NULL'
+        );
         $stmt->execute(['almacen_id' => $almacenId]);
         $usuarios = (int) $stmt->fetchColumn();
 
+        $stmtSt = $this->pdo->prepare('SELECT COUNT(*) FROM stock_almacen WHERE almacen_id = :id');
+        $stmtSt->execute(['id' => $almacenId]);
+        $stock = (int) $stmtSt->fetchColumn();
+
+        $stmtKm = $this->pdo->prepare('SELECT COUNT(*) FROM kardex_movimientos WHERE almacen_id = :id');
+        $stmtKm->execute(['id' => $almacenId]);
+        $kardex = (int) $stmtKm->fetchColumn();
+
+        $stmtEnv = $this->pdo->prepare(
+            'SELECT (
+                (SELECT COUNT(*) FROM envases_retornables_saldos WHERE almacen_id = :id1)
+                + (SELECT COUNT(*) FROM envases_retornables_movimientos WHERE almacen_id = :id2)
+            )'
+        );
+        $stmtEnv->execute(['id1' => $almacenId, 'id2' => $almacenId]);
+        $envases = (int) $stmtEnv->fetchColumn();
+
         return [
             'usuarios' => $usuarios,
-            'total'    => $usuarios,
+            'stock'    => $stock,
+            'kardex'   => $kardex,
+            'envases'  => $envases,
+            'total'    => $usuarios + $stock + $kardex + $envases,
         ];
     }
 

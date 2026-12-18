@@ -72,6 +72,16 @@ export const ICONS = Object.freeze({
     transferencia: 'bi bi-arrow-left-right',
     ajuste: 'bi bi-sliders',
     alerta_stock: 'bi bi-exclamation-triangle',
+    categorias: 'bi bi-tags',
+    conversion: 'bi bi-arrow-repeat',
+    lote: 'bi bi-qr-code-scan',
+    confirmar: 'bi bi-check2-all',
+    borrador: 'bi bi-file-earmark-text',
+    envase_lleno: 'bi bi-droplet-fill',
+    envase_vacio: 'bi bi-droplet',
+    envase_danado: 'bi bi-exclamation-octagon',
+    lavado: 'bi bi-stars',
+    moneda: 'bi bi-cash-coin',
 
     // Sesión y autenticación
     login: 'bi bi-box-arrow-in-right',

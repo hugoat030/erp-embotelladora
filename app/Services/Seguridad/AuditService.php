@@ -23,8 +23,12 @@ class AuditService
         'almacenes'       => 'Almacenes',
         'terceros'          => 'Directorio de Terceros',
         'empleado_perfiles' => 'Ficha de Empleado',
+        'unidades_medida'   => 'Unidades de Medida',
+        'item_categorias'   => 'Categorías de Ítems',
         'items'             => 'Ítems',
-        'kardex'          => 'Kardex',
+        'kardex'            => 'Kardex',
+        'envases_retornables' => 'Envases Retornables',
+        'reportes_almacen'  => 'Reportes de Almacén',
     ];
 
     private const ACCION_META = [
@@ -71,6 +75,21 @@ class AuditService
         'CAMBIAR_ESTADO_TERCERO'    => ['etiqueta' => 'Cambio de estado de tercero', 'nivel' => 'warning'],
         'ELIMINAR_TERCERO'          => ['etiqueta' => 'Eliminación de tercero', 'nivel' => 'danger'],
         'ACTUALIZAR_FICHA_EMPLEADO' => ['etiqueta' => 'Actualización de ficha de empleado', 'nivel' => 'warning'],
+        'CREAR_UNIDAD'              => ['etiqueta' => 'Creación de unidad de medida', 'nivel' => 'success'],
+        'EDITAR_UNIDAD'             => ['etiqueta' => 'Edición de unidad de medida', 'nivel' => 'info'],
+        'CAMBIAR_ESTADO_UNIDAD'     => ['etiqueta' => 'Cambio de estado de unidad', 'nivel' => 'warning'],
+        'ELIMINAR_UNIDAD'           => ['etiqueta' => 'Eliminación de unidad de medida', 'nivel' => 'danger'],
+        'CREAR_CATEGORIA_ITEM'      => ['etiqueta' => 'Creación de categoría de ítems', 'nivel' => 'success'],
+        'EDITAR_CATEGORIA_ITEM'     => ['etiqueta' => 'Edición de categoría de ítems', 'nivel' => 'info'],
+        'ELIMINAR_CATEGORIA_ITEM'   => ['etiqueta' => 'Eliminación de categoría de ítems', 'nivel' => 'danger'],
+        'CREAR_ITEM'                => ['etiqueta' => 'Creación de ítem', 'nivel' => 'success'],
+        'EDITAR_ITEM'               => ['etiqueta' => 'Edición de ítem', 'nivel' => 'info'],
+        'CAMBIAR_ESTADO_ITEM'       => ['etiqueta' => 'Cambio de estado de ítem', 'nivel' => 'warning'],
+        'ELIMINAR_ITEM'             => ['etiqueta' => 'Eliminación de ítem', 'nivel' => 'danger'],
+        'REGISTRAR_KARDEX'          => ['etiqueta' => 'Movimiento de Kardex', 'nivel' => 'success'],
+        'ANULAR_KARDEX'             => ['etiqueta' => 'Anulación de Kardex', 'nivel' => 'danger'],
+        'MOVIMIENTO_ENVASE_RETORNABLE' => ['etiqueta' => 'Movimiento de envase retornable', 'nivel' => 'info'],
+        'EXPORTAR_REPORTE_ALMACEN'  => ['etiqueta' => 'Exportación de reporte de Almacén', 'nivel' => 'info'],
     ];
 
     private AuditLogRepository $repository;

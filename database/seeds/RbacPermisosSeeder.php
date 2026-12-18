@@ -20,11 +20,13 @@ class RbacPermisosSeeder extends AbstractSeed
             ['ALMACEN', 'Almacén', 'items', 'Ítems', 'crear', 'Crear', 'almacen.items.crear', 'Registrar nuevos ítems en el catálogo', 101],
             ['ALMACEN', 'Almacén', 'items', 'Ítems', 'editar', 'Editar', 'almacen.items.editar', 'Modificar datos y conversiones de ítems', 102],
             ['ALMACEN', 'Almacén', 'items', 'Ítems', 'estado', 'Activar / Desactivar', 'almacen.items.estado', 'Habilitar o inhabilitar ítems del catálogo', 103],
+            ['ALMACEN', 'Almacén', 'items', 'Ítems', 'eliminar', 'Eliminar', 'almacen.items.eliminar', 'Eliminar lógicamente ítems sin movimientos ni saldos de inventario', 104],
 
             ['ALMACEN', 'Almacén', 'unidades', 'Unidades de Medida', 'ver', 'Ver módulo', 'almacen.unidades.ver', 'Visualizar unidades de medida y equivalencias', 110],
             ['ALMACEN', 'Almacén', 'unidades', 'Unidades de Medida', 'crear', 'Crear', 'almacen.unidades.crear', 'Crear nuevas unidades de medida', 111],
             ['ALMACEN', 'Almacén', 'unidades', 'Unidades de Medida', 'editar', 'Editar', 'almacen.unidades.editar', 'Editar unidades de medida existentes', 112],
             ['ALMACEN', 'Almacén', 'unidades', 'Unidades de Medida', 'estado', 'Activar / Desactivar', 'almacen.unidades.estado', 'Activar o desactivar unidades de medida', 113],
+            ['ALMACEN', 'Almacén', 'unidades', 'Unidades de Medida', 'eliminar', 'Eliminar', 'almacen.unidades.eliminar', 'Eliminar lógicamente unidades de medida sin ítems ni conversiones asociadas', 114],
 
             ['ALMACEN', 'Almacén', 'stock', 'Stock en Tiempo Real', 'ver', 'Ver módulo', 'almacen.stock.ver', 'Consultar saldos de stock por almacén y alertas mínimas', 120],
             ['ALMACEN', 'Almacén', 'stock', 'Stock en Tiempo Real', 'exportar', 'Exportar', 'almacen.stock.exportar', 'Exportar existencias a PDF o Excel', 121],

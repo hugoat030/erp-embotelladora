@@ -488,14 +488,14 @@ class TerceroRepository extends BaseRepository
 
     /**
      * Punto centralizado de conteo de referencias operativas del tercero.
-     * Suma usuarios vinculados (y en etapas futuras movimientos de Kardex, envases, compras o ventas).
+     * Suma usuarios vinculados, documentos de Kardex y movimientos/saldos de envases retornables.
      *
-     * @return array{total: int, usuarios: int}
+     * @return array{total: int, usuarios: int, kardex: int, envases: int}
      */
     public function contarReferenciasTotales(int $terceroId): array
     {
         if ($terceroId <= 0) {
-            return ['total' => 0, 'usuarios' => 0];
+            return ['total' => 0, 'usuarios' => 0, 'kardex' => 0, 'envases' => 0];
         }
 
         $stmt = $this->pdo->prepare(
@@ -507,9 +507,24 @@ class TerceroRepository extends BaseRepository
         $stmt->execute(['tercero_id' => $terceroId]);
         $usuarios = (int) $stmt->fetchColumn();
 
+        $stmtKx = $this->pdo->prepare('SELECT COUNT(*) FROM kardex_documentos WHERE tercero_id = :tid');
+        $stmtKx->execute(['tid' => $terceroId]);
+        $kardex = (int) $stmtKx->fetchColumn();
+
+        $stmtEnv = $this->pdo->prepare(
+            'SELECT (
+                (SELECT COUNT(*) FROM envases_retornables_terceros WHERE tercero_id = :t1)
+                + (SELECT COUNT(*) FROM envases_retornables_movimientos WHERE tercero_id = :t2)
+            )'
+        );
+        $stmtEnv->execute(['t1' => $terceroId, 't2' => $terceroId]);
+        $envases = (int) $stmtEnv->fetchColumn();
+
         return [
-            'total'    => $usuarios,
+            'total'    => $usuarios + $kardex + $envases,
             'usuarios' => $usuarios,
+            'kardex'   => $kardex,
+            'envases'  => $envases,
         ];
     }
 

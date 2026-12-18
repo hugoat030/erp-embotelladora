@@ -11,6 +11,13 @@ $nombreUsuario = (string) ($usuarioActual['nombre'] ?? 'Usuario');
 $cargoUsuario = (string) ($usuarioActual['cargo_nombre'] ?? '');
 $puedeVerCumpleanos = isset($puedeVerCumpleanos) ? (bool) $puedeVerCumpleanos : false;
 $cumpleanosMes = isset($cumpleanosMes) && is_array($cumpleanosMes) ? $cumpleanosMes : null;
+$almacenKpis = isset($almacenKpis) && is_array($almacenKpis) ? $almacenKpis : [];
+$kpiItems = (int) ($almacenKpis['items_activos'] ?? 0);
+$kpiAlertas = (int) ($almacenKpis['alertas_stock'] ?? 0);
+$kpiMovHoy = (int) ($almacenKpis['movimientos_hoy'] ?? 0);
+$kpiEnvTotal = (float) ($almacenKpis['envases_total'] ?? 0);
+$kpiEnvTer = (float) ($almacenKpis['envases_en_terceros'] ?? 0);
+$baseUrl = defined('BASE_URL') ? (string) BASE_URL : '';
 ?>
 <div class="erp-card p-4 mb-4">
     <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3">
@@ -32,55 +39,63 @@ $cumpleanosMes = isset($cumpleanosMes) && is_array($cumpleanosMes) ? $cumpleanos
 
 <div class="row g-3">
     <div class="col-12 col-sm-6 col-xl-3">
-        <div class="erp-card p-3 h-100">
-            <div class="d-flex align-items-center justify-content-between mb-2">
-                <span class="small text-secondary fw-medium">Catálogo de Ítems</span>
-                <span class="badge erp-badge-info">
-                    <i class="<?= htmlspecialchars($icons['items'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
-                </span>
+        <a href="<?= htmlspecialchars($baseUrl . '/almacen/items', ENT_QUOTES, 'UTF-8') ?>" class="text-decoration-none text-reset">
+            <div class="erp-card p-3 h-100">
+                <div class="d-flex align-items-center justify-content-between mb-2">
+                    <span class="small text-secondary fw-medium">Catálogo de Ítems</span>
+                    <span class="badge erp-badge-info">
+                        <i class="<?= htmlspecialchars($icons['items'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
+                    </span>
+                </div>
+                <div class="h4 fw-bold erp-mono mb-1"><?= number_format($kpiItems, 0) ?></div>
+                <div class="small text-muted">Ítems activos en catálogo</div>
             </div>
-            <div class="h4 fw-bold erp-mono mb-1">0</div>
-            <div class="small text-muted">Módulo Almacén — Etapa 1</div>
-        </div>
+        </a>
     </div>
 
     <div class="col-12 col-sm-6 col-xl-3">
-        <div class="erp-card p-3 h-100">
-            <div class="d-flex align-items-center justify-content-between mb-2">
-                <span class="small text-secondary fw-medium">Alertas de Stock Mínimo</span>
-                <span class="badge erp-badge-warning">
-                    <i class="<?= htmlspecialchars($icons['alerta_stock'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
-                </span>
+        <a href="<?= htmlspecialchars($baseUrl . '/almacen/stock', ENT_QUOTES, 'UTF-8') ?>" class="text-decoration-none text-reset">
+            <div class="erp-card p-3 h-100">
+                <div class="d-flex align-items-center justify-content-between mb-2">
+                    <span class="small text-secondary fw-medium">Alertas de Stock Mínimo</span>
+                    <span class="badge <?= $kpiAlertas > 0 ? 'erp-badge-danger' : 'erp-badge-warning' ?>">
+                        <i class="<?= htmlspecialchars($icons['alerta_stock'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
+                    </span>
+                </div>
+                <div class="h4 fw-bold erp-mono mb-1 <?= $kpiAlertas > 0 ? 'text-danger' : '' ?>"><?= number_format($kpiAlertas, 0) ?></div>
+                <div class="small text-muted">Monitoreo por almacén</div>
             </div>
-            <div class="h4 fw-bold erp-mono mb-1">0</div>
-            <div class="small text-muted">Monitoreo por almacén</div>
-        </div>
+        </a>
     </div>
 
     <div class="col-12 col-sm-6 col-xl-3">
-        <div class="erp-card p-3 h-100">
-            <div class="d-flex align-items-center justify-content-between mb-2">
-                <span class="small text-secondary fw-medium">Movimientos Kardex (Hoy)</span>
-                <span class="badge erp-badge-success">
-                    <i class="<?= htmlspecialchars($icons['kardex'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
-                </span>
+        <a href="<?= htmlspecialchars($baseUrl . '/almacen/kardex', ENT_QUOTES, 'UTF-8') ?>" class="text-decoration-none text-reset">
+            <div class="erp-card p-3 h-100">
+                <div class="d-flex align-items-center justify-content-between mb-2">
+                    <span class="small text-secondary fw-medium">Movimientos Kardex (Hoy)</span>
+                    <span class="badge erp-badge-success">
+                        <i class="<?= htmlspecialchars($icons['kardex'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
+                    </span>
+                </div>
+                <div class="h4 fw-bold erp-mono mb-1"><?= number_format($kpiMovHoy, 0) ?></div>
+                <div class="small text-muted">Entradas, salidas y transferencias</div>
             </div>
-            <div class="h4 fw-bold erp-mono mb-1">0</div>
-            <div class="small text-muted">Entradas, salidas y transferencias</div>
-        </div>
+        </a>
     </div>
 
     <div class="col-12 col-sm-6 col-xl-3">
-        <div class="erp-card p-3 h-100">
-            <div class="d-flex align-items-center justify-content-between mb-2">
-                <span class="small text-secondary fw-medium">Envases Retornables</span>
-                <span class="badge erp-badge-info">
-                    <i class="<?= htmlspecialchars($icons['envases'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
-                </span>
+        <a href="<?= htmlspecialchars($baseUrl . '/almacen/envases', ENT_QUOTES, 'UTF-8') ?>" class="text-decoration-none text-reset">
+            <div class="erp-card p-3 h-100">
+                <div class="d-flex align-items-center justify-content-between mb-2">
+                    <span class="small text-secondary fw-medium">Envases Retornables</span>
+                    <span class="badge erp-badge-info">
+                        <i class="<?= htmlspecialchars($icons['envases'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
+                    </span>
+                </div>
+                <div class="h4 fw-bold erp-mono mb-1"><?= number_format($kpiEnvTotal, 0) ?></div>
+                <div class="small text-muted"><?= number_format($kpiEnvTer, 0) ?> en poder de terceros</div>
             </div>
-            <div class="h4 fw-bold erp-mono mb-1">0</div>
-            <div class="small text-muted">Bidones llenos, vacíos y dañados</div>
-        </div>
+        </a>
     </div>
 </div>
 

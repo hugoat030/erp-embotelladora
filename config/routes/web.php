@@ -10,6 +10,7 @@ use App\Middleware\SessionTimeoutMiddleware;
 $seguridadRoutes = require __DIR__ . '/seguridad.php';
 $configuracionRoutes = require __DIR__ . '/configuracion.php';
 $tercerosRoutes = require __DIR__ . '/terceros.php';
+$almacenRoutes = require __DIR__ . '/almacen.php';
 
 $webRoutes = [
     'GET' => [
@@ -30,12 +31,14 @@ return [
         $seguridadRoutes['GET'] ?? [],
         $configuracionRoutes['GET'] ?? [],
         $tercerosRoutes['GET'] ?? [],
+        $almacenRoutes['GET'] ?? [],
         $webRoutes['GET']
     ),
     'POST' => array_merge(
         $seguridadRoutes['POST'] ?? [],
         $configuracionRoutes['POST'] ?? [],
         $tercerosRoutes['POST'] ?? [],
+        $almacenRoutes['POST'] ?? [],
         $webRoutes['POST']
     ),
 ];

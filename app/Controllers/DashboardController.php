@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Core\View;
+use App\Services\Almacen\DashboardAlmacenService;
 use App\Services\Terceros\EmpleadoPerfilService;
 use Throwable;
 
@@ -13,6 +14,7 @@ class DashboardController
     public function index(): void
     {
         $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+        $usuarioId = (int) ($_SESSION['user_id'] ?? 0);
         $puedeVerCumpleanos = $this->tienePermiso('directorio.cumpleanos.ver');
         $cumpleanosMes = null;
 
@@ -30,6 +32,20 @@ class DashboardController
             }
         }
 
+        $almacenKpis = [
+            'items_activos'       => 0,
+            'alertas_stock'       => 0,
+            'movimientos_hoy'     => 0,
+            'envases_total'       => 0.0,
+            'envases_en_terceros' => 0.0,
+        ];
+
+        try {
+            $almacenKpis = (new DashboardAlmacenService())->obtenerKpis($empresaId, $usuarioId);
+        } catch (Throwable) {
+            // Degradación segura si aún no existen tablas o falla consulta puntual
+        }
+
         View::renderWithLayout('dashboard/index', [
             'pageTitle'          => 'Dashboard',
             'breadcrumbs'        => [
@@ -38,6 +54,7 @@ class DashboardController
             ],
             'puedeVerCumpleanos' => $puedeVerCumpleanos,
             'cumpleanosMes'      => $cumpleanosMes,
+            'almacenKpis'        => $almacenKpis,
         ]);
     }
 
