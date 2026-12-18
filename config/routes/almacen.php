@@ -82,6 +82,18 @@ return [
             'handler'    => [StockController::class, 'listar'],
             'middleware' => $guardGet('almacen.stock.ver'),
         ],
+        '/almacen/stock/consolidado' => [
+            'handler'    => [StockController::class, 'consolidado'],
+            'middleware' => $guardGet('almacen.stock.ver'),
+        ],
+        '/almacen/stock/lotes' => [
+            'handler'    => [StockController::class, 'lotes'],
+            'middleware' => $guardGet('almacen.stock.ver'),
+        ],
+        '/almacen/stock/lotes-item' => [
+            'handler'    => [StockController::class, 'lotesItem'],
+            'middleware' => $guardGet('almacen.kardex.ver'),
+        ],
         '/almacen/stock/saldo' => [
             'handler'    => [StockController::class, 'saldoPuntual'],
             'middleware' => $guardGet('almacen.kardex.ver'),
@@ -200,10 +212,10 @@ return [
             'middleware' => $guardPost('almacen.items.eliminar'),
         ],
 
-        // Kardex Transaccional
+        // Kardex Transaccional (registrar valida en controlador crear vs ajustar según tipo_operacion)
         '/almacen/kardex/registrar' => [
             'handler'    => [KardexController::class, 'registrar'],
-            'middleware' => $guardPost('almacen.kardex.crear'),
+            'middleware' => $guardPost('almacen.kardex.ver'),
         ],
         '/almacen/kardex/anular' => [
             'handler'    => [KardexController::class, 'anular'],

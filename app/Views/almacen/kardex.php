@@ -13,11 +13,13 @@ $subtiposSugeridos = isset($subtiposSugeridos) && is_array($subtiposSugeridos) ?
 
 /** @var callable(string): bool $tienePermiso */
 $puedeCrear = isset($tienePermiso) ? (bool) $tienePermiso('almacen.kardex.crear') : false;
+$puedeAjustar = isset($tienePermiso) ? (bool) $tienePermiso('almacen.kardex.ajustar') : false;
 $puedeAnular = isset($tienePermiso) ? (bool) $tienePermiso('almacen.kardex.anular') : false;
 $puedeExportar = isset($tienePermiso) ? (bool) $tienePermiso('almacen.kardex.exportar') : false;
 
 $permisosUi = [
     'crear'    => $puedeCrear,
+    'ajustar'  => $puedeAjustar,
     'anular'   => $puedeAnular,
     'exportar' => $puedeExportar,
 ];
@@ -49,7 +51,13 @@ $permisosUi = [
                     <span>PDF</span>
                 </button>
             <?php endif; ?>
-            <?php if ($puedeCrear): ?>
+            <?php if ($puedeAjustar): ?>
+                <button type="button" class="btn btn-outline-warning d-inline-flex align-items-center gap-2" id="btnNuevaMermaLote" title="Registrar merma o rotura de varios ítems en un solo folio">
+                    <i class="<?= htmlspecialchars($icons['alerta_stock'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
+                    <span>Merma por lote</span>
+                </button>
+            <?php endif; ?>
+            <?php if ($puedeCrear || $puedeAjustar): ?>
                 <button type="button" class="btn btn-primary d-inline-flex align-items-center gap-2" id="btnNuevoKardex">
                     <i class="<?= htmlspecialchars($icons['crear'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
                     <span>Registrar movimiento</span>

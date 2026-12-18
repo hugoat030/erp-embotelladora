@@ -87,9 +87,10 @@ class ItemController
         $limit = (int) ($_GET['limit'] ?? 20);
         $soloStock = filter_var($_GET['solo_stock'] ?? false, FILTER_VALIDATE_BOOLEAN);
         $soloRetornables = filter_var($_GET['solo_retornables'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        $terceroId = (int) ($_GET['tercero_id'] ?? 0);
 
         try {
-            $items = (new ItemService())->buscarParaSelector($empresaId, $q, $limit, $soloStock, $soloRetornables);
+            $items = (new ItemService())->buscarParaSelector($empresaId, $q, $limit, $soloStock, $soloRetornables, $terceroId);
             Response::json(true, 'Resultados obtenidos.', ['items' => $items]);
         } catch (Throwable $e) {
             $this->logError('Error en búsqueda remota de ítems: ' . $e->getMessage());

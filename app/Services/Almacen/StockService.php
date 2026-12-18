@@ -5,22 +5,27 @@ declare(strict_types=1);
 namespace App\Services\Almacen;
 
 use App\Core\Database;
+use App\Repositories\Almacen\StockLoteRepository;
 use App\Repositories\Almacen\StockRepository;
 use App\Repositories\Configuracion\AlmacenRepository;
+use App\Services\Configuracion\AlmacenService;
 use PDO;
 
 class StockService
 {
     private StockRepository $repository;
+    private StockLoteRepository $stockLoteRepo;
     private AlmacenRepository $almacenRepo;
 
     public function __construct(
         ?StockRepository $repository = null,
         ?AlmacenRepository $almacenRepo = null,
-        ?PDO $pdo = null
+        ?PDO $pdo = null,
+        ?StockLoteRepository $stockLoteRepo = null
     ) {
         $conn = $pdo ?? Database::getConnection();
         $this->repository = $repository ?? new StockRepository($conn);
+        $this->stockLoteRepo = $stockLoteRepo ?? new StockLoteRepository($conn);
         $this->almacenRepo = $almacenRepo ?? new AlmacenRepository($conn);
     }
 
@@ -57,41 +62,69 @@ class StockService
         foreach ($res['items'] as $row) {
             $stockActual = (float) $row['stock_actual'];
             $stockMin = (float) $row['stock_minimo_efectivo'];
+            $stockMax = isset($row['stock_maximo_efectivo']) && $row['stock_maximo_efectivo'] !== null
+                ? (float) $row['stock_maximo_efectivo']
+                : null;
             $tipo = (string) $row['tipo_item'];
             $metaTipo = ItemService::TIPO_ITEM_META[$tipo] ?? ['etiqueta' => $tipo, 'badge' => 'info'];
+            $tipoAlm = (string) ($row['almacen_tipo_industrial'] ?? '');
+            $metaTipoAlm = AlmacenService::TIPO_INDUSTRIAL_META[$tipoAlm] ?? ['etiqueta' => $tipoAlm, 'badge' => 'info'];
 
-            if ($stockActual <= 0) {
+            if ($tipoAlm === 'MERMA_CUARENTENA') {
+                $nivel = 'CUARENTENA';
+                $nivelEtiqueta = 'En cuarentena';
+                $nivelBadge = 'info';
+            } elseif ($stockMin <= 0) {
+                $nivel = 'SIN_UMBRAL';
+                $nivelEtiqueta = $stockActual <= 0 ? 'Sin stock (sin umbral)' : 'Sin umbral';
+                $nivelBadge = 'secondary';
+            } elseif ($stockActual <= 0) {
                 $nivel = 'AGOTADO';
                 $nivelEtiqueta = 'Agotado';
                 $nivelBadge = 'danger';
-            } elseif ($stockMin > 0 && $stockActual <= $stockMin) {
+            } elseif ($stockActual <= $stockMin) {
                 $nivel = 'MINIMO';
                 $nivelEtiqueta = 'Stock mínimo';
                 $nivelBadge = 'warning';
+            } elseif ($stockMax !== null && $stockMax > 0 && $stockActual > $stockMax) {
+                $nivel = 'EXCEDENTE';
+                $nivelEtiqueta = 'Sobre máximo';
+                $nivelBadge = 'info';
             } else {
                 $nivel = 'SALUDABLE';
                 $nivelEtiqueta = 'Saludable';
                 $nivelBadge = 'success';
             }
 
+            $pesoUnitKg = isset($row['peso_unitario_kg']) && $row['peso_unitario_kg'] !== null
+                ? (float) $row['peso_unitario_kg']
+                : null;
+            $pesoTotalKg = $pesoUnitKg !== null ? round($stockActual * $pesoUnitKg, 4) : 0.0;
+
             $items[] = [
-                'id'                   => (int) $row['id'],
-                'almacen_id'           => (int) $row['almacen_id'],
-                'almacen_codigo'       => (string) $row['almacen_codigo'],
-                'almacen_nombre'       => (string) $row['almacen_nombre'],
-                'sucursal_nombre'      => (string) $row['sucursal_nombre'],
-                'item_id'              => (int) $row['item_id'],
-                'sku'                  => (string) $row['sku'],
-                'item_nombre'          => (string) $row['item_nombre'],
-                'tipo_item'            => $tipo,
-                'tipo_etiqueta'        => $metaTipo['etiqueta'],
-                'es_envase_retornable' => (bool) $row['es_envase_retornable'],
-                'unidad_codigo'        => (string) $row['unidad_codigo'],
-                'unidad_abrev'         => (string) $row['unidad_abrev'],
-                'stock_actual'         => $stockActual,
-                'stock_minimo'         => $stockMin,
-                'costo_promedio'       => (float) $row['costo_promedio'],
-                'valor_total'          => (float) $row['valor_total'],
+                'id'                      => (int) $row['id'],
+                'almacen_id'              => (int) $row['almacen_id'],
+                'almacen_codigo'          => (string) $row['almacen_codigo'],
+                'almacen_nombre'          => (string) $row['almacen_nombre'],
+                'almacen_tipo_industrial' => $tipoAlm,
+                'almacen_tipo_etiqueta'   => $metaTipoAlm['etiqueta'],
+                'almacen_tipo_badge'      => $metaTipoAlm['badge'],
+                'sucursal_nombre'         => (string) $row['sucursal_nombre'],
+                'item_id'                 => (int) $row['item_id'],
+                'sku'                     => (string) $row['sku'],
+                'item_nombre'             => (string) $row['item_nombre'],
+                'tipo_item'               => $tipo,
+                'tipo_etiqueta'           => $metaTipo['etiqueta'],
+                'es_envase_retornable'    => (bool) $row['es_envase_retornable'],
+                'unidad_codigo'           => (string) $row['unidad_codigo'],
+                'unidad_abrev'            => (string) $row['unidad_abrev'],
+                'stock_actual'            => $stockActual,
+                'stock_minimo'            => $stockMin,
+                'costo_promedio'          => (float) $row['costo_promedio'],
+                'valor_total'             => (float) $row['valor_total'],
+                'peso_unitario_kg'        => $pesoUnitKg,
+                'peso_total_kg'           => $pesoTotalKg,
+                'toneladas'               => round($pesoTotalKg / 1000, 4),
                 'ultimo_movimiento_at' => $row['ultimo_movimiento_at'] !== null ? (string) $row['ultimo_movimiento_at'] : null,
                 'nivel'                => $nivel,
                 'nivel_etiqueta'       => $nivelEtiqueta,
@@ -103,6 +136,207 @@ class StockService
             'items'   => $items,
             'meta'    => $res['meta'],
             'resumen' => $res['resumen'],
+        ];
+    }
+
+    /**
+     * Devuelve el stock consolidado por ítem con el desglose exacto por almacén permitido.
+     *
+     * @param array{q?: string, almacen_id?: int, tipo_industrial?: string, tipo_item?: string, nivel?: string} $filtros
+     * @return array<string, mixed>
+     */
+    public function listarConsolidado(
+        int $empresaId,
+        int $usuarioId,
+        array $filtros,
+        int $page,
+        int $perPage
+    ): array {
+        $permitidos = $this->obtenerAlmacenesPermitidos($usuarioId, $empresaId);
+        $idsPermitidos = array_map(static fn (array $a): int => (int) $a['id'], $permitidos);
+
+        $almFiltro = (int) ($filtros['almacen_id'] ?? 0);
+        if ($almFiltro > 0 && !in_array($almFiltro, $idsPermitidos, true)) {
+            $filtros['almacen_id'] = -1;
+        }
+
+        $res = $this->repository->paginarConsolidadoPorItem($empresaId, $idsPermitidos, $filtros, $page, $perPage);
+        $items = [];
+
+        foreach ($res['items'] as $row) {
+            $tipo = (string) $row['tipo_item'];
+            $metaTipo = ItemService::TIPO_ITEM_META[$tipo] ?? ['etiqueta' => $tipo, 'badge' => 'info'];
+            $stockTotal = (float) $row['stock_total'];
+            $stockMin = (float) $row['item_stock_minimo'];
+
+            if ($stockTotal <= 0) {
+                $nivel = 'AGOTADO';
+                $nivelEtiqueta = 'Agotado';
+                $nivelBadge = 'danger';
+            } elseif ($stockMin > 0 && $stockTotal <= $stockMin) {
+                $nivel = 'MINIMO';
+                $nivelEtiqueta = 'Stock mínimo';
+                $nivelBadge = 'warning';
+            } else {
+                $nivel = 'SALUDABLE';
+                $nivelEtiqueta = 'Saludable';
+                $nivelBadge = 'success';
+            }
+
+            $desglose = array_map(static function (array $d): array {
+                $tAlm = (string) ($d['almacen_tipo_industrial'] ?? '');
+                $mAlm = AlmacenService::TIPO_INDUSTRIAL_META[$tAlm] ?? ['etiqueta' => $tAlm, 'badge' => 'info'];
+                return [
+                    'almacen_id'              => (int) $d['almacen_id'],
+                    'almacen_codigo'          => (string) $d['almacen_codigo'],
+                    'almacen_nombre'          => (string) $d['almacen_nombre'],
+                    'almacen_tipo_industrial' => $tAlm,
+                    'almacen_tipo_etiqueta'   => $mAlm['etiqueta'],
+                    'almacen_tipo_badge'      => $mAlm['badge'],
+                    'stock_actual'            => (float) $d['stock_actual'],
+                    'valor_total'             => (float) $d['valor_total'],
+                ];
+            }, $row['desglose'] ?? []);
+
+            $pesoUnitCons = isset($row['peso_unitario_kg']) && $row['peso_unitario_kg'] !== null
+                ? (float) $row['peso_unitario_kg']
+                : null;
+            $pesoTotalCons = round((float) ($row['peso_total_kg'] ?? 0), 4);
+
+            $items[] = [
+                'item_id'              => (int) $row['item_id'],
+                'sku'                  => (string) $row['sku'],
+                'item_nombre'          => (string) $row['item_nombre'],
+                'tipo_item'            => $tipo,
+                'tipo_etiqueta'        => $metaTipo['etiqueta'],
+                'unidad_codigo'        => (string) $row['unidad_codigo'],
+                'unidad_abrev'         => (string) $row['unidad_abrev'],
+                'stock_total'          => $stockTotal,
+                'valor_total'          => (float) $row['valor_total'],
+                'peso_unitario_kg'     => $pesoUnitCons,
+                'peso_total_kg'        => $pesoTotalCons,
+                'toneladas'            => round($pesoTotalCons / 1000, 4),
+                'almacenes_count'      => (int) $row['almacenes_count'],
+                'ultimo_movimiento_at' => $row['ultimo_movimiento_at'] !== null ? (string) $row['ultimo_movimiento_at'] : null,
+                'nivel'                => $nivel,
+                'nivel_etiqueta'       => $nivelEtiqueta,
+                'nivel_badge'          => $nivelBadge,
+                'desglose'             => $desglose,
+            ];
+        }
+
+        return [
+            'items' => $items,
+            'meta'  => $res['meta'],
+        ];
+    }
+
+    /**
+     * Lista saldos por lote ordenados por FEFO (separado de alertas de stock mínimo).
+     *
+     * @param array{q?: string, almacen_id?: int, estado_caducidad?: string, incluir_sin_stock?: bool} $filtros
+     * @return array<string, mixed>
+     */
+    public function listarLotesPaginado(
+        int $empresaId,
+        int $usuarioId,
+        array $filtros,
+        int $page,
+        int $perPage
+    ): array {
+        $permitidos = $this->obtenerAlmacenesPermitidos($usuarioId, $empresaId);
+        $idsPermitidos = array_map(static fn (array $a): int => (int) $a['id'], $permitidos);
+
+        $almFiltro = (int) ($filtros['almacen_id'] ?? 0);
+        if ($almFiltro > 0 && !in_array($almFiltro, $idsPermitidos, true)) {
+            $filtros['almacen_id'] = -1;
+        }
+
+        $diasAlerta = StockLoteRepository::DIAS_ALERTA_POR_VENCER;
+        $res = $this->stockLoteRepo->paginarLotes($empresaId, $idsPermitidos, $filtros, $page, $perPage, $diasAlerta);
+        $items = [];
+
+        foreach ($res['items'] as $row) {
+            $tipoAlm = (string) ($row['almacen_tipo_industrial'] ?? '');
+            $dias = $row['dias_restantes'] !== null ? (int) $row['dias_restantes'] : null;
+
+            if ($tipoAlm === 'MERMA_CUARENTENA') {
+                $est = 'CUARENTENA';
+                $etq = 'En cuarentena';
+                $badge = 'info';
+            } elseif ($dias !== null && $dias < 0) {
+                $est = 'VENCIDO';
+                $etq = 'Vencido';
+                $badge = 'danger';
+            } elseif ($dias !== null && $dias <= $diasAlerta) {
+                $est = 'POR_VENCER';
+                $etq = $dias === 0 ? 'Vence hoy' : sprintf('Vence en %dd', $dias);
+                $badge = 'warning';
+            } else {
+                $est = 'VIGENTE';
+                $etq = $dias === null ? 'Sin fecha' : 'Vigente';
+                $badge = 'success';
+            }
+
+            $items[] = [
+                'id'                      => (int) $row['id'],
+                'almacen_id'              => (int) $row['almacen_id'],
+                'almacen_codigo'          => (string) $row['almacen_codigo'],
+                'almacen_nombre'          => (string) $row['almacen_nombre'],
+                'almacen_tipo_industrial' => $tipoAlm,
+                'sucursal_nombre'         => (string) $row['sucursal_nombre'],
+                'item_id'                 => (int) $row['item_id'],
+                'sku'                     => (string) $row['sku'],
+                'item_nombre'             => (string) $row['item_nombre'],
+                'unidad_abrev'            => (string) $row['unidad_abrev'],
+                'lote_codigo'             => (string) $row['lote_codigo'],
+                'fecha_vencimiento'       => $row['fecha_vencimiento'] !== null ? (string) $row['fecha_vencimiento'] : null,
+                'dias_restantes'          => $dias,
+                'stock_actual'            => (float) $row['stock_actual'],
+                'estado_caducidad'        => $est,
+                'estado_etiqueta'         => $etq,
+                'estado_badge'            => $badge,
+                'ultimo_movimiento_at'    => $row['ultimo_movimiento_at'] !== null ? (string) $row['ultimo_movimiento_at'] : null,
+            ];
+        }
+
+        return [
+            'items'       => $items,
+            'meta'        => $res['meta'],
+            'resumen'     => $res['resumen'],
+            'dias_alerta' => $diasAlerta,
+        ];
+    }
+
+    /**
+     * Devuelve los lotes activos (FEFO) de un ítem en un almacén autorizado para sugerencia en Kardex.
+     *
+     * @return array{ok: bool, message: string, data: array<string, mixed>}
+     */
+    public function listarLotesParaItem(int $empresaId, int $usuarioId, int $almacenId, int $itemId): array
+    {
+        $permitidos = $this->obtenerAlmacenesPermitidos($usuarioId, $empresaId);
+        $idsPermitidos = array_map(static fn (array $a): int => (int) $a['id'], $permitidos);
+        if (!in_array($almacenId, $idsPermitidos, true)) {
+            return ['ok' => false, 'message' => 'No tienes acceso al almacén seleccionado.', 'data' => []];
+        }
+
+        $lotes = $this->stockLoteRepo->listarLotesActivosParaItem($empresaId, $almacenId, $itemId);
+        $items = array_map(static function (array $l): array {
+            $dias = $l['dias_restantes'] !== null ? (int) $l['dias_restantes'] : null;
+            return [
+                'lote_codigo'       => (string) $l['lote_codigo'],
+                'fecha_vencimiento' => $l['fecha_vencimiento'] !== null ? (string) $l['fecha_vencimiento'] : null,
+                'stock_actual'      => (float) $l['stock_actual'],
+                'dias_restantes'    => $dias,
+                'vencido'           => $dias !== null && $dias < 0,
+            ];
+        }, $lotes);
+
+        return [
+            'ok'      => true,
+            'message' => 'Lotes activos obtenidos (orden FEFO).',
+            'data'    => ['lotes' => $items],
         ];
     }
 

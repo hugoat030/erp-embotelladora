@@ -8,6 +8,7 @@ use App\Core\Response;
 use App\Core\View;
 use App\Services\Almacen\ItemService;
 use App\Services\Almacen\StockService;
+use App\Services\Configuracion\AlmacenService;
 use Throwable;
 
 class StockController
@@ -25,6 +26,7 @@ class StockController
                 ['etiqueta' => 'Stock'],
             ],
             'almacenesPermitidos' => $stockService->obtenerAlmacenesPermitidos($usuarioId, $empresaId),
+            'tiposIndustrial'     => AlmacenService::TIPO_INDUSTRIAL_META,
             'tiposItem'           => ItemService::TIPO_ITEM_META,
             'pageStyles'          => ['/assets/css/almacen/almacen.css'],
             'pageScripts'         => ['/assets/js/almacen/stock.js'],
@@ -38,10 +40,11 @@ class StockController
         $page = (int) ($_GET['page'] ?? 1);
         $perPage = (int) ($_GET['per_page'] ?? 25);
         $filtros = [
-            'q'          => (string) ($_GET['q'] ?? ''),
-            'almacen_id' => (int) ($_GET['almacen_id'] ?? 0),
-            'tipo_item'  => (string) ($_GET['tipo_item'] ?? ''),
-            'nivel'      => (string) ($_GET['nivel'] ?? ''),
+            'q'               => (string) ($_GET['q'] ?? ''),
+            'almacen_id'      => (int) ($_GET['almacen_id'] ?? 0),
+            'tipo_industrial' => (string) ($_GET['tipo_industrial'] ?? ''),
+            'tipo_item'       => (string) ($_GET['tipo_item'] ?? ''),
+            'nivel'           => (string) ($_GET['nivel'] ?? ''),
         ];
 
         try {
@@ -53,6 +56,80 @@ class StockController
         } catch (Throwable $e) {
             $this->logError('Error al listar stock: ' . $e->getMessage());
             Response::json(false, 'No se pudo consultar el stock en tiempo real.', [], [], null, 500);
+        }
+    }
+
+    public function consolidado(): void
+    {
+        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+        $usuarioId = (int) ($_SESSION['user_id'] ?? 0);
+        $page = (int) ($_GET['page'] ?? 1);
+        $perPage = (int) ($_GET['per_page'] ?? 25);
+        $filtros = [
+            'q'               => (string) ($_GET['q'] ?? ''),
+            'almacen_id'      => (int) ($_GET['almacen_id'] ?? 0),
+            'tipo_industrial' => (string) ($_GET['tipo_industrial'] ?? ''),
+            'tipo_item'       => (string) ($_GET['tipo_item'] ?? ''),
+            'nivel'           => (string) ($_GET['nivel'] ?? ''),
+        ];
+
+        try {
+            $res = (new StockService())->listarConsolidado($empresaId, $usuarioId, $filtros, $page, $perPage);
+            Response::json(true, 'Stock consolidado obtenido correctamente.', [
+                'items' => $res['items'],
+            ], [], $res['meta']);
+        } catch (Throwable $e) {
+            $this->logError('Error al listar stock consolidado: ' . $e->getMessage());
+            Response::json(false, 'No se pudo consultar el stock consolidado por ítem.', [], [], null, 500);
+        }
+    }
+
+    public function lotes(): void
+    {
+        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+        $usuarioId = (int) ($_SESSION['user_id'] ?? 0);
+        $page = (int) ($_GET['page'] ?? 1);
+        $perPage = (int) ($_GET['per_page'] ?? 25);
+        $filtros = [
+            'q'                 => (string) ($_GET['q'] ?? ''),
+            'almacen_id'        => (int) ($_GET['almacen_id'] ?? 0),
+            'estado_caducidad'  => (string) ($_GET['estado_caducidad'] ?? ''),
+            'incluir_sin_stock' => filter_var($_GET['incluir_sin_stock'] ?? false, FILTER_VALIDATE_BOOLEAN),
+        ];
+
+        try {
+            $res = (new StockService())->listarLotesPaginado($empresaId, $usuarioId, $filtros, $page, $perPage);
+            Response::json(true, 'Lotes y caducidad obtenidos correctamente.', [
+                'items'       => $res['items'],
+                'resumen'     => $res['resumen'],
+                'dias_alerta' => $res['dias_alerta'],
+            ], [], $res['meta']);
+        } catch (Throwable $e) {
+            $this->logError('Error al listar lotes de stock: ' . $e->getMessage());
+            Response::json(false, 'No se pudo consultar los lotes y vencimientos.', [], [], null, 500);
+        }
+    }
+
+    public function lotesItem(): void
+    {
+        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+        $usuarioId = (int) ($_SESSION['user_id'] ?? 0);
+        $almacenId = (int) ($_GET['almacen_id'] ?? 0);
+        $itemId = (int) ($_GET['item_id'] ?? 0);
+
+        if ($almacenId <= 0 || $itemId <= 0) {
+            Response::json(false, 'Parámetros incompletos.', [], [], null, 422);
+        }
+
+        try {
+            $res = (new StockService())->listarLotesParaItem($empresaId, $usuarioId, $almacenId, $itemId);
+            if (!$res['ok']) {
+                Response::json(false, $res['message'], [], [], null, 403);
+            }
+            Response::json(true, $res['message'], $res['data']);
+        } catch (Throwable $e) {
+            $this->logError('Error al consultar lotes del ítem: ' . $e->getMessage());
+            Response::json(false, 'No se pudo consultar los lotes del ítem.', [], [], null, 500);
         }
     }
 

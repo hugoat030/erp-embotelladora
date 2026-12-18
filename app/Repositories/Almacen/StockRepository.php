@@ -33,7 +33,7 @@ class StockRepository extends BaseRepository
             return [
                 'items'   => [],
                 'meta'    => $this->construirMetaPaginacion(1, $pag['per_page'], 0),
-                'resumen' => ['registros' => 0, 'con_stock' => 0, 'alerta_minimo' => 0, 'agotados' => 0, 'valor_total' => 0.0],
+                'resumen' => ['registros' => 0, 'con_stock' => 0, 'alerta_minimo' => 0, 'agotados' => 0, 'valor_total' => 0.0, 'peso_total_kg' => 0.0, 'toneladas_total' => 0.0],
             ];
         }
 
@@ -60,6 +60,7 @@ class StockRepository extends BaseRepository
                     sa.stock_actual,
                     sa.stock_reservado,
                     COALESCE(sa.stock_minimo_almacen, i.stock_minimo) AS stock_minimo_efectivo,
+                    i.stock_maximo AS stock_maximo_efectivo,
                     sa.costo_promedio,
                     sa.valor_total,
                     sa.ultimo_movimiento_at,
@@ -67,10 +68,12 @@ class StockRepository extends BaseRepository
                     i.nombre AS item_nombre,
                     i.tipo_item,
                     i.es_envase_retornable,
+                    i.peso_unitario_kg,
                     u.codigo AS unidad_codigo,
                     u.abreviatura AS unidad_abrev,
                     a.codigo AS almacen_codigo,
                     a.nombre AS almacen_nombre,
+                    a.tipo_industrial AS almacen_tipo_industrial,
                     s.nombre AS sucursal_nombre
                 FROM stock_almacen sa
                 INNER JOIN items i ON i.id = sa.item_id
@@ -80,9 +83,13 @@ class StockRepository extends BaseRepository
                 WHERE {$whereSql}
                 ORDER BY
                     CASE
-                        WHEN sa.stock_actual <= 0 THEN 0
-                        WHEN COALESCE(sa.stock_minimo_almacen, i.stock_minimo) > 0
+                        WHEN a.tipo_industrial <> 'MERMA_CUARENTENA'
+                             AND COALESCE(sa.stock_minimo_almacen, i.stock_minimo) > 0
+                             AND sa.stock_actual <= 0 THEN 0
+                        WHEN a.tipo_industrial <> 'MERMA_CUARENTENA'
+                             AND COALESCE(sa.stock_minimo_almacen, i.stock_minimo) > 0
                              AND sa.stock_actual <= COALESCE(sa.stock_minimo_almacen, i.stock_minimo) THEN 1
+                        WHEN a.tipo_industrial = 'MERMA_CUARENTENA' THEN 3
                         ELSE 2
                     END ASC,
                     a.codigo ASC,
@@ -109,14 +116,20 @@ class StockRepository extends BaseRepository
             $resWhere .= ' AND sa.almacen_id = :res_alm_filtro';
             $resParams['res_alm_filtro'] = $almFiltro;
         }
+        $tipoIndRes = strtoupper(trim((string) ($filtros['tipo_industrial'] ?? '')));
+        if ($tipoIndRes !== '') {
+            $resWhere .= ' AND a.tipo_industrial = :res_tipo_ind';
+            $resParams['res_tipo_ind'] = $tipoIndRes;
+        }
 
         $stmtRes = $this->pdo->prepare(
             "SELECT
                 COUNT(*) AS registros,
                 SUM(CASE WHEN sa.stock_actual > 0 THEN 1 ELSE 0 END) AS con_stock,
-                SUM(CASE WHEN sa.stock_actual > 0 AND COALESCE(sa.stock_minimo_almacen, i.stock_minimo) > 0 AND sa.stock_actual <= COALESCE(sa.stock_minimo_almacen, i.stock_minimo) THEN 1 ELSE 0 END) AS alerta_minimo,
-                SUM(CASE WHEN sa.stock_actual <= 0 THEN 1 ELSE 0 END) AS agotados,
-                COALESCE(SUM(sa.valor_total), 0) AS valor_total
+                SUM(CASE WHEN a.tipo_industrial <> 'MERMA_CUARENTENA' AND sa.stock_actual > 0 AND COALESCE(sa.stock_minimo_almacen, i.stock_minimo) > 0 AND sa.stock_actual <= COALESCE(sa.stock_minimo_almacen, i.stock_minimo) THEN 1 ELSE 0 END) AS alerta_minimo,
+                SUM(CASE WHEN a.tipo_industrial <> 'MERMA_CUARENTENA' AND sa.stock_actual <= 0 AND COALESCE(sa.stock_minimo_almacen, i.stock_minimo) > 0 THEN 1 ELSE 0 END) AS agotados,
+                COALESCE(SUM(sa.valor_total), 0) AS valor_total,
+                COALESCE(SUM(CASE WHEN i.peso_unitario_kg IS NOT NULL THEN sa.stock_actual * i.peso_unitario_kg ELSE 0 END), 0) AS peso_total_kg
              FROM stock_almacen sa
              INNER JOIN items i ON i.id = sa.item_id
              INNER JOIN almacenes a ON a.id = sa.almacen_id
@@ -125,16 +138,159 @@ class StockRepository extends BaseRepository
         $stmtRes->execute($resParams);
         $r = $stmtRes->fetch(PDO::FETCH_ASSOC) ?: [];
 
+        $pesoTotalKg = round((float) ($r['peso_total_kg'] ?? 0), 4);
+
         return [
             'items'   => $items,
             'meta'    => $meta,
             'resumen' => [
-                'registros'     => (int) ($r['registros'] ?? 0),
-                'con_stock'     => (int) ($r['con_stock'] ?? 0),
-                'alerta_minimo' => (int) ($r['alerta_minimo'] ?? 0),
-                'agotados'      => (int) ($r['agotados'] ?? 0),
-                'valor_total'   => (float) ($r['valor_total'] ?? 0),
+                'registros'       => (int) ($r['registros'] ?? 0),
+                'con_stock'       => (int) ($r['con_stock'] ?? 0),
+                'alerta_minimo'   => (int) ($r['alerta_minimo'] ?? 0),
+                'agotados'        => (int) ($r['agotados'] ?? 0),
+                'valor_total'     => (float) ($r['valor_total'] ?? 0),
+                'peso_total_kg'   => $pesoTotalKg,
+                'toneladas_total' => round($pesoTotalKg / 1000, 4),
             ],
+        ];
+    }
+
+    /**
+     * Lista ítems consolidados con saldo total y desglose por almacén permitido (sin N+1).
+     *
+     * @param array<int, int> $almacenesPermitidosIds
+     * @param array{q?: string, almacen_id?: int, tipo_industrial?: string, tipo_item?: string, nivel?: string} $filtros
+     * @return array{
+     *     items: array<int, array<string, mixed>>,
+     *     meta: array{page: int, per_page: int, total: int, last_page: int}
+     * }
+     */
+    public function paginarConsolidadoPorItem(
+        int $empresaId,
+        array $almacenesPermitidosIds,
+        array $filtros,
+        int $page,
+        int $perPage
+    ): array {
+        $pag = $this->normalizarPaginacion($page, $perPage);
+
+        if (empty($almacenesPermitidosIds)) {
+            return [
+                'items' => [],
+                'meta'  => $this->construirMetaPaginacion(1, $pag['per_page'], 0),
+            ];
+        }
+
+        [$whereSql, $params] = $this->construirWhere($empresaId, $almacenesPermitidosIds, $filtros);
+
+        $stmtTotal = $this->pdo->prepare(
+            "SELECT COUNT(DISTINCT sa.item_id)
+             FROM stock_almacen sa
+             INNER JOIN items i ON i.id = sa.item_id
+             INNER JOIN almacenes a ON a.id = sa.almacen_id
+             INNER JOIN sucursales s ON s.id = a.sucursal_id
+             WHERE {$whereSql}"
+        );
+        $stmtTotal->execute($params);
+        $total = (int) $stmtTotal->fetchColumn();
+
+        $meta = $this->construirMetaPaginacion($pag['page'], $pag['per_page'], $total);
+        $offset = ($meta['page'] - 1) * $meta['per_page'];
+
+        $sql = "SELECT
+                    i.id AS item_id,
+                    i.sku,
+                    i.nombre AS item_nombre,
+                    i.tipo_item,
+                    i.stock_minimo AS item_stock_minimo,
+                    i.peso_unitario_kg,
+                    u.codigo AS unidad_codigo,
+                    u.abreviatura AS unidad_abrev,
+                    SUM(sa.stock_actual) AS stock_total,
+                    SUM(sa.valor_total) AS valor_total,
+                    COALESCE(SUM(CASE WHEN i.peso_unitario_kg IS NOT NULL THEN sa.stock_actual * i.peso_unitario_kg ELSE 0 END), 0) AS peso_total_kg,
+                    COUNT(DISTINCT sa.almacen_id) AS almacenes_count,
+                    MAX(sa.ultimo_movimiento_at) AS ultimo_movimiento_at
+                FROM stock_almacen sa
+                INNER JOIN items i ON i.id = sa.item_id
+                INNER JOIN unidades_medida u ON u.id = i.unidad_base_id
+                INNER JOIN almacenes a ON a.id = sa.almacen_id
+                INNER JOIN sucursales s ON s.id = a.sucursal_id
+                WHERE {$whereSql}
+                GROUP BY i.id, i.sku, i.nombre, i.tipo_item, i.stock_minimo, i.peso_unitario_kg, u.codigo, u.abreviatura
+                ORDER BY i.sku ASC
+                LIMIT :limit OFFSET :offset";
+
+        $stmt = $this->pdo->prepare($sql);
+        foreach ($params as $k => $v) {
+            $stmt->bindValue(':' . $k, $v);
+        }
+        $stmt->bindValue(':limit', $meta['per_page'], PDO::PARAM_INT);
+        $stmt->bindValue(':offset', $offset, PDO::PARAM_INT);
+        $stmt->execute();
+
+        $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        if (empty($items)) {
+            return ['items' => [], 'meta' => $meta];
+        }
+
+        // Batch query para desglose exacto por almacén (evita N+1)
+        $itemIds = array_map(static fn (array $r): int => (int) $r['item_id'], $items);
+        [$itemInSql, $itemParams] = $this->construirInAlmacenes($itemIds, 'ci_');
+        [$almInSql, $almParams] = $this->construirInAlmacenes($almacenesPermitidosIds, 'ca_');
+
+        $desgloseWhere = [
+            'sa.empresa_id = :d_emp',
+            'a.deleted_at IS NULL',
+            "sa.item_id IN ({$itemInSql})",
+            "sa.almacen_id IN ({$almInSql})",
+        ];
+        $desgloseParams = array_merge(['d_emp' => $empresaId], $itemParams, $almParams);
+
+        $almFiltro = (int) ($filtros['almacen_id'] ?? 0);
+        if ($almFiltro > 0) {
+            $desgloseWhere[] = 'sa.almacen_id = :d_alm_f';
+            $desgloseParams['d_alm_f'] = $almFiltro;
+        }
+        $tipoInd = strtoupper(trim((string) ($filtros['tipo_industrial'] ?? '')));
+        if ($tipoInd !== '') {
+            $desgloseWhere[] = 'a.tipo_industrial = :d_tipo_ind';
+            $desgloseParams['d_tipo_ind'] = $tipoInd;
+        }
+
+        $sqlDesg = sprintf(
+            'SELECT
+                sa.item_id,
+                sa.almacen_id,
+                a.codigo AS almacen_codigo,
+                a.nombre AS almacen_nombre,
+                a.tipo_industrial AS almacen_tipo_industrial,
+                sa.stock_actual,
+                sa.costo_promedio,
+                sa.valor_total
+             FROM stock_almacen sa
+             INNER JOIN almacenes a ON a.id = sa.almacen_id
+             WHERE %s
+             ORDER BY a.codigo ASC',
+            implode(' AND ', $desgloseWhere)
+        );
+
+        $stmtDesg = $this->pdo->prepare($sqlDesg);
+        $stmtDesg->execute($desgloseParams);
+
+        $desglosePorItem = [];
+        foreach ($stmtDesg->fetchAll(PDO::FETCH_ASSOC) as $d) {
+            $desglosePorItem[(int) $d['item_id']][] = $d;
+        }
+
+        foreach ($items as &$it) {
+            $it['desglose'] = $desglosePorItem[(int) $it['item_id']] ?? [];
+        }
+        unset($it);
+
+        return [
+            'items' => $items,
+            'meta'  => $meta,
         ];
     }
 
@@ -168,9 +324,11 @@ class StockRepository extends BaseRepository
                     i.sku,
                     i.nombre AS item_nombre,
                     i.tipo_item,
+                    i.peso_unitario_kg,
                     u.abreviatura AS unidad_abrev,
                     a.codigo AS almacen_codigo,
                     a.nombre AS almacen_nombre,
+                    a.tipo_industrial AS almacen_tipo_industrial,
                     s.nombre AS sucursal_nombre
                 FROM stock_almacen sa
                 INNER JOIN items i ON i.id = sa.item_id
@@ -335,6 +493,12 @@ class StockRepository extends BaseRepository
             $params['almacen_id'] = $almId;
         }
 
+        $tipoInd = strtoupper(trim((string) ($filtros['tipo_industrial'] ?? '')));
+        if ($tipoInd !== '') {
+            $where[] = 'a.tipo_industrial = :tipo_industrial';
+            $params['tipo_industrial'] = $tipoInd;
+        }
+
         $tipo = strtoupper(trim((string) ($filtros['tipo_item'] ?? '')));
         if ($tipo !== '') {
             $where[] = 'i.tipo_item = :tipo_item';
@@ -343,13 +507,17 @@ class StockRepository extends BaseRepository
 
         $nivel = strtoupper(trim((string) ($filtros['nivel'] ?? '')));
         if ($nivel === 'AGOTADO') {
-            $where[] = 'sa.stock_actual <= 0';
+            $where[] = "a.tipo_industrial <> 'MERMA_CUARENTENA' AND COALESCE(sa.stock_minimo_almacen, i.stock_minimo) > 0 AND sa.stock_actual <= 0";
         } elseif ($nivel === 'MINIMO') {
-            $where[] = 'sa.stock_actual > 0 AND COALESCE(sa.stock_minimo_almacen, i.stock_minimo) > 0 AND sa.stock_actual <= COALESCE(sa.stock_minimo_almacen, i.stock_minimo)';
+            $where[] = "a.tipo_industrial <> 'MERMA_CUARENTENA' AND sa.stock_actual > 0 AND COALESCE(sa.stock_minimo_almacen, i.stock_minimo) > 0 AND sa.stock_actual <= COALESCE(sa.stock_minimo_almacen, i.stock_minimo)";
         } elseif ($nivel === 'ALERTA') {
-            $where[] = '(sa.stock_actual <= 0 OR (COALESCE(sa.stock_minimo_almacen, i.stock_minimo) > 0 AND sa.stock_actual <= COALESCE(sa.stock_minimo_almacen, i.stock_minimo)))';
+            $where[] = "a.tipo_industrial <> 'MERMA_CUARENTENA' AND COALESCE(sa.stock_minimo_almacen, i.stock_minimo) > 0 AND sa.stock_actual <= COALESCE(sa.stock_minimo_almacen, i.stock_minimo)";
         } elseif ($nivel === 'SALUDABLE') {
-            $where[] = 'sa.stock_actual > 0 AND (COALESCE(sa.stock_minimo_almacen, i.stock_minimo) <= 0 OR sa.stock_actual > COALESCE(sa.stock_minimo_almacen, i.stock_minimo))';
+            $where[] = "a.tipo_industrial <> 'MERMA_CUARENTENA' AND sa.stock_actual > 0 AND COALESCE(sa.stock_minimo_almacen, i.stock_minimo) > 0 AND sa.stock_actual > COALESCE(sa.stock_minimo_almacen, i.stock_minimo)";
+        } elseif ($nivel === 'SIN_UMBRAL') {
+            $where[] = "a.tipo_industrial <> 'MERMA_CUARENTENA' AND COALESCE(sa.stock_minimo_almacen, i.stock_minimo) <= 0";
+        } elseif ($nivel === 'CUARENTENA') {
+            $where[] = "a.tipo_industrial = 'MERMA_CUARENTENA'";
         }
 
         return [implode(' AND ', $where), $params];

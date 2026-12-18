@@ -59,13 +59,17 @@ class ReporteAlmacenService
 
         $headers = [
             'Sucursal', 'Almacén', 'SKU', 'Ítem', 'Tipo', 'Unidad',
-            'Stock Actual', 'Stock Mínimo', 'Costo Prom. (S/)', 'Valor Total (S/)', 'Nivel', 'Últ. Movimiento',
+            'Stock Actual', 'Stock Mínimo', 'Peso Unit. (kg)', 'Peso Total (kg)', 'Toneladas (t)',
+            'Costo Prom. (S/)', 'Valor Total (S/)', 'Nivel', 'Últ. Movimiento',
         ];
         $rows = [];
         foreach ($filas as $r) {
             $st = (float) $r['stock_actual'];
             $min = (float) $r['stock_minimo_efectivo'];
-            $nivel = $st <= 0 ? 'AGOTADO' : ($min > 0 && $st <= $min ? 'STOCK MINIMO' : 'SALUDABLE');
+            $pesoUnit = isset($r['peso_unitario_kg']) && $r['peso_unitario_kg'] !== null ? (float) $r['peso_unitario_kg'] : 0.0;
+            $pesoTotal = round($st * $pesoUnit, 4);
+            $toneladas = round($pesoTotal / 1000, 4);
+            $nivel = $min <= 0 ? 'SIN UMBRAL' : ($st <= 0 ? 'AGOTADO' : ($st <= $min ? 'STOCK MINIMO' : 'SALUDABLE'));
             $rows[] = [
                 (string) $r['sucursal_nombre'],
                 (string) $r['almacen_codigo'] . ' - ' . (string) $r['almacen_nombre'],
@@ -75,6 +79,9 @@ class ReporteAlmacenService
                 (string) $r['unidad_abrev'],
                 $st,
                 $min,
+                $pesoUnit,
+                $pesoTotal,
+                $toneladas,
                 (float) $r['costo_promedio'],
                 (float) $r['valor_total'],
                 $nivel,
@@ -82,7 +89,7 @@ class ReporteAlmacenService
             ];
         }
 
-        $content = $this->construirXlsx('Stock Valorizado', 'Reporte de Existencias y Valorización de Inventario', $headers, $rows, [7, 8, 9, 10]);
+        $content = $this->construirXlsx('Stock Valorizado', 'Reporte de Existencias, Peso (kg / t) y Valorización de Inventario', $headers, $rows, [7, 8, 9, 10, 11, 12, 13]);
         $this->auditarExportacion($empresaId, $usuarioId, 'STOCK_EXCEL', count($rows), $filtros);
 
         return [
@@ -103,14 +110,21 @@ class ReporteAlmacenService
         $filas = $this->stockRepo->listarParaReporte($empresaId, $ids, $filtros, 1000);
 
         $valorTotal = 0.0;
+        $pesoTotalKg = 0.0;
         $tbodyHtml = '';
         foreach ($filas as $r) {
             $st = (float) $r['stock_actual'];
             $min = (float) $r['stock_minimo_efectivo'];
             $val = (float) $r['valor_total'];
+            $pesoUnit = isset($r['peso_unitario_kg']) && $r['peso_unitario_kg'] !== null ? (float) $r['peso_unitario_kg'] : 0.0;
+            $pesoFila = round($st * $pesoUnit, 4);
             $valorTotal += $val;
-            $nivel = $st <= 0 ? 'AGOTADO' : ($min > 0 && $st <= $min ? 'MÍNIMO' : 'SALUDABLE');
-            $cls = $st <= 0 ? 'badge-danger' : ($min > 0 && $st <= $min ? 'badge-warning' : 'badge-success');
+            $pesoTotalKg += $pesoFila;
+            $nivel = $min <= 0 ? 'SIN UMBRAL' : ($st <= 0 ? 'AGOTADO' : ($st <= $min ? 'MÍNIMO' : 'SALUDABLE'));
+            $cls = $min <= 0 ? 'badge-info' : ($st <= 0 ? 'badge-danger' : ($st <= $min ? 'badge-warning' : 'badge-success'));
+            $pesoTxt = $pesoFila > 0
+                ? sprintf('%s kg (%s t)', number_format($pesoFila, 2), number_format($pesoFila / 1000, 3))
+                : '—';
 
             $tbodyHtml .= sprintf(
                 '<tr>
@@ -118,6 +132,7 @@ class ReporteAlmacenService
                     <td class="mono">%s</td>
                     <td>%s</td>
                     <td class="num mono">%s %s</td>
+                    <td class="num mono">%s</td>
                     <td class="num mono">%s</td>
                     <td class="num mono">S/ %s</td>
                     <td class="num mono">S/ %s</td>
@@ -129,6 +144,7 @@ class ReporteAlmacenService
                 number_format($st, 2),
                 $this->esc((string) $r['unidad_abrev']),
                 number_format($min, 2),
+                $pesoTxt,
                 number_format((float) $r['costo_promedio'], 4),
                 number_format($val, 2),
                 $cls,
@@ -137,21 +153,23 @@ class ReporteAlmacenService
         }
 
         if ($tbodyHtml === '') {
-            $tbodyHtml = '<tr><td colspan="8" class="center">No hay existencias con los filtros aplicados.</td></tr>';
+            $tbodyHtml = '<tr><td colspan="9" class="center">No hay existencias con los filtros aplicados.</td></tr>';
         }
 
         $tabla = '<table>
             <thead>
                 <tr>
                     <th>Almacén</th><th>SKU</th><th>Ítem</th>
-                    <th class="num">Stock</th><th class="num">Mínimo</th>
+                    <th class="num">Stock</th><th class="num">Mínimo</th><th class="num">Peso (kg / t)</th>
                     <th class="num">Costo Prom.</th><th class="num">Valor Total</th><th class="center">Estado</th>
                 </tr>
             </thead>
             <tbody>' . $tbodyHtml . '</tbody>
             <tfoot>
                 <tr>
-                    <td colspan="6" class="num"><strong>Valorización Total del Inventario:</strong></td>
+                    <td colspan="5" class="num"><strong>Totales del Inventario:</strong></td>
+                    <td class="num mono"><strong>' . number_format($pesoTotalKg, 2) . ' kg (' . number_format($pesoTotalKg / 1000, 3) . ' t)</strong></td>
+                    <td></td>
                     <td class="num mono"><strong>S/ ' . number_format($valorTotal, 2) . '</strong></td>
                     <td></td>
                 </tr>

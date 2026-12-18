@@ -32,9 +32,10 @@ class RbacPermisosSeeder extends AbstractSeed
             ['ALMACEN', 'Almacén', 'stock', 'Stock en Tiempo Real', 'exportar', 'Exportar', 'almacen.stock.exportar', 'Exportar existencias a PDF o Excel', 121],
 
             ['ALMACEN', 'Almacén', 'kardex', 'Kardex Transaccional', 'ver', 'Ver módulo', 'almacen.kardex.ver', 'Consultar historial y detalle de movimientos de Kardex', 130],
-            ['ALMACEN', 'Almacén', 'kardex', 'Kardex Transaccional', 'crear', 'Registrar movimiento', 'almacen.kardex.crear', 'Registrar entradas, salidas, transferencias y ajustes', 131],
-            ['ALMACEN', 'Almacén', 'kardex', 'Kardex Transaccional', 'anular', 'Anular', 'almacen.kardex.anular', 'Anular movimientos confirmados generando contra-movimiento', 132],
-            ['ALMACEN', 'Almacén', 'kardex', 'Kardex Transaccional', 'exportar', 'Exportar', 'almacen.kardex.exportar', 'Exportar reportes de Kardex a PDF o Excel', 133],
+            ['ALMACEN', 'Almacén', 'kardex', 'Kardex Transaccional', 'crear', 'Registrar movimiento', 'almacen.kardex.crear', 'Registrar entradas, salidas y transferencias entre almacenes', 131],
+            ['ALMACEN', 'Almacén', 'kardex', 'Kardex Transaccional', 'ajustar', 'Ajustar / Mermas', 'almacen.kardex.ajustar', 'Registrar ajustes positivos/negativos por conteo físico, diferencias de recepción o mermas', 132],
+            ['ALMACEN', 'Almacén', 'kardex', 'Kardex Transaccional', 'anular', 'Anular', 'almacen.kardex.anular', 'Anular movimientos confirmados generando contra-movimiento', 133],
+            ['ALMACEN', 'Almacén', 'kardex', 'Kardex Transaccional', 'exportar', 'Exportar', 'almacen.kardex.exportar', 'Exportar reportes de Kardex a PDF o Excel', 134],
 
             ['ALMACEN', 'Almacén', 'envases', 'Envases Retornables', 'ver', 'Ver módulo', 'almacen.envases.ver', 'Consultar control de bidones vacíos, llenos y dañados', 140],
             ['ALMACEN', 'Almacén', 'envases', 'Envases Retornables', 'crear', 'Registrar', 'almacen.envases.crear', 'Registrar movimientos de envases retornables', 141],
@@ -139,7 +140,7 @@ class RbacPermisosSeeder extends AbstractSeed
                 'almacen.items.ver', 'almacen.items.crear', 'almacen.items.editar', 'almacen.items.estado',
                 'almacen.unidades.ver', 'almacen.unidades.crear', 'almacen.unidades.editar', 'almacen.unidades.estado',
                 'almacen.stock.ver', 'almacen.stock.exportar',
-                'almacen.kardex.ver', 'almacen.kardex.crear', 'almacen.kardex.anular', 'almacen.kardex.exportar',
+                'almacen.kardex.ver', 'almacen.kardex.crear', 'almacen.kardex.ajustar', 'almacen.kardex.anular', 'almacen.kardex.exportar',
                 'almacen.envases.ver', 'almacen.envases.crear', 'almacen.envases.editar',
                 'almacen.reportes.ver', 'almacen.reportes.exportar',
                 'directorio.terceros.ver',

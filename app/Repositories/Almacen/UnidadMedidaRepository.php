@@ -61,7 +61,7 @@ class UnidadMedidaRepository extends BaseRepository
                     u.es_sistema,
                     u.estado,
                     COALESCE(it_cnt.total_items, 0) AS items_base_count,
-                    COALESCE(conv_cnt.total_conv, 0) AS conversiones_count,
+                    (COALESCE(conv_cnt.total_conv, 0) + COALESCE(conv_p_cnt.total_conv_p, 0)) AS conversiones_count,
                     COALESCE(km_cnt.total_movs, 0) AS movimientos_count
                 FROM unidades_medida u
                 LEFT JOIN (
@@ -78,6 +78,13 @@ class UnidadMedidaRepository extends BaseRepository
                     GROUP BY iu.unidad_id
                 ) conv_cnt ON conv_cnt.unidad_id = u.id
                 LEFT JOIN (
+                    SELECT ipu.unidad_id, COUNT(*) AS total_conv_p
+                    FROM item_proveedor_unidades ipu
+                    INNER JOIN items i ON i.id = ipu.item_id
+                    WHERE ipu.empresa_id = :emp_conv_p AND i.deleted_at IS NULL
+                    GROUP BY ipu.unidad_id
+                ) conv_p_cnt ON conv_p_cnt.unidad_id = u.id
+                LEFT JOIN (
                     SELECT unidad_id, COUNT(*) AS total_movs
                     FROM kardex_movimientos
                     WHERE empresa_id = :emp_km
@@ -93,6 +100,7 @@ class UnidadMedidaRepository extends BaseRepository
         }
         $stmt->bindValue(':emp_it', $empresaId, PDO::PARAM_INT);
         $stmt->bindValue(':emp_conv', $empresaId, PDO::PARAM_INT);
+        $stmt->bindValue(':emp_conv_p', $empresaId, PDO::PARAM_INT);
         $stmt->bindValue(':emp_km', $empresaId, PDO::PARAM_INT);
         $stmt->bindValue(':limit', $meta['per_page'], PDO::PARAM_INT);
         $stmt->bindValue(':offset', $offset, PDO::PARAM_INT);
@@ -194,10 +202,19 @@ class UnidadMedidaRepository extends BaseRepository
         $items = (int) $stmtIt->fetchColumn();
 
         $stmtConv = $this->pdo->prepare(
-            'SELECT COUNT(*) FROM item_unidades iu INNER JOIN items i ON i.id = iu.item_id
-             WHERE iu.empresa_id = :empresa_id AND iu.unidad_id = :id AND i.deleted_at IS NULL'
+            'SELECT (
+                (SELECT COUNT(*) FROM item_unidades iu INNER JOIN items i ON i.id = iu.item_id
+                 WHERE iu.empresa_id = :emp_iu AND iu.unidad_id = :id_iu AND i.deleted_at IS NULL)
+                + (SELECT COUNT(*) FROM item_proveedor_unidades ipu INNER JOIN items i2 ON i2.id = ipu.item_id
+                   WHERE ipu.empresa_id = :emp_ipu AND ipu.unidad_id = :id_ipu AND i2.deleted_at IS NULL)
+            )'
         );
-        $stmtConv->execute(['empresa_id' => $empresaId, 'id' => $unidadId]);
+        $stmtConv->execute([
+            'emp_iu'  => $empresaId,
+            'id_iu'   => $unidadId,
+            'emp_ipu' => $empresaId,
+            'id_ipu'  => $unidadId,
+        ]);
         $conv = (int) $stmtConv->fetchColumn();
 
         $stmtMov = $this->pdo->prepare(

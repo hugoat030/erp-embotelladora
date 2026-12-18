@@ -7,6 +7,7 @@ namespace App\Controllers\Almacen;
 use App\Core\Response;
 use App\Core\View;
 use App\Services\Almacen\KardexService;
+use App\Services\Seguridad\AuditLogger;
 use App\Validators\Almacen\KardexValidator;
 use Throwable;
 
@@ -93,6 +94,38 @@ class KardexController
             Response::json(false, $val['message'] ?? 'Revisa los datos del movimiento.', [], $val['errors'], null, 422);
         }
 
+        $tipoOp = (string) ($val['data']['tipo_operacion'] ?? '');
+        $esAjuste = in_array($tipoOp, ['AJUSTE_POSITIVO', 'AJUSTE_NEGATIVO'], true);
+        $permisoRequerido = $esAjuste ? 'almacen.kardex.ajustar' : 'almacen.kardex.crear';
+
+        if (!$this->tienePermiso($permisoRequerido)) {
+            (new AuditLogger())->registrar(
+                'ACCESO_DENEGADO',
+                'seguridad',
+                $usuarioId,
+                null,
+                [
+                    'usuario'           => (string) ($_SESSION['user_usuario'] ?? ''),
+                    'metodo'            => 'POST',
+                    'ruta'              => '/almacen/kardex/registrar',
+                    'tipo_operacion'    => $tipoOp,
+                    'permiso_requerido' => $permisoRequerido,
+                ],
+                $usuarioId,
+                $empresaId
+            );
+            Response::json(
+                false,
+                $esAjuste
+                    ? 'No cuentas con permiso (almacen.kardex.ajustar) para registrar ajustes o mermas de inventario.'
+                    : 'No cuentas con permiso (almacen.kardex.crear) para registrar movimientos de Kardex.',
+                [],
+                ['tipo_operacion' => 'Operación no autorizada para tu cargo.'],
+                null,
+                403
+            );
+        }
+
         try {
             $res = (new KardexService())->registrarMovimiento($empresaId, $usuarioId, $val['data']);
             if (!$res['ok']) {
@@ -126,6 +159,15 @@ class KardexController
             $this->logError('Error al anular documento Kardex: ' . $e->getMessage());
             Response::json(false, 'No se pudo anular el documento de Kardex.', [], [], null, 500);
         }
+    }
+
+    private function tienePermiso(string $permiso): bool
+    {
+        if (isset($_SESSION['user_permissions']) && is_array($_SESSION['user_permissions'])) {
+            return in_array($permiso, $_SESSION['user_permissions'], true);
+        }
+        $cargo = strtoupper((string) ($_SESSION['user_cargo_codigo'] ?? ''));
+        return $cargo === 'ADMIN';
     }
 
     /**

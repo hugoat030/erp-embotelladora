@@ -11,6 +11,7 @@ class ItemValidator
         'SEMIELABORADO',
         'PRODUCTO_TERMINADO',
         'ENVASE_RETORNABLE',
+        'INSUMO_GENERAL',
         'MERCADERIA',
         'SERVICIO',
     ];
@@ -105,6 +106,15 @@ class ItemValidator
             $errors['precio_referencial'] = 'El precio referencial debe ser un número mayor o igual a 0.';
         }
 
+        $pesoRaw = trim((string) ($input['peso_unitario_kg'] ?? ''));
+        $pesoUnitKg = null;
+        if ($pesoRaw !== '') {
+            $pesoUnitKg = $this->parseDecimal($pesoRaw, 4, false);
+            if ($pesoUnitKg === null) {
+                $errors['peso_unitario_kg'] = 'El peso unitario (kg) debe ser un número mayor o igual a 0 (hasta 4 decimales).';
+            }
+        }
+
         // Conversiones de unidad opcionales
         $conversionesLimp = [];
         $unidadesUsadas = [$unidadBaseId => true];
@@ -134,11 +144,73 @@ class ItemValidator
             $cbConv = trim((string) ($conv['codigo_barras'] ?? ''));
 
             $conversionesLimp[] = [
-                'unidad_id'         => $uId,
-                'factor_conversion' => $factorStr,
-                'codigo_barras'     => $cbConv !== '' ? mb_substr($cbConv, 0, 60) : null,
-                'es_compra'         => filter_var($conv['es_compra'] ?? true, FILTER_VALIDATE_BOOLEAN),
-                'es_venta'          => filter_var($conv['es_venta'] ?? true, FILTER_VALIDATE_BOOLEAN),
+                'unidad_id'          => $uId,
+                'factor_conversion'  => $factorStr,
+                'es_factor_variable' => filter_var($conv['es_factor_variable'] ?? false, FILTER_VALIDATE_BOOLEAN),
+                'codigo_barras'      => $cbConv !== '' ? mb_substr($cbConv, 0, 60) : null,
+                'es_compra'          => filter_var($conv['es_compra'] ?? true, FILTER_VALIDATE_BOOLEAN),
+                'es_venta'           => filter_var($conv['es_venta'] ?? true, FILTER_VALIDATE_BOOLEAN),
+            ];
+        }
+
+        // Conversiones específicas por proveedor opcionales
+        $convProvLimp = [];
+        $paresProvUsados = [];
+        $convProvInput = is_array($input['conversiones_proveedor'] ?? null) ? $input['conversiones_proveedor'] : [];
+
+        foreach ($convProvInput as $idx => $cp) {
+            if (!is_array($cp)) {
+                continue;
+            }
+            $nFila = $idx + 1;
+            $terceroId = (int) ($cp['tercero_id'] ?? 0);
+            $uId = (int) ($cp['unidad_id'] ?? 0);
+            $factorStr = $this->parseDecimal($cp['factor_conversion'] ?? '', 4, true);
+
+            if ($terceroId <= 0) {
+                $errors['conversiones_proveedor'] = sprintf('Fila %d de conversiones por proveedor: selecciona un proveedor válido.', $nFila);
+                break;
+            }
+            if ($uId <= 0) {
+                $errors['conversiones_proveedor'] = sprintf('Fila %d de conversiones por proveedor: selecciona una unidad válida.', $nFila);
+                break;
+            }
+            if ($uId === $unidadBaseId) {
+                $errors['conversiones_proveedor'] = sprintf('Fila %d de conversiones por proveedor: la unidad alterna no puede ser igual a la unidad base.', $nFila);
+                break;
+            }
+            $clavePar = $terceroId . ':' . $uId;
+            if (isset($paresProvUsados[$clavePar])) {
+                $errors['conversiones_proveedor'] = 'No puedes repetir el mismo proveedor y unidad en las conversiones por proveedor.';
+                break;
+            }
+            if ($factorStr === null || (float) $factorStr <= 0) {
+                $errors['conversiones_proveedor'] = sprintf('Fila %d de conversiones por proveedor: el factor debe ser mayor a 0.', $nFila);
+                break;
+            }
+
+            $costoProvRaw = trim((string) ($cp['costo_referencial'] ?? ''));
+            $costoProv = null;
+            if ($costoProvRaw !== '') {
+                $costoProv = $this->parseDecimal($costoProvRaw, 4, false);
+                if ($costoProv === null) {
+                    $errors['conversiones_proveedor'] = sprintf('Fila %d de conversiones por proveedor: el costo referencial debe ser mayor o igual a 0.', $nFila);
+                    break;
+                }
+            }
+
+            $codProv = trim((string) ($cp['codigo_proveedor'] ?? ''));
+            $obsProv = trim((string) ($cp['observaciones'] ?? ''));
+
+            $paresProvUsados[$clavePar] = true;
+            $convProvLimp[] = [
+                'tercero_id'         => $terceroId,
+                'unidad_id'          => $uId,
+                'factor_conversion'  => $factorStr,
+                'es_factor_variable' => filter_var($cp['es_factor_variable'] ?? false, FILTER_VALIDATE_BOOLEAN),
+                'costo_referencial'  => $costoProv,
+                'codigo_proveedor'   => $codProv !== '' ? mb_substr($codProv, 0, 60) : null,
+                'observaciones'      => $obsProv !== '' ? mb_substr($obsProv, 0, 160) : null,
             ];
         }
 
@@ -171,9 +243,11 @@ class ItemValidator
                 'es_vendible'          => $esVendible,
                 'stock_minimo'         => $stockMin ?? '0.0000',
                 'stock_maximo'         => $stockMax,
-                'costo_referencial'    => $costoRef ?? '0.0000',
-                'precio_referencial'   => $precioRef ?? '0.00',
-                'conversiones'         => $conversionesLimp,
+                'costo_referencial'      => $costoRef ?? '0.0000',
+                'precio_referencial'     => $precioRef ?? '0.00',
+                'peso_unitario_kg'       => $pesoUnitKg,
+                'conversiones'           => $conversionesLimp,
+                'conversiones_proveedor' => $convProvLimp,
             ],
         ];
     }

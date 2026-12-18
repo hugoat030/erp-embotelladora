@@ -87,6 +87,7 @@ class AuditService
         'CAMBIAR_ESTADO_ITEM'       => ['etiqueta' => 'Cambio de estado de ítem', 'nivel' => 'warning'],
         'ELIMINAR_ITEM'             => ['etiqueta' => 'Eliminación de ítem', 'nivel' => 'danger'],
         'REGISTRAR_KARDEX'          => ['etiqueta' => 'Movimiento de Kardex', 'nivel' => 'success'],
+        'AJUSTAR_KARDEX'            => ['etiqueta' => 'Ajuste / Merma de Kardex', 'nivel' => 'warning'],
         'ANULAR_KARDEX'             => ['etiqueta' => 'Anulación de Kardex', 'nivel' => 'danger'],
         'MOVIMIENTO_ENVASE_RETORNABLE' => ['etiqueta' => 'Movimiento de envase retornable', 'nivel' => 'info'],
         'EXPORTAR_REPORTE_ALMACEN'  => ['etiqueta' => 'Exportación de reporte de Almacén', 'nivel' => 'info'],

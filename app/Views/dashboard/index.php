@@ -14,6 +14,9 @@ $cumpleanosMes = isset($cumpleanosMes) && is_array($cumpleanosMes) ? $cumpleanos
 $almacenKpis = isset($almacenKpis) && is_array($almacenKpis) ? $almacenKpis : [];
 $kpiItems = (int) ($almacenKpis['items_activos'] ?? 0);
 $kpiAlertas = (int) ($almacenKpis['alertas_stock'] ?? 0);
+$kpiCaducidad = (int) ($almacenKpis['alertas_caducidad'] ?? 0);
+$kpiLotesVencidos = (int) ($almacenKpis['lotes_vencidos'] ?? 0);
+$kpiLotesPorVencer = (int) ($almacenKpis['lotes_por_vencer'] ?? 0);
 $kpiMovHoy = (int) ($almacenKpis['movimientos_hoy'] ?? 0);
 $kpiEnvTotal = (float) ($almacenKpis['envases_total'] ?? 0);
 $kpiEnvTer = (float) ($almacenKpis['envases_en_terceros'] ?? 0);
@@ -37,8 +40,8 @@ $baseUrl = defined('BASE_URL') ? (string) BASE_URL : '';
     </div>
 </div>
 
-<div class="row g-3">
-    <div class="col-12 col-sm-6 col-xl-3">
+<div class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 row-cols-xl-5 g-3">
+    <div class="col">
         <a href="<?= htmlspecialchars($baseUrl . '/almacen/items', ENT_QUOTES, 'UTF-8') ?>" class="text-decoration-none text-reset">
             <div class="erp-card p-3 h-100">
                 <div class="d-flex align-items-center justify-content-between mb-2">
@@ -53,22 +56,37 @@ $baseUrl = defined('BASE_URL') ? (string) BASE_URL : '';
         </a>
     </div>
 
-    <div class="col-12 col-sm-6 col-xl-3">
+    <div class="col">
         <a href="<?= htmlspecialchars($baseUrl . '/almacen/stock', ENT_QUOTES, 'UTF-8') ?>" class="text-decoration-none text-reset">
             <div class="erp-card p-3 h-100">
                 <div class="d-flex align-items-center justify-content-between mb-2">
-                    <span class="small text-secondary fw-medium">Alertas de Stock Mínimo</span>
+                    <span class="small text-secondary fw-medium">Alertas de Reposición</span>
                     <span class="badge <?= $kpiAlertas > 0 ? 'erp-badge-danger' : 'erp-badge-warning' ?>">
                         <i class="<?= htmlspecialchars($icons['alerta_stock'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
                     </span>
                 </div>
                 <div class="h4 fw-bold erp-mono mb-1 <?= $kpiAlertas > 0 ? 'text-danger' : '' ?>"><?= number_format($kpiAlertas, 0) ?></div>
-                <div class="small text-muted">Monitoreo por almacén</div>
+                <div class="small text-muted">Ítems con umbral (sin cuarentena)</div>
             </div>
         </a>
     </div>
 
-    <div class="col-12 col-sm-6 col-xl-3">
+    <div class="col">
+        <a href="<?= htmlspecialchars($baseUrl . '/almacen/stock?tab=lotes', ENT_QUOTES, 'UTF-8') ?>" class="text-decoration-none text-reset">
+            <div class="erp-card p-3 h-100">
+                <div class="d-flex align-items-center justify-content-between mb-2">
+                    <span class="small text-secondary fw-medium">Alertas de Caducidad</span>
+                    <span class="badge <?= $kpiLotesVencidos > 0 ? 'erp-badge-danger' : ($kpiLotesPorVencer > 0 ? 'erp-badge-warning' : 'erp-badge-success') ?>">
+                        <i class="<?= htmlspecialchars($icons['lote'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
+                    </span>
+                </div>
+                <div class="h4 fw-bold erp-mono mb-1 <?= $kpiLotesVencidos > 0 ? 'text-danger' : ($kpiLotesPorVencer > 0 ? 'text-warning' : '') ?>"><?= number_format($kpiCaducidad, 0) ?></div>
+                <div class="small text-muted"><?= number_format($kpiLotesVencidos, 0) ?> vencidos · <?= number_format($kpiLotesPorVencer, 0) ?> por vencer (≤ 30d)</div>
+            </div>
+        </a>
+    </div>
+
+    <div class="col">
         <a href="<?= htmlspecialchars($baseUrl . '/almacen/kardex', ENT_QUOTES, 'UTF-8') ?>" class="text-decoration-none text-reset">
             <div class="erp-card p-3 h-100">
                 <div class="d-flex align-items-center justify-content-between mb-2">
@@ -83,7 +101,7 @@ $baseUrl = defined('BASE_URL') ? (string) BASE_URL : '';
         </a>
     </div>
 
-    <div class="col-12 col-sm-6 col-xl-3">
+    <div class="col">
         <a href="<?= htmlspecialchars($baseUrl . '/almacen/envases', ENT_QUOTES, 'UTF-8') ?>" class="text-decoration-none text-reset">
             <div class="erp-card p-3 h-100">
                 <div class="d-flex align-items-center justify-content-between mb-2">

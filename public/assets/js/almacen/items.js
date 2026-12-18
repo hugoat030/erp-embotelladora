@@ -4,7 +4,7 @@
 import { apiFetch } from '../core/api.js';
 import { formatMoneyPen, formatQty, formatUnitCostPen } from '../core/formatters.js';
 import { renderIcon } from '../core/icons.js';
-import { createSearchSelect, replaceSelectOptions } from '../core/select.js';
+import { createRemoteSelect, createSearchSelect, replaceSelectOptions } from '../core/select.js';
 import { createServerTable, escapeHtml } from '../core/table.js';
 import { confirmarAccion, mostrarAlerta, mostrarToast } from '../core/ui.js';
 
@@ -46,8 +46,11 @@ if (rootEl) {
     const selectUnidadBase = document.getElementById('item_unidad_base_id');
     const selectCategoriaModal = document.getElementById('item_categoria_id');
     const lblUnidadBaseConv = document.getElementById('lblUnidadBaseConv');
+    const lblUnidadBaseConvProv = document.getElementById('lblUnidadBaseConvProv');
     const convBody = document.getElementById('itemConversionesBody');
     const btnAgregarConv = document.getElementById('btnAgregarConversion');
+    const provConvBody = document.getElementById('itemConversionesProveedorBody');
+    const btnAgregarProvConv = document.getElementById('btnAgregarConversionProveedor');
 
     // Modal Categorías
     const modalCatEl = document.getElementById('modalCategorias');
@@ -67,6 +70,7 @@ if (rootEl) {
     });
 
     let isDirty = false;
+    let provConvSeq = 0;
 
     function parseJsonSafe(raw, fallback) {
         try { return raw ? JSON.parse(raw) : fallback; } catch { return fallback; }
@@ -103,6 +107,7 @@ if (rootEl) {
         const opt = selectUnidadBase?.selectedOptions?.[0];
         const abrev = opt?.dataset?.abrev || 'und base';
         if (lblUnidadBaseConv) lblUnidadBaseConv.textContent = abrev;
+        if (lblUnidadBaseConvProv) lblUnidadBaseConvProv.textContent = abrev;
     }
 
     function sincronizarSwitchesPorTipo() {
@@ -128,6 +133,11 @@ if (rootEl) {
             if (tipo === 'PRODUCTO_TERMINADO' || tipo === 'SEMIELABORADO') {
                 if (chkProd) chkProd.checked = true;
                 if (tipo === 'PRODUCTO_TERMINADO' && chkVend) chkVend.checked = true;
+            } else if (tipo === 'INSUMO_GENERAL' || tipo === 'MATERIA_PRIMA') {
+                const chkComp = document.getElementById('item_es_comprable');
+                if (chkComp) chkComp.checked = true;
+                if (chkProd) chkProd.checked = false;
+                if (chkVend) chkVend.checked = false;
             }
         }
     }
@@ -135,8 +145,22 @@ if (rootEl) {
     function renderEmptyConvRow() {
         convBody.innerHTML = `
             <tr id="itemConversionesEmpty">
-                <td colspan="6" class="text-center small text-muted py-2">
+                <td colspan="7" class="text-center small text-muted py-2">
                     Sin conversiones adicionales. Este ítem operará con su unidad base.
+                </td>
+            </tr>
+        `;
+    }
+
+    function renderEmptyProvConvRow() {
+        if (!provConvBody) return;
+        provConvBody.querySelectorAll('[data-prov-field="tercero_id"]').forEach((sel) => {
+            if (sel.tomselect) sel.tomselect.destroy();
+        });
+        provConvBody.innerHTML = `
+            <tr id="itemConversionesProveedorEmpty">
+                <td colspan="7" class="text-center small text-muted py-2">
+                    Sin presentaciones específicas por proveedor. Se aplicarán las conversiones generales del ítem.
                 </td>
             </tr>
         `;
@@ -164,6 +188,10 @@ if (rootEl) {
                 <input type="number" step="0.0001" min="0.0001" class="form-control form-control-sm erp-mono text-end"
                        data-conv-field="factor_conversion" value="${escapeHtml(data.factor_conversion ?? '')}" placeholder="Ej. 12" required>
             </td>
+            <td class="text-center">
+                <input class="form-check-input" type="checkbox" data-conv-field="es_factor_variable"
+                       title="Rendimiento variable por lote/recepción" ${data.es_factor_variable ? 'checked' : ''}>
+            </td>
             <td>
                 <input type="text" maxlength="60" class="form-control form-control-sm erp-mono"
                        data-conv-field="codigo_barras" value="${escapeHtml(data.codigo_barras ?? '')}" placeholder="Opcional">
@@ -188,9 +216,92 @@ if (rootEl) {
         return Array.from(rows).map((tr) => ({
             unidad_id: Number(tr.querySelector('[data-conv-field="unidad_id"]')?.value || 0),
             factor_conversion: tr.querySelector('[data-conv-field="factor_conversion"]')?.value ?? '',
+            es_factor_variable: Boolean(tr.querySelector('[data-conv-field="es_factor_variable"]')?.checked),
             codigo_barras: tr.querySelector('[data-conv-field="codigo_barras"]')?.value?.trim() ?? '',
             es_compra: Boolean(tr.querySelector('[data-conv-field="es_compra"]')?.checked),
             es_venta: Boolean(tr.querySelector('[data-conv-field="es_venta"]')?.checked),
+        }));
+    }
+
+    function agregarFilaConversionProveedor(data = {}) {
+        if (!provConvBody) return;
+        const emptyRow = document.getElementById('itemConversionesProveedorEmpty');
+        if (emptyRow) emptyRow.remove();
+
+        const idx = ++provConvSeq;
+        const optionsHtml = [
+            '<option value="">Seleccionar...</option>',
+            ...unidadesActivas.map((u) => {
+                const selected = Number(data.unidad_id) === Number(u.id) ? 'selected' : '';
+                return `<option value="${u.id}" ${selected}>${escapeHtml(u.nombre)} (${escapeHtml(u.codigo)})</option>`;
+            }),
+        ].join('');
+
+        const tr = document.createElement('tr');
+        tr.dataset.provConvRow = String(idx);
+        tr.innerHTML = `
+            <td>
+                <select class="form-select form-select-sm" data-prov-field="tercero_id" id="item_prov_ter_${idx}" required></select>
+            </td>
+            <td>
+                <select class="form-select form-select-sm" data-prov-field="unidad_id" required>${optionsHtml}</select>
+            </td>
+            <td>
+                <input type="number" step="0.0001" min="0.0001" class="form-control form-control-sm erp-mono text-end"
+                       data-prov-field="factor_conversion" value="${escapeHtml(data.factor_conversion ?? '')}" placeholder="Ej. 120" required>
+            </td>
+            <td class="text-center">
+                <input class="form-check-input" type="checkbox" data-prov-field="es_factor_variable"
+                       title="Rendimiento variable por lote/recepción (ej. kg de bolsas)" ${data.es_factor_variable ? 'checked' : ''}>
+            </td>
+            <td>
+                <input type="number" step="0.0001" min="0" class="form-control form-control-sm erp-mono text-end"
+                       data-prov-field="costo_referencial" value="${escapeHtml(data.costo_referencial ?? '')}" placeholder="Opcional">
+            </td>
+            <td>
+                <input type="text" maxlength="60" class="form-control form-control-sm erp-mono"
+                       data-prov-field="codigo_proveedor" value="${escapeHtml(data.codigo_proveedor ?? '')}" placeholder="SKU prov.">
+            </td>
+            <td class="text-end">
+                <button type="button" class="btn btn-sm btn-outline-danger" data-remove-prov-conv="true" title="Quitar presentación de proveedor">
+                    ${renderIcon('eliminar')}
+                </button>
+            </td>
+        `;
+        provConvBody.appendChild(tr);
+
+        const selProv = tr.querySelector('[data-prov-field="tercero_id"]');
+        const ts = createRemoteSelect(selProv, {
+            endpoint: `${baseUrl}/directorio/terceros/buscar?rol=PROVEEDOR`,
+            placeholder: 'Buscar proveedor...',
+            wrapperClass: '',
+            dropdownParent: modalEl,
+            onChange: () => {
+                isDirty = true;
+            },
+        });
+
+        if (ts && data.tercero_id) {
+            const valStr = String(data.tercero_id);
+            ts.addOption({
+                value: valStr,
+                label: String(data.tercero_nombre ?? `Proveedor #${valStr}`),
+                sublabel: String(data.tercero_documento ?? ''),
+            });
+            ts.setValue(valStr, true);
+        }
+    }
+
+    function leerConversionesProveedor() {
+        if (!provConvBody) return [];
+        const rows = provConvBody.querySelectorAll('tr[data-prov-conv-row]');
+        return Array.from(rows).map((tr) => ({
+            tercero_id: Number(tr.querySelector('[data-prov-field="tercero_id"]')?.value || 0),
+            unidad_id: Number(tr.querySelector('[data-prov-field="unidad_id"]')?.value || 0),
+            factor_conversion: tr.querySelector('[data-prov-field="factor_conversion"]')?.value ?? '',
+            es_factor_variable: Boolean(tr.querySelector('[data-prov-field="es_factor_variable"]')?.checked),
+            costo_referencial: tr.querySelector('[data-prov-field="costo_referencial"]')?.value?.trim() ?? '',
+            codigo_proveedor: tr.querySelector('[data-prov-field="codigo_proveedor"]')?.value?.trim() ?? '',
         }));
     }
 
@@ -206,6 +317,23 @@ if (rootEl) {
         btn.closest('tr')?.remove();
         if (!convBody.querySelector('tr[data-conv-row="true"]')) {
             renderEmptyConvRow();
+        }
+        isDirty = true;
+    });
+
+    btnAgregarProvConv?.addEventListener('click', () => {
+        agregarFilaConversionProveedor();
+        isDirty = true;
+    });
+    provConvBody?.addEventListener('click', (event) => {
+        const btn = event.target.closest('button[data-remove-prov-conv="true"]');
+        if (!btn) return;
+        const tr = btn.closest('tr');
+        const sel = tr?.querySelector('[data-prov-field="tercero_id"]');
+        if (sel?.tomselect) sel.tomselect.destroy();
+        tr?.remove();
+        if (!provConvBody.querySelector('tr[data-prov-conv-row]')) {
+            renderEmptyProvConvRow();
         }
         isDirty = true;
     });
@@ -272,9 +400,14 @@ if (rootEl) {
             const badgeTipoCls = BADGE_MAP[item.tipo_badge] ?? 'erp-badge-info';
 
             const flags = [];
+            if (item.tipo_item === 'SEMIELABORADO' && item.es_vendible) flags.push(`<span class="erp-alm-pill-flag">${renderIcon('moneda')}Vendible</span>`);
             if (item.es_envase_retornable) flags.push(`<span class="erp-alm-pill-flag">${renderIcon('envases')}Retornable</span>`);
             if (item.controla_lote) flags.push(`<span class="erp-alm-pill-flag">${renderIcon('lote')}Lote</span>`);
             if (item.conversiones_count > 0) flags.push(`<span class="erp-alm-pill-flag">${renderIcon('conversion')}+${item.conversiones_count} und</span>`);
+            if (item.conversiones_proveedor_count > 0) flags.push(`<span class="erp-alm-pill-flag">${renderIcon('proveedor')}+${item.conversiones_proveedor_count} prov</span>`);
+            if (item.peso_unitario_kg !== null && Number(item.peso_unitario_kg) > 0) {
+                flags.push(`<span class="erp-alm-pill-flag erp-mono">${Number(item.peso_unitario_kg).toFixed(4)} kg/${escapeHtml(item.unidad_abrev)}</span>`);
+            }
 
             const stockTxt = item.controla_stock
                 ? `${formatQty(item.stock_total)} <span class="text-muted small">${escapeHtml(item.unidad_abrev)}</span>`
@@ -331,6 +464,7 @@ if (rootEl) {
         document.getElementById('item_controla_stock').checked = true;
         document.getElementById('item_es_comprable').checked = true;
         renderEmptyConvRow();
+        renderEmptyProvConvRow();
         sincronizarSwitchesPorTipo();
         actualizarLabelUnidadBase();
         modalTitle.textContent = 'Nuevo ítem industrial';
@@ -363,7 +497,9 @@ if (rootEl) {
             stock_maximo: document.getElementById('item_stock_maximo').value,
             costo_referencial: document.getElementById('item_costo_referencial').value || '0',
             precio_referencial: document.getElementById('item_precio_referencial').value || '0',
+            peso_unitario_kg: document.getElementById('item_peso_unitario_kg')?.value?.trim() ?? '',
             conversiones: leerConversiones(),
+            conversiones_proveedor: leerConversionesProveedor(),
         };
 
         setBusy(true, esEdicion ? 'Actualizando...' : 'Guardando...');
@@ -406,6 +542,7 @@ if (rootEl) {
                 }
                 const it = res.data.item;
                 const convs = Array.isArray(res.data.conversiones) ? res.data.conversiones : [];
+                const convsProv = Array.isArray(res.data.conversiones_proveedor) ? res.data.conversiones_proveedor : [];
 
                 form.reset();
                 clearErrors();
@@ -421,6 +558,8 @@ if (rootEl) {
                 document.getElementById('item_stock_maximo').value = it.stock_maximo ?? '';
                 document.getElementById('item_costo_referencial').value = it.costo_referencial;
                 document.getElementById('item_precio_referencial').value = it.precio_referencial;
+                const pesoInp = document.getElementById('item_peso_unitario_kg');
+                if (pesoInp) pesoInp.value = it.peso_unitario_kg ?? '';
                 document.getElementById('item_controla_stock').checked = Boolean(it.controla_stock);
                 document.getElementById('item_controla_lote').checked = Boolean(it.controla_lote);
                 document.getElementById('item_es_envase_retornable').checked = Boolean(it.es_envase_retornable);
@@ -439,6 +578,8 @@ if (rootEl) {
 
                 renderEmptyConvRow();
                 convs.forEach((c) => agregarFilaConversion(c));
+                renderEmptyProvConvRow();
+                convsProv.forEach((cp) => agregarFilaConversionProveedor(cp));
                 actualizarLabelUnidadBase();
                 modalTitle.textContent = `Editar ítem — ${it.sku}`;
                 isDirty = false;

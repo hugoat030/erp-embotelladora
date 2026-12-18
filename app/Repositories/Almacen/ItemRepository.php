@@ -83,6 +83,7 @@ class ItemRepository extends BaseRepository
                     c.nombre AS categoria_nombre,
                     COALESCE(st.stock_total, 0) AS stock_total,
                     COALESCE(conv.total_conv, 0) AS conversiones_count,
+                    COALESCE(conv_p.total_conv_prov, 0) AS conversiones_proveedor_count,
                     COALESCE(km.total_movs, 0) AS movimientos_count,
                     COALESCE(env_m.total_env_movs, 0) AS envases_movs_count
                 FROM items i
@@ -100,6 +101,12 @@ class ItemRepository extends BaseRepository
                     WHERE empresa_id = :emp_conv AND estado = 'ACTIVO'
                     GROUP BY item_id
                 ) conv ON conv.item_id = i.id
+                LEFT JOIN (
+                    SELECT item_id, COUNT(*) AS total_conv_prov
+                    FROM item_proveedor_unidades
+                    WHERE empresa_id = :emp_conv_p AND estado = 'ACTIVO'
+                    GROUP BY item_id
+                ) conv_p ON conv_p.item_id = i.id
                 LEFT JOIN (
                     SELECT item_id, COUNT(*) AS total_movs
                     FROM kardex_movimientos
@@ -122,6 +129,7 @@ class ItemRepository extends BaseRepository
         }
         $stmt->bindValue(':emp_st', $empresaId, PDO::PARAM_INT);
         $stmt->bindValue(':emp_conv', $empresaId, PDO::PARAM_INT);
+        $stmt->bindValue(':emp_conv_p', $empresaId, PDO::PARAM_INT);
         $stmt->bindValue(':emp_km', $empresaId, PDO::PARAM_INT);
         $stmt->bindValue(':emp_env', $empresaId, PDO::PARAM_INT);
         $stmt->bindValue(':limit', $meta['per_page'], PDO::PARAM_INT);
@@ -261,6 +269,7 @@ class ItemRepository extends BaseRepository
                     iu.id,
                     iu.unidad_id,
                     iu.factor_conversion,
+                    iu.es_factor_variable,
                     iu.codigo_barras,
                     iu.es_compra,
                     iu.es_venta,
@@ -283,9 +292,197 @@ class ItemRepository extends BaseRepository
     }
 
     /**
+     * Obtiene conversiones activas para múltiples ítems en una sola consulta (evita N+1).
+     *
+     * @param array<int, int> $itemIds
+     * @return array<int, array<int, array<string, mixed>>>
+     */
+    public function listarConversionesBatch(array $itemIds, int $empresaId): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $itemIds), static fn (int $id): bool => $id > 0)));
+        if (empty($ids)) {
+            return [];
+        }
+
+        $phs = [];
+        $params = ['empresa_id' => $empresaId];
+        foreach ($ids as $idx => $id) {
+            $k = 'it_' . $idx;
+            $phs[] = ':' . $k;
+            $params[$k] = $id;
+        }
+
+        $sql = sprintf(
+            "SELECT
+                iu.item_id,
+                iu.unidad_id,
+                iu.factor_conversion,
+                iu.es_factor_variable,
+                u.codigo AS unidad_codigo,
+                u.nombre AS unidad_nombre,
+                u.abreviatura AS unidad_abrev
+             FROM item_unidades iu
+             INNER JOIN unidades_medida u ON u.id = iu.unidad_id
+             WHERE iu.empresa_id = :empresa_id
+               AND iu.estado = 'ACTIVO'
+               AND u.estado = 'ACTIVO'
+               AND u.deleted_at IS NULL
+               AND iu.item_id IN (%s)
+             ORDER BY iu.factor_conversion ASC, u.nombre ASC",
+            implode(', ', $phs)
+        );
+
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute($params);
+
+        $agrupado = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $agrupado[(int) $row['item_id']][] = $row;
+        }
+
+        return $agrupado;
+    }
+
+    /**
+     * Obtiene las conversiones específicas por proveedor configuradas para un ítem.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function listarConversionesProveedor(int $itemId, int $empresaId): array
+    {
+        $sql = "SELECT
+                    ipu.id,
+                    ipu.tercero_id,
+                    ipu.unidad_id,
+                    ipu.factor_conversion,
+                    ipu.es_factor_variable,
+                    ipu.costo_referencial,
+                    ipu.codigo_proveedor,
+                    ipu.observaciones,
+                    ipu.estado,
+                    t.nombre_completo AS tercero_nombre,
+                    t.tipo_documento AS tercero_tipo_doc,
+                    t.numero_documento AS tercero_documento,
+                    u.codigo AS unidad_codigo,
+                    u.nombre AS unidad_nombre,
+                    u.abreviatura AS unidad_abrev,
+                    u.permite_decimales
+                FROM item_proveedor_unidades ipu
+                INNER JOIN terceros t ON t.id = ipu.tercero_id
+                INNER JOIN unidades_medida u ON u.id = ipu.unidad_id
+                WHERE ipu.item_id = :item_id
+                  AND ipu.empresa_id = :empresa_id
+                  AND t.deleted_at IS NULL
+                  AND u.deleted_at IS NULL
+                ORDER BY t.nombre_completo ASC, ipu.factor_conversion ASC";
+
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute(['item_id' => $itemId, 'empresa_id' => $empresaId]);
+
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /**
+     * Obtiene conversiones activas por proveedor para múltiples ítems en una sola consulta (evita N+1).
+     *
+     * @param array<int, int> $itemIds
+     * @return array<int, array<int, array<string, mixed>>>
+     */
+    public function listarConversionesProveedorBatch(array $itemIds, int $empresaId, ?int $terceroId = null): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $itemIds), static fn (int $id): bool => $id > 0)));
+        if (empty($ids)) {
+            return [];
+        }
+
+        $phs = [];
+        $params = ['empresa_id' => $empresaId];
+        foreach ($ids as $idx => $id) {
+            $k = 'itp_' . $idx;
+            $phs[] = ':' . $k;
+            $params[$k] = $id;
+        }
+
+        $terceroFilter = '';
+        if ($terceroId !== null && $terceroId > 0) {
+            $terceroFilter = ' AND ipu.tercero_id = :tercero_id';
+            $params['tercero_id'] = $terceroId;
+        }
+
+        $sql = sprintf(
+            "SELECT
+                ipu.item_id,
+                ipu.tercero_id,
+                ipu.unidad_id,
+                ipu.factor_conversion,
+                ipu.es_factor_variable,
+                ipu.costo_referencial,
+                ipu.codigo_proveedor,
+                t.nombre_completo AS tercero_nombre,
+                u.codigo AS unidad_codigo,
+                u.nombre AS unidad_nombre,
+                u.abreviatura AS unidad_abrev
+             FROM item_proveedor_unidades ipu
+             INNER JOIN terceros t ON t.id = ipu.tercero_id
+             INNER JOIN unidades_medida u ON u.id = ipu.unidad_id
+             WHERE ipu.empresa_id = :empresa_id
+               AND ipu.estado = 'ACTIVO'
+               AND t.estado = 'ACTIVO'
+               AND t.deleted_at IS NULL
+               AND u.estado = 'ACTIVO'
+               AND u.deleted_at IS NULL
+               AND ipu.item_id IN (%s)%s
+             ORDER BY ipu.factor_conversion ASC, u.nombre ASC",
+            implode(', ', $phs),
+            $terceroFilter
+        );
+
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute($params);
+
+        $agrupado = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $agrupado[(int) $row['item_id']][] = $row;
+        }
+
+        return $agrupado;
+    }
+
+    /**
+     * Busca una conversión activa específica de proveedor para un ítem y unidad.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function buscarConversionProveedorActiva(int $itemId, int $terceroId, int $unidadId, int $empresaId): ?array
+    {
+        $sql = "SELECT ipu.id, ipu.factor_conversion, ipu.es_factor_variable, ipu.costo_referencial
+                FROM item_proveedor_unidades ipu
+                INNER JOIN terceros t ON t.id = ipu.tercero_id
+                INNER JOIN unidades_medida u ON u.id = ipu.unidad_id
+                WHERE ipu.empresa_id = :empresa_id
+                  AND ipu.item_id = :item_id
+                  AND ipu.tercero_id = :tercero_id
+                  AND ipu.unidad_id = :unidad_id
+                  AND ipu.estado = 'ACTIVO'
+                  AND t.deleted_at IS NULL
+                  AND u.deleted_at IS NULL
+                LIMIT 1";
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute([
+            'empresa_id' => $empresaId,
+            'item_id'    => $itemId,
+            'tercero_id' => $terceroId,
+            'unidad_id'  => $unidadId,
+        ]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        return $row !== false ? $row : null;
+    }
+
+    /**
      * Reemplaza atómicamente las conversiones de un ítem dentro de la transacción activa.
      *
-     * @param array<int, array{unidad_id: int, factor_conversion: string, codigo_barras: ?string, es_compra: bool, es_venta: bool}> $conversiones
+     * @param array<int, array{unidad_id: int, factor_conversion: string, es_factor_variable: bool, codigo_barras: ?string, es_compra: bool, es_venta: bool}> $conversiones
      */
     public function sincronizarConversiones(int $itemId, int $empresaId, array $conversiones, int $actorId): void
     {
@@ -298,25 +495,67 @@ class ItemRepository extends BaseRepository
 
         $stmtIns = $this->pdo->prepare(
             "INSERT INTO item_unidades (
-                empresa_id, item_id, unidad_id, factor_conversion, codigo_barras, es_compra, es_venta,
+                empresa_id, item_id, unidad_id, factor_conversion, es_factor_variable, codigo_barras, es_compra, es_venta,
                 estado, created_by, updated_by
             ) VALUES (
-                :empresa_id, :item_id, :unidad_id, :factor_conversion, :codigo_barras, :es_compra, :es_venta,
+                :empresa_id, :item_id, :unidad_id, :factor_conversion, :es_factor_variable, :codigo_barras, :es_compra, :es_venta,
                 'ACTIVO', :created_by, :updated_by
             )"
         );
 
         foreach ($conversiones as $conv) {
             $stmtIns->execute([
-                'empresa_id'        => $empresaId,
-                'item_id'           => $itemId,
-                'unidad_id'         => $conv['unidad_id'],
-                'factor_conversion' => $conv['factor_conversion'],
-                'codigo_barras'     => $conv['codigo_barras'],
-                'es_compra'         => $conv['es_compra'] ? 1 : 0,
-                'es_venta'          => $conv['es_venta'] ? 1 : 0,
-                'created_by'        => $actorId,
-                'updated_by'        => $actorId,
+                'empresa_id'         => $empresaId,
+                'item_id'            => $itemId,
+                'unidad_id'          => $conv['unidad_id'],
+                'factor_conversion'  => $conv['factor_conversion'],
+                'es_factor_variable' => !empty($conv['es_factor_variable']) ? 1 : 0,
+                'codigo_barras'      => $conv['codigo_barras'],
+                'es_compra'          => $conv['es_compra'] ? 1 : 0,
+                'es_venta'           => $conv['es_venta'] ? 1 : 0,
+                'created_by'         => $actorId,
+                'updated_by'         => $actorId,
+            ]);
+        }
+    }
+
+    /**
+     * Reemplaza atómicamente las conversiones específicas por proveedor dentro de la transacción activa.
+     *
+     * @param array<int, array{tercero_id: int, unidad_id: int, factor_conversion: string, es_factor_variable: bool, costo_referencial: ?string, codigo_proveedor: ?string, observaciones: ?string}> $conversionesProveedor
+     */
+    public function sincronizarConversionesProveedor(int $itemId, int $empresaId, array $conversionesProveedor, int $actorId): void
+    {
+        $stmtDel = $this->pdo->prepare('DELETE FROM item_proveedor_unidades WHERE item_id = :item_id AND empresa_id = :empresa_id');
+        $stmtDel->execute(['item_id' => $itemId, 'empresa_id' => $empresaId]);
+
+        if (empty($conversionesProveedor)) {
+            return;
+        }
+
+        $stmtIns = $this->pdo->prepare(
+            "INSERT INTO item_proveedor_unidades (
+                empresa_id, item_id, tercero_id, unidad_id, factor_conversion, es_factor_variable,
+                costo_referencial, codigo_proveedor, observaciones, estado, created_by, updated_by
+            ) VALUES (
+                :empresa_id, :item_id, :tercero_id, :unidad_id, :factor_conversion, :es_factor_variable,
+                :costo_referencial, :codigo_proveedor, :observaciones, 'ACTIVO', :created_by, :updated_by
+            )"
+        );
+
+        foreach ($conversionesProveedor as $cp) {
+            $stmtIns->execute([
+                'empresa_id'         => $empresaId,
+                'item_id'            => $itemId,
+                'tercero_id'         => $cp['tercero_id'],
+                'unidad_id'          => $cp['unidad_id'],
+                'factor_conversion'  => $cp['factor_conversion'],
+                'es_factor_variable' => !empty($cp['es_factor_variable']) ? 1 : 0,
+                'costo_referencial'  => $cp['costo_referencial'],
+                'codigo_proveedor'   => $cp['codigo_proveedor'],
+                'observaciones'      => $cp['observaciones'],
+                'created_by'         => $actorId,
+                'updated_by'         => $actorId,
             ]);
         }
     }
@@ -381,12 +620,12 @@ class ItemRepository extends BaseRepository
                     empresa_id, categoria_id, sku, codigo_barras, nombre, descripcion,
                     tipo_item, unidad_base_id, controla_stock, controla_lote, es_envase_retornable,
                     es_producido, es_comprable, es_vendible, stock_minimo, stock_maximo,
-                    costo_referencial, precio_referencial, estado, created_by, updated_by
+                    costo_referencial, precio_referencial, peso_unitario_kg, estado, created_by, updated_by
                 ) VALUES (
                     :empresa_id, :categoria_id, :sku, :codigo_barras, :nombre, :descripcion,
                     :tipo_item, :unidad_base_id, :controla_stock, :controla_lote, :es_envase_retornable,
                     :es_producido, :es_comprable, :es_vendible, :stock_minimo, :stock_maximo,
-                    :costo_referencial, :precio_referencial, 'ACTIVO', :created_by, :updated_by
+                    :costo_referencial, :precio_referencial, :peso_unitario_kg, 'ACTIVO', :created_by, :updated_by
                 )";
 
         $stmt = $this->pdo->prepare($sql);
@@ -409,6 +648,7 @@ class ItemRepository extends BaseRepository
             'stock_maximo'         => $data['stock_maximo'],
             'costo_referencial'    => $data['costo_referencial'],
             'precio_referencial'   => $data['precio_referencial'],
+            'peso_unitario_kg'     => $data['peso_unitario_kg'] ?? null,
             'created_by'           => $data['created_by'],
             'updated_by'           => $data['created_by'],
         ]);
@@ -439,6 +679,7 @@ class ItemRepository extends BaseRepository
                     stock_maximo = :stock_maximo,
                     costo_referencial = :costo_referencial,
                     precio_referencial = :precio_referencial,
+                    peso_unitario_kg = :peso_unitario_kg,
                     updated_by = :updated_by
                 WHERE id = :id
                   AND empresa_id = :empresa_id
@@ -463,6 +704,7 @@ class ItemRepository extends BaseRepository
             'stock_maximo'         => $data['stock_maximo'],
             'costo_referencial'    => $data['costo_referencial'],
             'precio_referencial'   => $data['precio_referencial'],
+            'peso_unitario_kg'     => $data['peso_unitario_kg'] ?? null,
             'updated_by'           => $data['updated_by'],
             'id'                   => $id,
             'empresa_id'           => $empresaId,

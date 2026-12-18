@@ -35,6 +35,9 @@ class DashboardController
         $almacenKpis = [
             'items_activos'       => 0,
             'alertas_stock'       => 0,
+            'alertas_caducidad'   => 0,
+            'lotes_vencidos'      => 0,
+            'lotes_por_vencer'    => 0,
             'movimientos_hoy'     => 0,
             'envases_total'       => 0.0,
             'envases_en_terceros' => 0.0,

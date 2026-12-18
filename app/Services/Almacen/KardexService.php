@@ -7,6 +7,7 @@ namespace App\Services\Almacen;
 use App\Core\Database;
 use App\Repositories\Almacen\ItemRepository;
 use App\Repositories\Almacen\KardexRepository;
+use App\Repositories\Almacen\StockLoteRepository;
 use App\Repositories\Almacen\StockRepository;
 use App\Repositories\Configuracion\AlmacenRepository;
 use App\Repositories\Terceros\TerceroRepository;
@@ -28,21 +29,25 @@ class KardexService
     ];
 
     public const SUBTIPOS_SUGERIDOS = [
-        'COMPRA'             => 'Compra a proveedor',
-        'PRODUCCION'         => 'Ingreso de producción / envasado',
-        'SOPLADO_MAQUILA'    => 'Servicio de soplado / maquila',
-        'INVENTARIO_INICIAL' => 'Carga de inventario inicial',
-        'VENTA_DESPACHO'     => 'Despacho / Venta',
-        'CONSUMO_PLANTA'     => 'Consumo de materia prima en planta',
-        'MERMA_ROTURE'       => 'Merma / Rotura',
-        'CONTEO_FISICO'      => 'Regularización por conteo físico',
-        'TRASLADO_INTERNO'   => 'Traslado entre almacenes / sedes',
-        'ENVASES_MOVIMIENTO' => 'Movimiento de envases retornables',
+        'COMPRA'               => 'Compra a proveedor',
+        'PRODUCCION'           => 'Ingreso de producción / envasado',
+        'SOPLADO_MAQUILA'      => 'Servicio de soplado / maquila',
+        'INVENTARIO_INICIAL'   => 'Carga de inventario inicial',
+        'VENTA_DESPACHO'       => 'Despacho / Venta',
+        'CONSUMO_PLANTA'       => 'Consumo de materia prima en planta',
+        'DIFERENCIA_RECEPCION' => 'Diferencia de recepción / conteo',
+        'CONTEO_FISICO'        => 'Regularización por conteo físico',
+        'MERMA_ROTURA'         => 'Merma / Rotura definitiva',
+        'CUARENTENA_DEFECTO'   => 'Traslado a cuarentena por defecto',
+        'DEVOLUCION_PROVEEDOR' => 'Devolución a proveedor',
+        'TRASLADO_INTERNO'     => 'Traslado entre almacenes / sedes',
+        'ENVASES_MOVIMIENTO'   => 'Movimiento de envases retornables',
     ];
 
     private PDO $pdo;
     private KardexRepository $kardexRepo;
     private StockRepository $stockRepo;
+    private StockLoteRepository $stockLoteRepo;
     private ItemRepository $itemRepo;
     private AlmacenRepository $almacenRepo;
     private TerceroRepository $terceroRepo;
@@ -55,11 +60,13 @@ class KardexService
         ?AlmacenRepository $almacenRepo = null,
         ?TerceroRepository $terceroRepo = null,
         ?AuditLogger $auditLogger = null,
-        ?PDO $pdo = null
+        ?PDO $pdo = null,
+        ?StockLoteRepository $stockLoteRepo = null
     ) {
         $this->pdo = $pdo ?? Database::getConnection();
         $this->kardexRepo = $kardexRepo ?? new KardexRepository($this->pdo);
         $this->stockRepo = $stockRepo ?? new StockRepository($this->pdo);
+        $this->stockLoteRepo = $stockLoteRepo ?? new StockLoteRepository($this->pdo);
         $this->itemRepo = $itemRepo ?? new ItemRepository($this->pdo);
         $this->almacenRepo = $almacenRepo ?? new AlmacenRepository($this->pdo);
         $this->terceroRepo = $terceroRepo ?? new TerceroRepository($this->pdo);
@@ -199,6 +206,8 @@ class KardexService
                     'cantidad_ingresada' => (float) $l['cantidad_ingresada'],
                     'unidad_abrev'       => (string) $l['unidad_abrev'],
                     'factor_conversion'  => (float) $l['factor_conversion'],
+                    'factor_teorico'     => $l['factor_teorico'] !== null ? (float) $l['factor_teorico'] : null,
+                    'conversion_origen'  => (string) ($l['conversion_origen'] ?? 'BASE'),
                     'cantidad_base'      => (float) $l['cantidad_base'],
                     'unidad_base_abrev'  => (string) $l['unidad_base_abrev'],
                     'stock_anterior'     => (float) $l['stock_anterior'],
@@ -246,6 +255,21 @@ class KardexService
                 'errors'  => ['almacen_destino_id' => 'Almacén destino no autorizado o inactivo.'],
                 'data'    => [],
             ];
+        }
+
+        if ($tipo === 'SALIDA' && (string) ($data['subtipo'] ?? '') === 'VENTA_DESPACHO' && $almOrigenId !== null) {
+            $almOrigenFull = $this->almacenRepo->buscarPorId($almOrigenId, $empresaId);
+            if ($almOrigenFull === null || !(bool) ($almOrigenFull['permite_despacho'] ?? false)) {
+                return [
+                    'ok'      => false,
+                    'message' => sprintf(
+                        'El almacén origen "%s" no está habilitado para despacho comercial. Traslada primero a un almacén de despacho o activa "Permite despacho" en Configuración.',
+                        (string) ($mapaPermitidos[$almOrigenId]['nombre'] ?? '')
+                    ),
+                    'errors'  => ['almacen_origen_id' => 'Este almacén no tiene habilitado el despacho comercial.'],
+                    'data'    => [],
+                ];
+            }
         }
 
         if ($data['tercero_id'] !== null) {
@@ -296,6 +320,7 @@ class KardexService
             ]);
 
             $costoTotalDocumento = 0.0;
+            $variacionesConversion = [];
 
             foreach ($data['lineas'] as $idx => $ln) {
                 $nLinea = $idx + 1;
@@ -310,27 +335,86 @@ class KardexService
                 if (!(bool) $item['controla_stock']) {
                     throw new DomainException(sprintf('Línea %d (%s): los ítems de tipo servicio o sin control de stock no se mueven en Kardex.', $nLinea, (string) $item['sku']));
                 }
-
-                // Validar lote obligatorio en entradas cuando el ítem lo requiere
-                if (
-                    (bool) $item['controla_lote']
-                    && in_array($tipo, ['ENTRADA', 'AJUSTE_POSITIVO'], true)
-                    && empty($ln['lote_codigo'])
-                ) {
-                    throw new DomainException(sprintf('Línea %d (%s): este ítem exige indicar el código de lote en ingresos.', $nLinea, (string) $item['sku']));
+                if ($tipo === 'SALIDA' && (string) ($data['subtipo'] ?? '') === 'VENTA_DESPACHO' && !(bool) ($item['es_vendible'] ?? false)) {
+                    throw new DomainException(sprintf(
+                        'Línea %d (%s): este ítem no está marcado como vendible. Activa "Es vendible a clientes" en el catálogo si se despacha a venta.',
+                        $nLinea,
+                        (string) $item['sku']
+                    ));
                 }
 
-                // Resolver factor de conversión válido
-                $factor = $this->resolverFactorConversion($item, $unidadId, $empresaId, $nLinea);
-                $cantidadBase = round($cantIngresada * $factor, 4);
+                // Validar lote obligatorio en todo movimiento cuando el ítem controla lote / vencimiento
+                $loteLinea = isset($ln['lote_codigo']) && trim((string) $ln['lote_codigo']) !== ''
+                    ? strtoupper(trim((string) $ln['lote_codigo']))
+                    : null;
+                if ((bool) $item['controla_lote'] && $loteLinea === null) {
+                    throw new DomainException(sprintf(
+                        'Línea %d (%s): este ítem controla lote / vencimiento; debes indicar el código de lote.',
+                        $nLinea,
+                        (string) $item['sku']
+                    ));
+                }
+
+                // Resolver factor de conversión válido (precedencia: Base -> Proveedor -> Ítem)
+                $terceroDocId = $data['tercero_id'] !== null ? (int) $data['tercero_id'] : null;
+                $conv = $this->resolverConversion($item, $unidadId, $empresaId, $terceroDocId, $nLinea);
+                $factorTeorico = $conv['factor'];
+                $factor = $factorTeorico;
+                $conversionOrigen = $conv['origen'];
+                $factorTeoricoSnapshot = $conversionOrigen === 'BASE' ? null : $factorTeorico;
+
+                $cantidadBaseTeorica = round($cantIngresada * $factorTeorico, 4);
+                $cantidadBase = $cantidadBaseTeorica;
+
+                // En entradas con unidad alterna se permite registrar cantidad base real contada (factor variable/lote)
+                $cantBaseReal = $ln['cantidad_base_real'] ?? null;
+                if ($cantBaseReal !== null) {
+                    if ($unidadId === (int) $item['unidad_base_id']) {
+                        if (abs((float) $cantBaseReal - $cantIngresada) > 0.0001) {
+                            throw new DomainException(sprintf(
+                                'Línea %d (%s): la cantidad base real solo aplica cuando se usa una unidad alterna.',
+                                $nLinea,
+                                (string) $item['sku']
+                            ));
+                        }
+                    } elseif (in_array($tipo, ['ENTRADA', 'AJUSTE_POSITIVO'], true)) {
+                        $cantBaseRealVal = round((float) $cantBaseReal, 4);
+                        if ($cantBaseRealVal <= 0) {
+                            throw new DomainException(sprintf('Línea %d (%s): la cantidad base real debe ser mayor a 0.', $nLinea, (string) $item['sku']));
+                        }
+                        if (abs($cantBaseRealVal - $cantidadBaseTeorica) > 0.0001) {
+                            $cantidadBase = $cantBaseRealVal;
+                            $factor = round($cantidadBase / $cantIngresada, 4);
+                            if ($factor <= 0) {
+                                throw new DomainException(sprintf('Línea %d (%s): el factor real resultante debe ser mayor a 0.', $nLinea, (string) $item['sku']));
+                            }
+                            $conversionOrigen = 'MANUAL_VARIABLE';
+                            $variacionesConversion[] = [
+                                'sku'            => (string) $item['sku'],
+                                'factor_teorico' => $factorTeorico,
+                                'factor_real'    => $factor,
+                                'base_teorica'   => $cantidadBaseTeorica,
+                                'base_real'      => $cantidadBase,
+                            ];
+                        }
+                    }
+                }
+
                 if ($cantidadBase <= 0) {
                     throw new DomainException(sprintf('Línea %d (%s): la cantidad convertida debe ser mayor a 0.', $nLinea, (string) $item['sku']));
                 }
 
                 $costoIngresadoUnidad = (float) ($ln['costo_unitario'] ?? 0);
-                $costoUnitarioBaseEntrada = $costoIngresadoUnidad > 0
-                    ? round($costoIngresadoUnidad / $factor, 4)
-                    : (float) $item['costo_referencial'];
+                if ($costoIngresadoUnidad > 0) {
+                    $costoUnitarioBaseEntrada = round(($cantIngresada * $costoIngresadoUnidad) / $cantidadBase, 4);
+                } elseif ($tipo === 'AJUSTE_POSITIVO') {
+                    // En ajuste positivo sin costo manual: heredar costo promedio vigente del almacén (evita distorsión)
+                    $costoUnitarioBaseEntrada = -1.0;
+                } else {
+                    $costoUnitarioBaseEntrada = (float) $item['costo_referencial'];
+                }
+
+                $bloquearVencido = $tipo === 'SALIDA' && (string) ($data['subtipo'] ?? '') === 'VENTA_DESPACHO';
 
                 if (in_array($tipo, ['ENTRADA', 'AJUSTE_POSITIVO'], true)) {
                     $sucDestino = (int) $mapaPermitidos[$almDestinoId]['sucursal_id'];
@@ -346,12 +430,15 @@ class KardexService
                         $cantidadBase,
                         'ENTRADA',
                         $costoUnitarioBaseEntrada,
-                        $ln['lote_codigo'] ?? null,
+                        $loteLinea,
                         $ln['fecha_vencimiento'] ?? null,
                         $data['tercero_id'],
                         (string) $data['fecha_movimiento'],
                         false,
-                        $usuarioId
+                        $usuarioId,
+                        $factorTeoricoSnapshot,
+                        $conversionOrigen,
+                        false
                     );
                     $costoTotalDocumento += $costoLinea;
                 } elseif (in_array($tipo, ['SALIDA', 'AJUSTE_NEGATIVO'], true)) {
@@ -368,16 +455,19 @@ class KardexService
                         $cantidadBase,
                         'SALIDA',
                         0.0,
-                        $ln['lote_codigo'] ?? null,
+                        $loteLinea,
                         $ln['fecha_vencimiento'] ?? null,
                         $data['tercero_id'],
                         (string) $data['fecha_movimiento'],
                         false,
-                        $usuarioId
+                        $usuarioId,
+                        $factorTeoricoSnapshot,
+                        $conversionOrigen,
+                        $bloquearVencido
                     );
                     $costoTotalDocumento += $costoLinea;
                 } elseif ($tipo === 'TRANSFERENCIA') {
-                    // 1) Salida atómica del almacén origen (determina costo promedio vigente)
+                    // 1) Salida atómica del almacén origen (determina costo promedio vigente y fecha de vencimiento del lote)
                     $sucOrigen = (int) $mapaPermitidos[$almOrigenId]['sucursal_id'];
                     $resultadoSalida = $this->aplicarMovimientoAtomicoConCosto(
                         $empresaId,
@@ -391,15 +481,18 @@ class KardexService
                         $cantidadBase,
                         'SALIDA',
                         0.0,
-                        $ln['lote_codigo'] ?? null,
+                        $loteLinea,
                         $ln['fecha_vencimiento'] ?? null,
                         $data['tercero_id'],
                         (string) $data['fecha_movimiento'],
                         false,
-                        $usuarioId
+                        $usuarioId,
+                        $factorTeoricoSnapshot,
+                        $conversionOrigen,
+                        false
                     );
 
-                    // 2) Entrada atómica al almacén destino con el mismo costo unitario de origen
+                    // 2) Entrada atómica al almacén destino conservando costo unitario y vencimiento del lote
                     $sucDestino = (int) $mapaPermitidos[$almDestinoId]['sucursal_id'];
                     $this->aplicarMovimientoAtomico(
                         $empresaId,
@@ -413,12 +506,15 @@ class KardexService
                         $cantidadBase,
                         'ENTRADA',
                         $resultadoSalida['costo_unitario'],
-                        $ln['lote_codigo'] ?? null,
-                        $ln['fecha_vencimiento'] ?? null,
+                        $loteLinea,
+                        $resultadoSalida['fecha_vencimiento'] ?? ($ln['fecha_vencimiento'] ?? null),
                         $data['tercero_id'],
                         (string) $data['fecha_movimiento'],
                         false,
-                        $usuarioId
+                        $usuarioId,
+                        $factorTeoricoSnapshot,
+                        $conversionOrigen,
+                        false
                     );
 
                     $costoTotalDocumento += $resultadoSalida['costo_total'];
@@ -444,20 +540,31 @@ class KardexService
             throw $e;
         }
 
+        $auditPayload = [
+            'codigo_documento'     => $codigoDoc,
+            'tipo_operacion'       => $tipo,
+            'subtipo'              => $data['subtipo'],
+            'documento_referencia' => $data['documento_referencia'],
+            'almacen_origen_id'    => $almOrigenId,
+            'almacen_destino_id'   => $almDestinoId,
+            'total_items'          => count($data['lineas']),
+            'costo_total'          => round($costoTotalDocumento, 2),
+            'motivo'               => $data['motivo'],
+        ];
+        if (!empty($variacionesConversion)) {
+            $auditPayload['variaciones_conversion'] = $variacionesConversion;
+        }
+
+        $accionAudit = in_array($tipo, ['AJUSTE_POSITIVO', 'AJUSTE_NEGATIVO'], true)
+            ? 'AJUSTAR_KARDEX'
+            : 'REGISTRAR_KARDEX';
+
         $this->auditLogger->registrar(
-            'REGISTRAR_KARDEX',
+            $accionAudit,
             'kardex',
             $docId,
             null,
-            [
-                'codigo_documento'   => $codigoDoc,
-                'tipo_operacion'     => $tipo,
-                'almacen_origen_id'  => $almOrigenId,
-                'almacen_destino_id' => $almDestinoId,
-                'total_items'        => count($data['lineas']),
-                'costo_total'        => round($costoTotalDocumento, 2),
-                'motivo'             => $data['motivo'],
-            ],
+            $auditPayload,
             $usuarioId,
             $empresaId
         );
@@ -565,7 +672,9 @@ class KardexService
                     $ln['tercero_id'] !== null ? (int) $ln['tercero_id'] : null,
                     $ahora,
                     true,
-                    $usuarioId
+                    $usuarioId,
+                    $ln['factor_teorico'] !== null ? (float) $ln['factor_teorico'] : null,
+                    (string) ($ln['conversion_origen'] ?? 'BASE')
                 );
                 $costoTotalReversion += $costoLinea;
             }
@@ -616,12 +725,29 @@ class KardexService
     }
 
     /**
+     * Resuelve el factor de conversión activo con precedencia: Base -> Proveedor -> Ítem general.
+     *
      * @param array<string, mixed> $item
+     * @return array{factor: float, origen: string, es_variable: bool}
      */
-    private function resolverFactorConversion(array $item, int $unidadId, int $empresaId, int $nLinea): float
+    private function resolverConversion(array $item, int $unidadId, int $empresaId, ?int $terceroId, int $nLinea): array
     {
         if ($unidadId === (int) $item['unidad_base_id']) {
-            return 1.0;
+            return ['factor' => 1.0, 'origen' => 'BASE', 'es_variable' => false];
+        }
+
+        if ($terceroId !== null && $terceroId > 0) {
+            $convProv = $this->itemRepo->buscarConversionProveedorActiva((int) $item['id'], $terceroId, $unidadId, $empresaId);
+            if ($convProv !== null) {
+                $factorProv = (float) $convProv['factor_conversion'];
+                if ($factorProv > 0) {
+                    return [
+                        'factor'      => $factorProv,
+                        'origen'      => 'PROVEEDOR',
+                        'es_variable' => (bool) ($convProv['es_factor_variable'] ?? false),
+                    ];
+                }
+            }
         }
 
         $conversiones = $this->itemRepo->listarConversiones((int) $item['id'], $empresaId);
@@ -629,13 +755,17 @@ class KardexService
             if ((int) $conv['unidad_id'] === $unidadId && (string) $conv['estado'] === 'ACTIVO') {
                 $factor = (float) $conv['factor_conversion'];
                 if ($factor > 0) {
-                    return $factor;
+                    return [
+                        'factor'      => $factor,
+                        'origen'      => 'ITEM',
+                        'es_variable' => (bool) ($conv['es_factor_variable'] ?? false),
+                    ];
                 }
             }
         }
 
         throw new DomainException(sprintf(
-            'Línea %d (%s): la unidad seleccionada no corresponde a la unidad base ni a una conversión activa del ítem.',
+            'Línea %d (%s): la unidad seleccionada no corresponde a la unidad base ni a una conversión activa del ítem o proveedor.',
             $nLinea,
             (string) $item['sku']
         ));
@@ -661,7 +791,10 @@ class KardexService
         ?int $terceroId,
         string $fechaMovimiento,
         bool $esContraMovimiento,
-        int $actorId
+        int $actorId,
+        ?float $factorTeorico = null,
+        string $conversionOrigen = 'BASE',
+        bool $bloquearLoteVencido = false
     ): float {
         $res = $this->aplicarMovimientoAtomicoConCosto(
             $empresaId,
@@ -680,18 +813,21 @@ class KardexService
             $terceroId,
             $fechaMovimiento,
             $esContraMovimiento,
-            $actorId
+            $actorId,
+            $factorTeorico,
+            $conversionOrigen,
+            $bloquearLoteVencido
         );
 
         return $res['costo_total'];
     }
 
     /**
-     * Ejecuta el bloqueo pesimista `FOR UPDATE`, valida no-negatividad, calcula costo promedio
-     * ponderado e inserta la línea inmutable en `kardex_movimientos`.
+     * Ejecuta el bloqueo pesimista `FOR UPDATE`, valida no-negatividad (almacén y lote),
+     * bloquea despacho comercial de lotes vencidos, calcula costo promedio ponderado e inserta la línea inmutable.
      *
      * @param array<string, mixed> $item
-     * @return array{costo_unitario: float, costo_total: float}
+     * @return array{costo_unitario: float, costo_total: float, fecha_vencimiento: ?string}
      */
     private function aplicarMovimientoAtomicoConCosto(
         int $empresaId,
@@ -710,11 +846,68 @@ class KardexService
         ?int $terceroId,
         string $fechaMovimiento,
         bool $esContraMovimiento,
-        int $actorId
+        int $actorId,
+        ?float $factorTeorico = null,
+        string $conversionOrigen = 'BASE',
+        bool $bloquearLoteVencido = false
     ): array {
         $saldo = $this->stockRepo->bloquearOInicializarSaldo($empresaId, $sucursalId, $almacenId, (int) $item['id'], $actorId);
         $stockAnterior = $saldo['stock_actual'];
         $costoPromAnterior = $saldo['costo_promedio'];
+
+        $loteNorm = $loteCodigo !== null && trim($loteCodigo) !== '' ? strtoupper(trim($loteCodigo)) : null;
+        $fechaVencEfectiva = $fechaVencimiento;
+
+        // Control atómico de saldo por lote y bloqueo FEFO de vencidos en venta/despacho
+        if ((bool) ($item['controla_lote'] ?? false) && $loteNorm !== null) {
+            $loteSaldo = $this->stockLoteRepo->bloquearOInicializarLote(
+                $empresaId,
+                $sucursalId,
+                $almacenId,
+                (int) $item['id'],
+                $loteNorm,
+                $sentido === 'ENTRADA' ? $fechaVencimiento : null,
+                $actorId
+            );
+            $fechaVencEfectiva = $fechaVencimiento ?? $loteSaldo['fecha_vencimiento'];
+
+            if ($sentido === 'SALIDA') {
+                $nuevoStockLote = round($loteSaldo['stock_actual'] - $cantidadBase, 4);
+                if ($nuevoStockLote < -0.00001) {
+                    throw new DomainException(sprintf(
+                        'Stock insuficiente en el lote %s de %s: disponible %s %s, solicitado %s %s.',
+                        $loteNorm,
+                        (string) $item['sku'],
+                        number_format($loteSaldo['stock_actual'], 2, '.', ''),
+                        (string) ($item['unidad_abrev'] ?? 'und'),
+                        number_format($cantidadBase, 2, '.', ''),
+                        (string) ($item['unidad_abrev'] ?? 'und')
+                    ));
+                }
+                if ($nuevoStockLote < 0) {
+                    $nuevoStockLote = 0.0;
+                }
+
+                if ($bloquearLoteVencido && $fechaVencEfectiva !== null && $fechaVencEfectiva < date('Y-m-d')) {
+                    throw new DomainException(sprintf(
+                        'El lote %s (%s) venció el %s y está bloqueado para despacho comercial. Trasládalo a Merma/Cuarentena o registra una baja por Merma/Rotura.',
+                        $loteNorm,
+                        (string) $item['sku'],
+                        date('d/m/Y', strtotime($fechaVencEfectiva))
+                    ));
+                }
+            } else {
+                $nuevoStockLote = round($loteSaldo['stock_actual'] + $cantidadBase, 4);
+            }
+
+            $this->stockLoteRepo->actualizarSaldoLoteBloqueado(
+                $loteSaldo['id'],
+                $nuevoStockLote,
+                $fechaVencEfectiva,
+                $fechaMovimiento,
+                $actorId
+            );
+        }
 
         if ($sentido === 'SALIDA') {
             $nuevoStock = round($stockAnterior - $cantidadBase, 4);
@@ -742,7 +935,7 @@ class KardexService
             $nuevoStock = round($stockAnterior + $cantidadBase, 4);
             $costoUnit = $costoUnitarioPropuesto >= 0
                 ? $costoUnitarioPropuesto
-                : (float) $item['costo_referencial'];
+                : ($costoPromAnterior > 0 ? $costoPromAnterior : (float) $item['costo_referencial']);
             $costoTotal = round($cantidadBase * $costoUnit, 2);
 
             if ($nuevoStock > 0) {
@@ -770,6 +963,8 @@ class KardexService
             'item_id'                   => (int) $item['id'],
             'unidad_id'                 => $unidadId,
             'factor_conversion'         => $factor,
+            'factor_teorico'            => $factorTeorico,
+            'conversion_origen'         => $conversionOrigen,
             'cantidad_ingresada'        => $cantidadIngresada,
             'cantidad_base'             => $cantidadBase,
             'sentido'                   => $sentido,
@@ -778,8 +973,8 @@ class KardexService
             'costo_unitario'            => $costoUnit,
             'costo_total'               => $costoTotal,
             'costo_promedio_resultante' => $nuevoCostoProm,
-            'lote_codigo'               => $loteCodigo,
-            'fecha_vencimiento'         => $fechaVencimiento,
+            'lote_codigo'               => $loteNorm,
+            'fecha_vencimiento'         => $fechaVencEfectiva,
             'tercero_id'                => $terceroId,
             'fecha_movimiento'          => $fechaMovimiento,
             'es_contra_movimiento'      => $esContraMovimiento,
@@ -787,8 +982,9 @@ class KardexService
         ]);
 
         return [
-            'costo_unitario' => $costoUnit,
-            'costo_total'    => $costoTotal,
+            'costo_unitario'    => $costoUnit,
+            'costo_total'       => $costoTotal,
+            'fecha_vencimiento' => $fechaVencEfectiva,
         ];
     }
 }

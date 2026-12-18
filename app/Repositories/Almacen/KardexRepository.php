@@ -192,6 +192,8 @@ class KardexRepository extends BaseRepository
                     ui.abreviatura AS unidad_ingresada_abrev,
                     m.cantidad_ingresada,
                     m.factor_conversion,
+                    m.factor_teorico,
+                    m.conversion_origen,
                     m.cantidad_base,
                     m.sentido,
                     m.stock_anterior,
@@ -383,13 +385,13 @@ class KardexRepository extends BaseRepository
     {
         $sql = 'INSERT INTO kardex_movimientos (
                     empresa_id, sucursal_id, documento_id, almacen_id, item_id, unidad_id,
-                    factor_conversion, cantidad_ingresada, cantidad_base, sentido,
+                    factor_conversion, factor_teorico, conversion_origen, cantidad_ingresada, cantidad_base, sentido,
                     stock_anterior, stock_posterior, costo_unitario, costo_total,
                     costo_promedio_resultante, lote_codigo, fecha_vencimiento, tercero_id,
                     fecha_movimiento, es_contra_movimiento, created_by
                 ) VALUES (
                     :empresa_id, :sucursal_id, :documento_id, :almacen_id, :item_id, :unidad_id,
-                    :factor_conversion, :cantidad_ingresada, :cantidad_base, :sentido,
+                    :factor_conversion, :factor_teorico, :conversion_origen, :cantidad_ingresada, :cantidad_base, :sentido,
                     :stock_anterior, :stock_posterior, :costo_unitario, :costo_total,
                     :costo_promedio_resultante, :lote_codigo, :fecha_vencimiento, :tercero_id,
                     :fecha_movimiento, :es_contra_movimiento, :created_by
@@ -404,6 +406,10 @@ class KardexRepository extends BaseRepository
             'item_id'                   => $linea['item_id'],
             'unidad_id'                 => $linea['unidad_id'],
             'factor_conversion'         => number_format((float) $linea['factor_conversion'], 4, '.', ''),
+            'factor_teorico'            => isset($linea['factor_teorico']) && $linea['factor_teorico'] !== null
+                ? number_format((float) $linea['factor_teorico'], 4, '.', '')
+                : null,
+            'conversion_origen'         => (string) ($linea['conversion_origen'] ?? 'BASE'),
             'cantidad_ingresada'        => number_format((float) $linea['cantidad_ingresada'], 4, '.', ''),
             'cantidad_base'             => number_format((float) $linea['cantidad_base'], 4, '.', ''),
             'sentido'                   => $linea['sentido'],
