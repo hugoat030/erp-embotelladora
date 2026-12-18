@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Controllers\Terceros\EmpleadoPerfilController;
 use App\Controllers\Terceros\TerceroController;
 use App\Middleware\AuthMiddleware;
 use App\Middleware\CsrfMiddleware;
@@ -42,6 +43,14 @@ return [
             'handler'    => [TerceroController::class, 'buscar'],
             'middleware' => $guardGet('directorio.terceros.ver'),
         ],
+        '/directorio/empleados/ficha' => [
+            'handler'    => [EmpleadoPerfilController::class, 'obtener'],
+            'middleware' => $guardGet('directorio.ficha_empleado.ver'),
+        ],
+        '/directorio/empleados/cumpleanos-mes' => [
+            'handler'    => [EmpleadoPerfilController::class, 'cumpleanosMes'],
+            'middleware' => $guardGet('directorio.cumpleanos.ver'),
+        ],
     ],
     'POST' => [
         '/directorio/terceros/consultar-documento' => [
@@ -63,6 +72,10 @@ return [
         '/directorio/terceros/eliminar' => [
             'handler'    => [TerceroController::class, 'eliminar'],
             'middleware' => $guardPost('directorio.terceros.eliminar'),
+        ],
+        '/directorio/empleados/ficha/guardar' => [
+            'handler'    => [EmpleadoPerfilController::class, 'guardar'],
+            'middleware' => $guardPost('directorio.ficha_empleado.editar'),
         ],
     ],
 ];

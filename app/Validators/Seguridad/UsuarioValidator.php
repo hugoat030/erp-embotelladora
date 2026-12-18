@@ -22,7 +22,10 @@ class UsuarioValidator
     public function validateGuardar(array $input, bool $esEdicion = false): array
     {
         $id = (int) ($input['id'] ?? 0);
+        $terceroId = (int) ($input['tercero_id'] ?? 0);
         $usuario = strtolower(trim((string) ($input['usuario'] ?? '')));
+        $nombresEnviado = array_key_exists('nombres', $input) && trim((string) $input['nombres']) !== '';
+        $apellidosEnviado = array_key_exists('apellidos', $input) && trim((string) $input['apellidos']) !== '';
         $nombres = preg_replace('/\s+/', ' ', trim((string) ($input['nombres'] ?? ''))) ?? '';
         $apellidos = preg_replace('/\s+/', ' ', trim((string) ($input['apellidos'] ?? ''))) ?? '';
         $docTipoRaw = strtoupper(trim((string) ($input['documento_tipo'] ?? '')));
@@ -72,48 +75,54 @@ class UsuarioValidator
             $errors['id'] = 'El identificador del usuario no es válido.';
         }
 
+        if (!$esEdicion && $terceroId <= 0) {
+            $errors['tercero_id'] = 'Selecciona un colaborador (Tercero) para crear la cuenta de acceso.';
+        }
+
         if ($usuario === '') {
             $errors['usuario'] = 'El nombre de usuario es obligatorio.';
         } elseif (!preg_match('/^[a-z0-9._-]{3,50}$/', $usuario)) {
             $errors['usuario'] = 'Usa entre 3 y 50 caracteres (minúsculas, números, punto, guion o guion bajo).';
         }
 
-        if ($nombres === '') {
-            $errors['nombres'] = 'Los nombres son obligatorios.';
-        } elseif (mb_strlen($nombres, 'UTF-8') < 2 || mb_strlen($nombres, 'UTF-8') > 100) {
-            $errors['nombres'] = 'Los nombres deben tener entre 2 y 100 caracteres.';
-        }
-
-        if ($apellidos === '') {
-            $errors['apellidos'] = 'Los apellidos son obligatorios.';
-        } elseif (mb_strlen($apellidos, 'UTF-8') < 2 || mb_strlen($apellidos, 'UTF-8') > 100) {
-            $errors['apellidos'] = 'Los apellidos deben tener entre 2 y 100 caracteres.';
-        }
-
-        // Validación coherente de documento de identidad (opcional)
-        if ($docTipo !== null && $docNum === null) {
-            $errors['documento_numero'] = 'Ingresa el número de documento o deja el tipo vacío.';
-        } elseif ($docTipo === null && $docNum !== null) {
-            $errors['documento_tipo'] = 'Selecciona el tipo de documento (DNI, CE o Pasaporte).';
-        } elseif ($docTipo !== null && $docNum !== null) {
-            if (!in_array($docTipo, self::TIPOS_DOCUMENTO, true)) {
-                $errors['documento_tipo'] = 'Tipo de documento no válido.';
-            } elseif ($docTipo === 'DNI' && !preg_match('/^[0-9]{8}$/', $docNum)) {
-                $errors['documento_numero'] = 'El DNI debe contener exactamente 8 dígitos numéricos.';
-            } elseif ($docTipo === 'CE' && !preg_match('/^[A-Z0-9]{8,12}$/', $docNum)) {
-                $errors['documento_numero'] = 'El Carné de Extranjería debe tener entre 8 y 12 caracteres alfanuméricos.';
-            } elseif ($docTipo === 'PASAPORTE' && !preg_match('/^[A-Z0-9]{6,20}$/', $docNum)) {
-                $errors['documento_numero'] = 'El Pasaporte debe tener entre 6 y 20 caracteres alfanuméricos.';
+        // En edición de cuentas técnicas heredadas sin tercero vinculado (ej. admin) se valida solo si se envían
+        if ($esEdicion && $nombresEnviado) {
+            if (mb_strlen($nombres, 'UTF-8') < 2 || mb_strlen($nombres, 'UTF-8') > 100) {
+                $errors['nombres'] = 'Los nombres deben tener entre 2 y 100 caracteres.';
             }
         }
 
-        if ($correo !== null) {
+        if ($esEdicion && $apellidosEnviado) {
+            if (mb_strlen($apellidos, 'UTF-8') < 2 || mb_strlen($apellidos, 'UTF-8') > 100) {
+                $errors['apellidos'] = 'Los apellidos deben tener entre 2 y 100 caracteres.';
+            }
+        }
+
+        if ($esEdicion && ($docTipo !== null || $docNum !== null)) {
+            if ($docTipo !== null && $docNum === null) {
+                $errors['documento_numero'] = 'Ingresa el número de documento o deja el tipo vacío.';
+            } elseif ($docTipo === null && $docNum !== null) {
+                $errors['documento_tipo'] = 'Selecciona el tipo de documento (DNI, CE o Pasaporte).';
+            } elseif ($docTipo !== null && $docNum !== null) {
+                if (!in_array($docTipo, self::TIPOS_DOCUMENTO, true)) {
+                    $errors['documento_tipo'] = 'Tipo de documento no válido.';
+                } elseif ($docTipo === 'DNI' && !preg_match('/^[0-9]{8}$/', $docNum)) {
+                    $errors['documento_numero'] = 'El DNI debe contener exactamente 8 dígitos numéricos.';
+                } elseif ($docTipo === 'CE' && !preg_match('/^[A-Z0-9]{8,12}$/', $docNum)) {
+                    $errors['documento_numero'] = 'El Carné de Extranjería debe tener entre 8 y 12 caracteres alfanuméricos.';
+                } elseif ($docTipo === 'PASAPORTE' && !preg_match('/^[A-Z0-9]{6,20}$/', $docNum)) {
+                    $errors['documento_numero'] = 'El Pasaporte debe tener entre 6 y 20 caracteres alfanuméricos.';
+                }
+            }
+        }
+
+        if ($esEdicion && $correo !== null) {
             if (mb_strlen($correo, 'UTF-8') > 120 || filter_var($correo, FILTER_VALIDATE_EMAIL) === false) {
                 $errors['correo'] = 'Ingresa un correo electrónico válido.';
             }
         }
 
-        if ($celular !== null && !preg_match('/^\+51[0-9]{9}$/', $celular)) {
+        if ($esEdicion && $celular !== null && !preg_match('/^\+51[0-9]{9}$/', $celular)) {
             $errors['celular'] = 'Ingresa un celular peruano válido (9 dígitos o formato +51999999999).';
         }
 
@@ -135,9 +144,10 @@ class UsuarioValidator
             'valid'   => empty($errors),
             'data'    => [
                 'id'                     => $id,
+                'tercero_id'             => $terceroId > 0 ? $terceroId : null,
                 'usuario'                => $usuario,
-                'nombres'                => $nombres,
-                'apellidos'              => $apellidos,
+                'nombres'                => $nombresEnviado ? $nombres : null,
+                'apellidos'              => $apellidosEnviado ? $apellidos : null,
                 'documento_tipo'         => $docTipo,
                 'documento_numero'       => $docNum,
                 'correo'                 => $correo,

@@ -47,6 +47,9 @@ class RbacPermisosSeeder extends AbstractSeed
             ['DIRECTORIO', 'Directorio', 'terceros', 'Terceros', 'editar', 'Editar', 'directorio.terceros.editar', 'Editar ficha de terceros y activar o desactivar sus roles', 182],
             ['DIRECTORIO', 'Directorio', 'terceros', 'Terceros', 'estado', 'Activar / Desactivar', 'directorio.terceros.estado', 'Habilitar o inhabilitar registros del directorio de terceros', 183],
             ['DIRECTORIO', 'Directorio', 'terceros', 'Terceros', 'eliminar', 'Eliminar', 'directorio.terceros.eliminar', 'Eliminar lógicamente terceros sin historial ni referencias operativas', 184],
+            ['DIRECTORIO', 'Directorio', 'ficha_empleado', 'Ficha de Empleado', 'ver', 'Ver ficha sensible', 'directorio.ficha_empleado.ver', 'Visualizar fecha de nacimiento completa, contacto de emergencia, grupo sanguíneo y datos internos del personal', 185],
+            ['DIRECTORIO', 'Directorio', 'ficha_empleado', 'Ficha de Empleado', 'editar', 'Editar ficha', 'directorio.ficha_empleado.editar', 'Registrar o actualizar la ficha de identificación, contacto de emergencia y datos internos de empleados', 186],
+            ['DIRECTORIO', 'Directorio', 'cumpleanos', 'Cumpleaños del Personal', 'ver', 'Ver cumpleaños del mes', 'directorio.cumpleanos.ver', 'Visualizar el bloque de cumpleaños del mes (solo día y mes) en el Dashboard', 187],
 
             // --- CONFIGURACIÓN ---
             ['CONFIGURACION', 'Configuración', 'empresas', 'Empresas', 'ver', 'Ver módulo', 'configuracion.empresas.ver', 'Visualizar empresas registradas en el ERP', 200],

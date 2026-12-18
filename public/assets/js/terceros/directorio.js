@@ -6,6 +6,7 @@ import { apiFetch } from '../core/api.js';
 import { renderIcon } from '../core/icons.js';
 import { createServerTable, escapeHtml } from '../core/table.js';
 import { confirmarAccion, mostrarAlerta, mostrarToast } from '../core/ui.js';
+import { createFichaEmpleadoModal } from './ficha_empleado.js';
 
 const ROLE_META = Object.freeze({
     CLIENTE: { etiqueta: 'Cliente', icono: 'cliente', badgeClass: 'erp-badge-info' },
@@ -51,6 +52,9 @@ if (rootEl) {
     const baseUrl = document.body?.dataset?.baseUrl ?? '';
     const perms = parseJsonSafe(rootEl.dataset.permissions, {});
     const cache = new Map();
+    const fichaEmpleadoModal = perms.ficha_ver
+        ? createFichaEmpleadoModal({ baseUrl, puedeEditar: Boolean(perms.ficha_editar) })
+        : null;
 
     // KPIs y tabla principal
     const kpiActivos = document.getElementById('kpiTercerosActivos');
@@ -947,6 +951,15 @@ if (rootEl) {
             }
 
             const btns = [];
+            const rolesActivos = Array.isArray(item.roles) ? item.roles : [];
+            const rolesInactivos = Array.isArray(item.roles_inactivos) ? item.roles_inactivos : [];
+            const esEmpleado = item.tipo_persona === 'NATURAL'
+                && (rolesActivos.includes('EMPLEADO') || rolesInactivos.includes('EMPLEADO'));
+            if (perms.ficha_ver && esEmpleado) {
+                btns.push(
+                    `<button type="button" class="btn btn-outline-secondary erp-org-action-btn" data-action="ficha-empleado" data-id="${id}" title="Ver ficha de identificación del empleado">${renderIcon('empleado')}</button>`
+                );
+            }
             if (perms.editar) {
                 btns.push(
                     `<button type="button" class="btn btn-outline-primary erp-org-action-btn" data-action="editar" data-id="${id}" title="Editar tercero">${renderIcon('editar')}</button>`
@@ -1004,6 +1017,11 @@ if (rootEl) {
         const id = Number(btn.dataset.id);
         const item = cache.get(id);
         if (!item) {
+            return;
+        }
+
+        if (btn.dataset.action === 'ficha-empleado') {
+            await fichaEmpleadoModal?.abrir(id);
             return;
         }
 

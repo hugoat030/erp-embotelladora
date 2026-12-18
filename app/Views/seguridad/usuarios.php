@@ -17,6 +17,10 @@ $puedeEditar = isset($tienePermiso) ? (bool) $tienePermiso('seguridad.usuarios.e
 $puedeEstado = isset($tienePermiso) ? (bool) $tienePermiso('seguridad.usuarios.estado') : false;
 $puedeReset = isset($tienePermiso) ? (bool) $tienePermiso('seguridad.usuarios.reset_clave') : false;
 $puedeCerrarSesiones = isset($tienePermiso) ? (bool) $tienePermiso('seguridad.usuarios.cerrar_sesiones') : false;
+$puedeVerTerceros = isset($tienePermiso) ? (bool) $tienePermiso('directorio.terceros.ver') : false;
+$puedeCrearTercero = isset($tienePermiso) ? (bool) $tienePermiso('directorio.terceros.crear') : false;
+$puedeVerFicha = isset($tienePermiso) ? (bool) $tienePermiso('directorio.ficha_empleado.ver') : false;
+$puedeEditarFicha = isset($tienePermiso) ? (bool) $tienePermiso('directorio.ficha_empleado.editar') : false;
 
 $permisosUi = [
     'crear'           => $puedeCrear,
@@ -24,6 +28,10 @@ $permisosUi = [
     'estado'          => $puedeEstado,
     'reset_clave'     => $puedeReset,
     'cerrar_sesiones' => $puedeCerrarSesiones,
+    'terceros_ver'    => $puedeVerTerceros,
+    'terceros_crear'  => $puedeCrearTercero,
+    'ficha_ver'       => $puedeVerFicha,
+    'ficha_editar'    => $puedeEditarFicha,
 ];
 ?>
 
@@ -173,5 +181,11 @@ $permisosUi = [
 </div>
 
 <?php require __DIR__ . '/partials/_modal_usuario.php'; ?>
+<?php if ($puedeCrear && $puedeCrearTercero): ?>
+    <?php require __DIR__ . '/partials/_modal_tercero_rapido.php'; ?>
+<?php endif; ?>
 <?php require __DIR__ . '/partials/_modal_reset_clave.php'; ?>
 <?php require __DIR__ . '/partials/_modal_enlace_activacion.php'; ?>
+<?php if ($puedeVerFicha): ?>
+    <?php require dirname(__DIR__) . '/terceros/partials/_modal_ficha_empleado.php'; ?>
+<?php endif; ?>

@@ -362,3 +362,80 @@
         flex: 1 1 100%;
     }
 }
+
+/* Ficha de Identificación de Empleado (compartida entre Terceros y Usuarios) */
+.erp-ficha-header-card {
+    background-color: var(--erp-bg-surface-alt);
+    border: 1px solid var(--erp-border-color);
+    border-radius: var(--erp-radius-md);
+    padding: var(--erp-space-3);
+}
+
+.erp-ficha-avatar {
+    width: 44px;
+    height: 44px;
+    border-radius: var(--erp-radius-pill);
+    background-color: var(--erp-primary-soft);
+    color: var(--erp-primary);
+    font-size: var(--erp-font-size-sm);
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.erp-ficha-section-card {
+    background-color: var(--erp-bg-surface);
+    border: 1px solid var(--erp-border-color);
+    border-radius: var(--erp-radius-md);
+    padding: var(--erp-space-3);
+}
+
+.erp-ficha-emergencia-card {
+    background-color: var(--erp-danger-soft);
+    border: 1px solid var(--erp-danger-border);
+    border-radius: var(--erp-radius-md);
+    padding: var(--erp-space-3);
+}
+
+/* Widget de Cumpleaños del mes (Dashboard) */
+.erp-cumple-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--erp-space-2);
+}
+
+.erp-cumple-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--erp-space-3);
+    padding: var(--erp-space-2) var(--erp-space-3);
+    border: 1px solid var(--erp-border-color);
+    border-radius: var(--erp-radius-md);
+    background-color: var(--erp-bg-surface-alt);
+}
+
+.erp-cumple-item.is-hoy {
+    border-color: var(--erp-success-border);
+    background-color: var(--erp-success-soft);
+}
+
+.erp-cumple-item.is-pasado {
+    opacity: 0.72;
+}
+
+.erp-cumple-fecha-pill {
+    min-width: 62px;
+    text-align: center;
+    padding: 0.25rem 0.5rem;
+    border-radius: var(--erp-radius-sm);
+    background-color: var(--erp-bg-surface);
+    border: 1px solid var(--erp-border-color);
+    font-family: var(--erp-font-mono);
+    font-size: var(--erp-font-size-xs);
+    font-weight: 700;
+    color: var(--erp-primary);
+    flex-shrink: 0;
+}

@@ -103,6 +103,36 @@ $debeCambiarClave = !empty($perfil['debe_cambiar_clave']);
                     <?= htmlspecialchars((string) ($perfil['ultimo_acceso_ui'] ?? ''), ENT_QUOTES, 'UTF-8') ?>
                 </dd>
             </dl>
+            <?php if (!empty($perfil['tercero_id'])): ?>
+                <?php $fichaEm = is_array($perfil['ficha_emergencia'] ?? null) ? $perfil['ficha_emergencia'] : null; ?>
+                <?php if ($fichaEm !== null && (!empty($fichaEm['emergencia_contacto_nombre']) || !empty($fichaEm['emergencia_telefono']) || !empty($fichaEm['grupo_sanguineo']))): ?>
+                    <div class="mt-3 pt-3 border-top small">
+                        <div class="fw-semibold text-dark mb-1 d-flex align-items-center gap-1">
+                            <i class="<?= htmlspecialchars($icons['emergencia'] ?? '', ENT_QUOTES, 'UTF-8') ?> text-danger" aria-hidden="true"></i>
+                            <span>Tu contacto de emergencia registrado</span>
+                        </div>
+                        <div class="text-secondary">
+                            <?php if (!empty($fichaEm['emergencia_contacto_nombre'])): ?>
+                                <strong class="text-dark"><?= htmlspecialchars((string) $fichaEm['emergencia_contacto_nombre'], ENT_QUOTES, 'UTF-8') ?></strong>
+                                <?php if (!empty($fichaEm['emergencia_parentesco'])): ?>
+                                    (<?= htmlspecialchars((string) $fichaEm['emergencia_parentesco'], ENT_QUOTES, 'UTF-8') ?>)
+                                <?php endif; ?>
+                                ·
+                            <?php endif; ?>
+                            <?php if (!empty($fichaEm['emergencia_telefono'])): ?>
+                                <span class="erp-mono"><?= htmlspecialchars((string) $fichaEm['emergencia_telefono'], ENT_QUOTES, 'UTF-8') ?></span>
+                            <?php endif; ?>
+                            <?php if (!empty($fichaEm['grupo_sanguineo'])): ?>
+                                <span class="badge erp-badge-danger erp-mono ms-1"><?= htmlspecialchars((string) $fichaEm['grupo_sanguineo'], ENT_QUOTES, 'UTF-8') ?></span>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+                <?php endif; ?>
+                <div class="mt-3 pt-3 border-top small text-secondary d-flex align-items-center gap-2">
+                    <i class="<?= htmlspecialchars($icons['info'] ?? '', ENT_QUOTES, 'UTF-8') ?> text-info flex-shrink-0" aria-hidden="true"></i>
+                    <span>Tus datos personales y contacto de emergencia se actualizan a través de Administración / Jefatura.</span>
+                </div>
+            <?php endif; ?>
         </div>
     </div>
 

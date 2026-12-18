@@ -9,6 +9,8 @@ $usuarioActual = isset($usuarioActual) && is_array($usuarioActual) ? $usuarioAct
 
 $nombreUsuario = (string) ($usuarioActual['nombre'] ?? 'Usuario');
 $cargoUsuario = (string) ($usuarioActual['cargo_nombre'] ?? '');
+$puedeVerCumpleanos = isset($puedeVerCumpleanos) ? (bool) $puedeVerCumpleanos : false;
+$cumpleanosMes = isset($cumpleanosMes) && is_array($cumpleanosMes) ? $cumpleanosMes : null;
 ?>
 <div class="erp-card p-4 mb-4">
     <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3">
@@ -81,3 +83,85 @@ $cargoUsuario = (string) ($usuarioActual['cargo_nombre'] ?? '');
         </div>
     </div>
 </div>
+
+<?php if ($puedeVerCumpleanos && $cumpleanosMes !== null): ?>
+    <?php
+    $cumpleItems = is_array($cumpleanosMes['items'] ?? null) ? $cumpleanosMes['items'] : [];
+    $mesNombre = (string) ($cumpleanosMes['mes_nombre'] ?? '');
+    $hoyTotal = (int) ($cumpleanosMes['hoy_total'] ?? 0);
+    ?>
+    <div class="row g-3 mt-1">
+        <div class="col-12 col-lg-6">
+            <div class="erp-card p-4 h-100">
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3 pb-2 border-bottom">
+                    <div>
+                        <h3 class="h6 fw-bold mb-0 d-flex align-items-center gap-2">
+                            <i class="<?= htmlspecialchars($icons['cumpleanos'] ?? '', ENT_QUOTES, 'UTF-8') ?> text-primary" aria-hidden="true"></i>
+                            <span>Cumpleaños de <?= htmlspecialchars($mesNombre !== '' ? $mesNombre : 'este mes', ENT_QUOTES, 'UTF-8') ?></span>
+                        </h3>
+                        <p class="small text-secondary mb-0">
+                            Personal activo con fecha registrada (solo día y mes).
+                        </p>
+                    </div>
+                    <div class="d-flex align-items-center gap-1">
+                        <?php if ($hoyTotal > 0): ?>
+                            <span class="badge erp-badge-success">
+                                <?= $hoyTotal ?> hoy
+                            </span>
+                        <?php endif; ?>
+                        <span class="badge erp-badge-info erp-mono">
+                            <?= count($cumpleItems) ?>
+                        </span>
+                    </div>
+                </div>
+
+                <?php if (empty($cumpleItems)): ?>
+                    <div class="text-center py-4 text-secondary small">
+                        <div class="fs-4 text-muted mb-1">
+                            <i class="<?= htmlspecialchars($icons['calendario'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
+                        </div>
+                        <div>No hay cumpleaños del personal registrados para <?= htmlspecialchars($mesNombre !== '' ? $mesNombre : 'este mes', ENT_QUOTES, 'UTF-8') ?>.</div>
+                    </div>
+                <?php else: ?>
+                    <div class="erp-cumple-list">
+                        <?php foreach ($cumpleItems as $c): ?>
+                            <?php
+                            $estadoFecha = (string) ($c['estado_fecha'] ?? 'PROXIMO');
+                            $itemClass = $estadoFecha === 'HOY'
+                                ? 'is-hoy'
+                                : ($estadoFecha === 'PASADO' ? 'is-pasado' : '');
+                            $badgeClass = $estadoFecha === 'HOY'
+                                ? 'erp-badge-success'
+                                : ($estadoFecha === 'PROXIMO' ? 'erp-badge-info' : 'bg-light text-secondary border');
+                            $subInfo = array_values(array_filter([
+                                (string) ($c['puesto_interno'] ?? ''),
+                                (string) ($c['area_trabajo'] ?? ''),
+                            ]));
+                            ?>
+                            <div class="erp-cumple-item <?= $itemClass ?>">
+                                <div class="d-flex align-items-center gap-3 min-w-0">
+                                    <span class="erp-cumple-fecha-pill">
+                                        <?= htmlspecialchars((string) ($c['fecha_corta'] ?? ''), ENT_QUOTES, 'UTF-8') ?>
+                                    </span>
+                                    <div class="min-w-0">
+                                        <div class="fw-semibold text-dark small text-truncate">
+                                            <?= htmlspecialchars((string) ($c['nombre_completo'] ?? ''), ENT_QUOTES, 'UTF-8') ?>
+                                        </div>
+                                        <?php if (!empty($subInfo)): ?>
+                                            <div class="small text-secondary text-truncate">
+                                                <?= htmlspecialchars(implode(' · ', $subInfo), ENT_QUOTES, 'UTF-8') ?>
+                                            </div>
+                                        <?php endif; ?>
+                                    </div>
+                                </div>
+                                <span class="badge <?= $badgeClass ?> flex-shrink-0">
+                                    <?= htmlspecialchars((string) ($c['etiqueta_cuando'] ?? ''), ENT_QUOTES, 'UTF-8') ?>
+                                </span>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                <?php endif; ?>
+            </div>
+        </div>
+    </div>
+<?php endif; ?>

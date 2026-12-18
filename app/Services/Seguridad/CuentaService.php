@@ -7,6 +7,7 @@ namespace App\Services\Seguridad;
 use App\Core\Database;
 use App\Repositories\Seguridad\SessionRepository;
 use App\Repositories\Seguridad\UsuarioRepository;
+use App\Repositories\Terceros\EmpleadoPerfilRepository;
 use DateTimeImmutable;
 use PDO;
 use Throwable;
@@ -69,10 +70,16 @@ class CuentaService
         }
 
         $contextoRoles = $this->permisoResolver->resolverContextoUsuario($usuarioId);
+        $terceroId = $usuario['tercero_id'] !== null ? (int) $usuario['tercero_id'] : null;
+        $fichaEmergencia = $terceroId !== null
+            ? (new EmpleadoPerfilRepository($this->pdo))->obtenerResumenEmergenciaPropio($terceroId, (int) $usuario['empresa_id'])
+            : null;
 
         return [
             'usuario'  => [
                 'id'                 => (int) $usuario['id'],
+                'tercero_id'         => $terceroId,
+                'ficha_emergencia'   => $fichaEmergencia,
                 'usuario'            => (string) $usuario['usuario'],
                 'nombres'            => (string) $usuario['nombres'],
                 'apellidos'          => (string) $usuario['apellidos'],

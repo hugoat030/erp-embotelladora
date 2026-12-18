@@ -12,6 +12,7 @@ use App\Repositories\Seguridad\PermisoRepository;
 use App\Repositories\Seguridad\SessionRepository;
 use App\Repositories\Seguridad\UsuarioRepository;
 use App\Repositories\Seguridad\UsuarioRolPermisoRepository;
+use App\Repositories\Terceros\TerceroRepository;
 use App\Services\Configuracion\BrandingService;
 use DateTimeImmutable;
 use PDO;
@@ -31,6 +32,7 @@ class UsuarioService
     private ActivationTokenRepository $activationTokenRepository;
     private ActivacionService $activacionService;
     private BrandingService $brandingService;
+    private TerceroRepository $terceroRepository;
     private AuditLogger $auditLogger;
 
     public function __construct(
@@ -46,7 +48,8 @@ class UsuarioService
         ?PermisoResolverService $permisoResolver = null,
         ?ActivationTokenRepository $activationTokenRepository = null,
         ?ActivacionService $activacionService = null,
-        ?BrandingService $brandingService = null
+        ?BrandingService $brandingService = null,
+        ?TerceroRepository $terceroRepository = null
     ) {
         $this->pdo = $pdo ?? Database::getConnection();
         $this->usuarioRepository = $usuarioRepository ?? new UsuarioRepository($this->pdo);
@@ -68,6 +71,7 @@ class UsuarioService
             $this->pdo
         );
         $this->brandingService = $brandingService ?? new BrandingService(null, null, $this->auditLogger, $this->pdo);
+        $this->terceroRepository = $terceroRepository ?? new TerceroRepository($this->pdo);
     }
 
     /**
@@ -158,10 +162,15 @@ class UsuarioService
 
             $items[] = [
                 'id'                     => $uid,
+                'tercero_id'             => $row['tercero_id'] !== null ? (int) $row['tercero_id'] : null,
+                'tercero_origen_datos'   => $row['tercero_origen_datos'] !== null ? (string) $row['tercero_origen_datos'] : '',
+                'tercero_estado'         => $row['tercero_estado'] !== null ? (string) $row['tercero_estado'] : '',
                 'usuario'                => (string) $row['usuario'],
                 'nombres'                => (string) $row['nombres'],
                 'apellidos'              => (string) $row['apellidos'],
-                'nombre_completo'        => trim((string) $row['nombres'] . ' ' . (string) $row['apellidos']),
+                'nombre_completo'        => !empty($row['nombre_completo_resuelto'])
+                    ? (string) $row['nombre_completo_resuelto']
+                    : trim((string) $row['nombres'] . ' ' . (string) $row['apellidos']),
                 'documento_tipo'         => $row['documento_tipo'] !== null ? (string) $row['documento_tipo'] : '',
                 'documento_numero'       => $row['documento_numero'] !== null ? (string) $row['documento_numero'] : '',
                 'correo'                 => $row['correo'] !== null ? (string) $row['correo'] : '',
@@ -282,7 +291,49 @@ class UsuarioService
     }
 
     /**
-     * Crea un usuario interno con contraseña temporal y asignación multi-rol RBAC.
+     * Búsqueda remota acotada para el Tom Select de creación de usuarios:
+     * lista personas naturales activas con rol `EMPLEADO` activo que aún no tienen cuenta de acceso.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function buscarEmpleadosDisponibles(int $empresaId, string $q = '', int $limit = 20): array
+    {
+        $filas = $this->terceroRepository->buscarEmpleadosDisponiblesParaUsuario($empresaId, $q, $limit);
+        $items = [];
+
+        foreach ($filas as $row) {
+            $doc = trim((string) $row['tipo_documento'] . ' ' . (string) $row['numero_documento']);
+            $contacto = trim((string) ($row['telefono'] ?? ''));
+            if ($contacto === '') {
+                $contacto = trim((string) ($row['correo'] ?? ''));
+            }
+            $sublabel = $contacto !== '' ? $doc . ' · ' . $contacto : $doc . ' · Sin contacto';
+
+            $items[] = [
+                'value'    => (string) (int) $row['id'],
+                'label'    => (string) $row['nombre_completo'],
+                'sublabel' => $sublabel,
+                'tercero'  => [
+                    'id'               => (int) $row['id'],
+                    'tipo_documento'   => (string) $row['tipo_documento'],
+                    'numero_documento' => (string) $row['numero_documento'],
+                    'nombres'          => (string) ($row['nombres'] ?? ''),
+                    'apellido_paterno' => (string) ($row['apellido_paterno'] ?? ''),
+                    'apellido_materno' => (string) ($row['apellido_materno'] ?? ''),
+                    'nombre_completo'  => (string) $row['nombre_completo'],
+                    'correo'           => (string) ($row['correo'] ?? ''),
+                    'telefono'         => (string) ($row['telefono'] ?? ''),
+                    'origen_datos'     => (string) ($row['origen_datos'] ?? 'MANUAL'),
+                ],
+            ];
+        }
+
+        return $items;
+    }
+
+    /**
+     * Crea un usuario interno vinculado obligatoriamente a un Tercero (Persona Natural con rol EMPLEADO),
+     * leyendo identidad y contacto desde Terceros como única fuente de verdad y emitiendo enlace único de activación.
      *
      * @param array<string, mixed> $data
      * @return array{ok: bool, message: string, errors: array<string, string>, data: array<string, mixed>}
@@ -291,18 +342,23 @@ class UsuarioService
     {
         $errors = [];
 
+        $terceroId = (int) ($data['tercero_id'] ?? 0);
+        $tercero = $terceroId > 0 ? $this->terceroRepository->buscarPorId($terceroId, $empresaId) : null;
+
+        if ($tercero === null) {
+            $errors['tercero_id'] = 'El colaborador seleccionado no existe o fue eliminado.';
+        } elseif ((string) ($tercero['estado'] ?? '') !== 'ACTIVO') {
+            $errors['tercero_id'] = 'El colaborador seleccionado se encuentra inactivo en el directorio de Terceros.';
+        } elseif ((string) ($tercero['tipo_persona'] ?? '') !== 'NATURAL') {
+            $errors['tercero_id'] = 'Solo personas naturales (DNI, RUC 10, CE o Pasaporte) pueden tener cuenta de usuario.';
+        } elseif (!$this->terceroTieneRolActivo($tercero, 'EMPLEADO')) {
+            $errors['tercero_id'] = 'El tercero seleccionado debe tener activo el rol Empleado en el directorio.';
+        } elseif ($this->usuarioRepository->existeTerceroVinculado($terceroId)) {
+            $errors['tercero_id'] = 'Este colaborador ya cuenta con un usuario asignado en el sistema.';
+        }
+
         if ($this->usuarioRepository->existeUsuario((string) $data['usuario'])) {
             $errors['usuario'] = 'Este nombre de usuario ya está registrado.';
-        }
-
-        if (!empty($data['correo']) && $this->usuarioRepository->existeCorreo((string) $data['correo'])) {
-            $errors['correo'] = 'Este correo electrónico ya pertenece a otro usuario.';
-        }
-
-        $docTipo = $data['documento_tipo'] ?? null;
-        $docNum = $data['documento_numero'] ?? null;
-        if ($docTipo !== null && $docNum !== null && $this->usuarioRepository->existeDocumento($empresaId, (string) $docTipo, (string) $docNum)) {
-            $errors['documento_numero'] = 'Este número de documento ya está registrado en otro usuario.';
         }
 
         $cargoId = (int) ($data['cargo_id'] ?? 0);
@@ -324,7 +380,7 @@ class UsuarioService
             $errors['almacen_ids'] = 'Selecciona al menos un almacén válido.';
         }
 
-        if (!empty($errors)) {
+        if (!empty($errors) || $tercero === null) {
             return [
                 'ok'      => false,
                 'message' => reset($errors) ?: 'Revisa los datos ingresados.',
@@ -332,6 +388,20 @@ class UsuarioService
                 'data'    => [],
             ];
         }
+
+        $nombresSnap = trim((string) ($tercero['nombres'] ?? ''));
+        $apellidosSnap = trim((string) ($tercero['apellido_paterno'] ?? '') . ' ' . (string) ($tercero['apellido_materno'] ?? ''));
+        $nombreCompleto = trim((string) ($tercero['nombre_completo'] ?? trim($nombresSnap . ' ' . $apellidosSnap)));
+        if ($nombresSnap === '') {
+            $nombresSnap = mb_substr($nombreCompleto, 0, 100, 'UTF-8');
+        }
+        $nombresSnap = mb_substr($nombresSnap, 0, 100, 'UTF-8');
+        $apellidosSnap = mb_substr($apellidosSnap, 0, 100, 'UTF-8');
+
+        $docTipo = (string) ($tercero['tipo_documento'] ?? '');
+        $docNum = (string) ($tercero['numero_documento'] ?? '');
+        $correoTercero = trim((string) ($tercero['correo'] ?? ''));
+        $telefonoTercero = trim((string) ($tercero['telefono'] ?? ''));
 
         $vigenciaHoras = (int) ($data['vigencia_horas'] ?? ActivacionService::VIGENCIA_DEFECTO);
         // Hash aleatorio inusable hasta que el usuario configure su clave personal vía enlace de un solo uso
@@ -341,15 +411,16 @@ class UsuarioService
         try {
             $nuevoId = $this->usuarioRepository->crear([
                 'empresa_id'             => $empresaId,
+                'tercero_id'             => $terceroId,
                 'cargo_id'               => $cargoPrincipalId,
                 'usuario'                => (string) $data['usuario'],
                 'password_hash'          => $passwordHash,
-                'nombres'                => (string) $data['nombres'],
-                'apellidos'              => (string) $data['apellidos'],
-                'documento_tipo'         => $docTipo,
-                'documento_numero'       => $docNum,
-                'correo'                 => $data['correo'],
-                'celular'                => $data['celular'],
+                'nombres'                => $nombresSnap,
+                'apellidos'              => $apellidosSnap,
+                'documento_tipo'         => null,
+                'documento_numero'       => null,
+                'correo'                 => null,
+                'celular'                => null,
                 'acceso_todos_almacenes' => $accesoTodos,
                 'debe_cambiar_clave'     => true,
                 'created_by'             => $actorId,
@@ -369,7 +440,6 @@ class UsuarioService
 
         $cargoCodigos = array_map(static fn (array $c): string => (string) $c['codigo'], $cargosValidos);
         $cargoNombres = array_map(static fn (array $c): string => (string) $c['nombre'], $cargosValidos);
-        $nombreCompleto = trim((string) $data['nombres'] . ' ' . (string) $data['apellidos']);
 
         $this->auditLogger->registrar(
             'CREAR_USUARIO',
@@ -377,6 +447,7 @@ class UsuarioService
             $nuevoId,
             null,
             [
+                'tercero_id'             => $terceroId,
                 'usuario'                => (string) $data['usuario'],
                 'nombre_completo'        => $nombreCompleto,
                 'documento_tipo'         => $docTipo,
@@ -407,8 +478,8 @@ class UsuarioService
                     'empresa_nombre'   => (string) ($branding['nombre_comercial'] ?? 'ERP Embotelladora'),
                     'nombre_completo'  => $nombreCompleto,
                     'usuario'          => (string) $data['usuario'],
-                    'correo'           => $data['correo'] !== null ? (string) $data['correo'] : '',
-                    'celular'          => $data['celular'] !== null ? (string) $data['celular'] : '',
+                    'correo'           => $correoTercero,
+                    'celular'          => $telefonoTercero,
                     'roles_detalle'    => implode(', ', $cargoNombres),
                     'url_activacion'   => $enlace['url_activacion'],
                     'url_login'        => $enlace['url_login'],
@@ -423,8 +494,9 @@ class UsuarioService
     }
 
     /**
-     * Edita datos de perfil y roles múltiples RBAC de un usuario con protección Anti-Lockout
-     * y propagación en vivo vía `usuarios.permisos_version`.
+     * Edita datos de acceso (login, cargo RBAC y alcance de almacenes) de un usuario con protección Anti-Lockout
+     * y propagación en vivo vía `usuarios.permisos_version`. En usuarios vinculados a Tercero los datos personales
+     * y de contacto permanecen centralizados en Directorio de Terceros.
      *
      * @param array<string, mixed> $data
      * @return array{ok: bool, message: string, errors: array<string, string>, data: array<string, mixed>}
@@ -442,20 +514,28 @@ class UsuarioService
             ];
         }
 
+        $tieneTercero = $actual['tercero_id'] !== null;
         $errors = [];
 
         if ($this->usuarioRepository->existeUsuario((string) $data['usuario'], $usuarioId)) {
             $errors['usuario'] = 'Este nombre de usuario ya está en uso.';
         }
 
-        if (!empty($data['correo']) && $this->usuarioRepository->existeCorreo((string) $data['correo'], $usuarioId)) {
-            $errors['correo'] = 'Este correo electrónico ya está en uso por otro usuario.';
-        }
+        $nombresEditar = (string) $actual['nombres'];
+        $apellidosEditar = (string) $actual['apellidos'];
+        $docTipoEditar = $actual['documento_tipo'] !== null ? (string) $actual['documento_tipo'] : null;
+        $docNumEditar = $actual['documento_numero'] !== null ? (string) $actual['documento_numero'] : null;
+        $correoEditar = $actual['correo'] !== null ? (string) $actual['correo'] : null;
+        $celularEditar = $actual['celular'] !== null ? (string) $actual['celular'] : null;
 
-        $docTipo = $data['documento_tipo'] ?? null;
-        $docNum = $data['documento_numero'] ?? null;
-        if ($docTipo !== null && $docNum !== null && $this->usuarioRepository->existeDocumento($empresaId, (string) $docTipo, (string) $docNum, $usuarioId)) {
-            $errors['documento_numero'] = 'Este número de documento ya está registrado en otro usuario.';
+        // Compatibilidad con cuentas técnicas heredadas sin tercero_id (ej. admin)
+        if (!$tieneTercero) {
+            if (!empty($data['nombres'])) {
+                $nombresEditar = (string) $data['nombres'];
+            }
+            if (!empty($data['apellidos'])) {
+                $apellidosEditar = (string) $data['apellidos'];
+            }
         }
 
         $cargoId = (int) ($data['cargo_id'] ?? 0);
@@ -519,18 +599,27 @@ class UsuarioService
 
         $this->pdo->beginTransaction();
         try {
-            $this->usuarioRepository->actualizar($usuarioId, $empresaId, [
-                'cargo_id'               => $cargoPrincipalId,
-                'usuario'                => (string) $data['usuario'],
-                'nombres'                => (string) $data['nombres'],
-                'apellidos'              => (string) $data['apellidos'],
-                'documento_tipo'         => $docTipo,
-                'documento_numero'       => $docNum,
-                'correo'                 => $data['correo'],
-                'celular'                => $data['celular'],
-                'acceso_todos_almacenes' => $accesoTodos,
-                'updated_by'             => $actorId,
-            ]);
+            if ($tieneTercero) {
+                $this->usuarioRepository->actualizarCuentaVinculada($usuarioId, $empresaId, [
+                    'cargo_id'               => $cargoPrincipalId,
+                    'usuario'                => (string) $data['usuario'],
+                    'acceso_todos_almacenes' => $accesoTodos,
+                    'updated_by'             => $actorId,
+                ]);
+            } else {
+                $this->usuarioRepository->actualizar($usuarioId, $empresaId, [
+                    'cargo_id'               => $cargoPrincipalId,
+                    'usuario'                => (string) $data['usuario'],
+                    'nombres'                => $nombresEditar,
+                    'apellidos'              => $apellidosEditar,
+                    'documento_tipo'         => $docTipoEditar,
+                    'documento_numero'       => $docNumEditar,
+                    'correo'                 => $correoEditar,
+                    'celular'                => $celularEditar,
+                    'acceso_todos_almacenes' => $accesoTodos,
+                    'updated_by'             => $actorId,
+                ]);
+            }
             $this->rolPermisoRepository->sincronizarCargosUsuario($usuarioId, $cargoIdsValidos, $cargoPrincipalId, $actorId);
             $this->almacenRepository->sincronizarAlmacenesUsuario(
                 $usuarioId,
@@ -551,7 +640,7 @@ class UsuarioService
         // Si el usuario se editó a sí mismo, actualizar datos básicos, permisos y alcance de almacenes al instante
         if ($usuarioId === $actorId) {
             $_SESSION['user_usuario'] = (string) $data['usuario'];
-            $_SESSION['user_name'] = trim((string) $data['nombres'] . ' ' . (string) $data['apellidos']);
+            $_SESSION['user_name'] = trim($nombresEditar . ' ' . $apellidosEditar);
             $this->sessionManager->refrescarContextoPermisosEnSesion($usuarioId, $nuevaVersion, $accesoTodos);
         }
 
@@ -562,13 +651,10 @@ class UsuarioService
             'usuarios',
             $usuarioId,
             [
+                'tercero_id'             => $actual['tercero_id'] !== null ? (int) $actual['tercero_id'] : null,
                 'usuario'                => $actual['usuario'],
                 'nombres'                => $actual['nombres'],
                 'apellidos'              => $actual['apellidos'],
-                'documento_tipo'         => $actual['documento_tipo'] ?? null,
-                'documento_numero'       => $actual['documento_numero'] ?? null,
-                'correo'                 => $actual['correo'],
-                'celular'                => $actual['celular'],
                 'cargo_principal_id'     => (int) $actual['cargo_id'],
                 'cargo_ids'              => $cargoIdsAnteriores,
                 'cargo_codigos'          => $cargoCodigosAnteriores,
@@ -576,13 +662,10 @@ class UsuarioService
                 'almacen_ids'            => $almacenIdsAnteriores,
             ],
             [
+                'tercero_id'             => $actual['tercero_id'] !== null ? (int) $actual['tercero_id'] : null,
                 'usuario'                => (string) $data['usuario'],
-                'nombres'                => (string) $data['nombres'],
-                'apellidos'              => (string) $data['apellidos'],
-                'documento_tipo'         => $docTipo,
-                'documento_numero'       => $docNum,
-                'correo'                 => $data['correo'],
-                'celular'                => $data['celular'],
+                'nombres'                => $nombresEditar,
+                'apellidos'              => $apellidosEditar,
                 'cargo_principal_id'     => $cargoPrincipalId,
                 'cargo_ids'              => $cargoIdsValidos,
                 'cargo_codigos'          => $cargoCodigosNuevos,
@@ -638,6 +721,24 @@ class UsuarioService
                         'data'    => [],
                     ];
                 }
+            }
+        }
+
+        if ($nuevoEstado === 'ACTIVO' && $usuario['tercero_id'] !== null) {
+            $terceroVinculado = $this->terceroRepository->buscarPorId((int) $usuario['tercero_id'], $empresaId);
+            if ($terceroVinculado === null || (string) ($terceroVinculado['estado'] ?? '') !== 'ACTIVO') {
+                return [
+                    'ok'      => false,
+                    'message' => 'No se puede activar este usuario porque su ficha en Directorio de Terceros se encuentra inactiva. Actívalo primero en Terceros.',
+                    'data'    => [],
+                ];
+            }
+            if (!$this->terceroTieneRolActivo($terceroVinculado, 'EMPLEADO')) {
+                return [
+                    'ok'      => false,
+                    'message' => 'No se puede activar este usuario porque su ficha en Terceros no tiene el rol Empleado activo.',
+                    'data'    => [],
+                ];
             }
         }
 
@@ -852,6 +953,23 @@ class UsuarioService
                 'sesiones_revocadas' => $revocadas,
             ],
         ];
+    }
+
+    /**
+     * @param array<string, mixed> $tercero
+     */
+    private function terceroTieneRolActivo(array $tercero, string $rolBuscado): bool
+    {
+        $roles = is_array($tercero['roles_detalle'] ?? null) ? $tercero['roles_detalle'] : [];
+        foreach ($roles as $rd) {
+            if (
+                strtoupper((string) ($rd['rol'] ?? '')) === $rolBuscado
+                && strtoupper((string) ($rd['estado'] ?? '')) === 'ACTIVO'
+            ) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static function formatearFechaUi(string $fechaDb): string

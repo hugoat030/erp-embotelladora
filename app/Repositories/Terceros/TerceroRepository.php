@@ -129,12 +129,14 @@ class TerceroRepository extends BaseRepository
 
         $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-        // Carga en lote de roles por tercero (evita consultas N+1)
+        // Carga en lote de roles y referencias de usuarios por tercero (evita consultas N+1)
         $ids = array_map(static fn (array $r): int => (int) $r['id'], $items);
         $rolesPorTercero = $this->obtenerRolesPorTerceros($ids);
+        $usuariosPorTercero = $this->contarUsuariosVinculadosPorTerceros($ids);
         foreach ($items as &$item) {
             $tid = (int) $item['id'];
             $item['roles_detalle'] = $rolesPorTercero[$tid] ?? [];
+            $item['referencias_total'] = $usuariosPorTercero[$tid] ?? 0;
         }
         unset($item);
 
@@ -339,16 +341,176 @@ class TerceroRepository extends BaseRepository
     }
 
     /**
-     * Punto centralizado de conteo de referencias operativas del tercero.
-     * En etapas futuras sumará movimientos de Kardex, envases retornables, compras, ventas o usuarios vinculados.
+     * Búsqueda remota acotada de colaboradores elegibles para crear cuenta de usuario:
+     * personas naturales activas con rol `EMPLEADO` activo que aún no tienen usuario asignado.
      *
-     * @return array{total: int}
+     * @return array<int, array<string, mixed>>
+     */
+    public function buscarEmpleadosDisponiblesParaUsuario(int $empresaId, string $q = '', int $limit = 20): array
+    {
+        $limiteSeguro = max(1, min(50, $limit));
+        $busqueda = trim($q);
+
+        $where = [
+            't.empresa_id = :empresa_id',
+            "t.estado = 'ACTIVO'",
+            "t.tipo_persona = 'NATURAL'",
+            't.deleted_at IS NULL',
+            "EXISTS (
+                SELECT 1
+                FROM tercero_roles tr
+                WHERE tr.tercero_id = t.id
+                  AND tr.empresa_id = t.empresa_id
+                  AND tr.rol = 'EMPLEADO'
+                  AND tr.estado = 'ACTIVO'
+            )",
+            'NOT EXISTS (
+                SELECT 1
+                FROM usuarios u
+                WHERE u.tercero_id = t.id
+                  AND u.deleted_at IS NULL
+            )',
+        ];
+        $params = ['empresa_id' => $empresaId];
+
+        if ($busqueda !== '') {
+            $where[] = "(t.numero_documento LIKE :q_doc
+                OR t.nombre_completo LIKE :q_nom
+                OR COALESCE(t.nombres, '') LIKE :q_nombres
+                OR COALESCE(t.apellido_paterno, '') LIKE :q_apep
+                OR COALESCE(t.apellido_materno, '') LIKE :q_apem
+                OR COALESCE(t.correo, '') LIKE :q_cor
+                OR COALESCE(t.telefono, '') LIKE :q_tel)";
+            $like = '%' . $busqueda . '%';
+            $params['q_doc'] = $like;
+            $params['q_nom'] = $like;
+            $params['q_nombres'] = $like;
+            $params['q_apep'] = $like;
+            $params['q_apem'] = $like;
+            $params['q_cor'] = $like;
+            $params['q_tel'] = $like;
+        }
+
+        $sql = sprintf(
+            'SELECT
+                 t.id,
+                 t.tipo_persona,
+                 t.tipo_documento,
+                 t.numero_documento,
+                 t.nombres,
+                 t.apellido_paterno,
+                 t.apellido_materno,
+                 t.nombre_completo,
+                 t.correo,
+                 t.telefono,
+                 t.origen_datos
+             FROM terceros t
+             WHERE %s
+             ORDER BY t.nombre_completo ASC, t.id DESC
+             LIMIT :limite',
+            implode(' AND ', $where)
+        );
+
+        $stmt = $this->pdo->prepare($sql);
+        foreach ($params as $key => $value) {
+            $stmt->bindValue(':' . $key, $value);
+        }
+        $stmt->bindValue(':limite', $limiteSeguro, PDO::PARAM_INT);
+        $stmt->execute();
+
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /**
+     * Devuelve el usuario ACTIVO vinculado a un tercero (si existe) para proteger
+     * la desactivación del tercero o el retiro de su rol Empleado.
+     *
+     * @return array{id: int, usuario: string, estado: string}|null
+     */
+    public function buscarUsuarioActivoVinculado(int $terceroId, int $empresaId): ?array
+    {
+        $stmt = $this->pdo->prepare(
+            "SELECT id, usuario, estado
+             FROM usuarios
+             WHERE tercero_id = :tercero_id
+               AND empresa_id = :empresa_id
+               AND estado = 'ACTIVO'
+               AND deleted_at IS NULL
+             LIMIT 1"
+        );
+        $stmt->execute([
+            'tercero_id' => $terceroId,
+            'empresa_id' => $empresaId,
+        ]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        if ($row === false) {
+            return null;
+        }
+
+        return [
+            'id'      => (int) $row['id'],
+            'usuario' => (string) $row['usuario'],
+            'estado'  => (string) $row['estado'],
+        ];
+    }
+
+    /**
+     * Cuenta en un solo query los usuarios no eliminados vinculados a un lote de terceros (sin N+1).
+     *
+     * @param array<int, int> $terceroIds
+     * @return array<int, int>
+     */
+    public function contarUsuariosVinculadosPorTerceros(array $terceroIds): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $terceroIds), static fn (int $id): bool => $id > 0)));
+        if (empty($ids)) {
+            return [];
+        }
+
+        $placeholders = implode(', ', array_fill(0, count($ids), '?'));
+        $stmt = $this->pdo->prepare(
+            "SELECT tercero_id, COUNT(*) AS total
+             FROM usuarios
+             WHERE tercero_id IN ({$placeholders})
+               AND deleted_at IS NULL
+             GROUP BY tercero_id"
+        );
+        $stmt->execute($ids);
+
+        $map = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $map[(int) $row['tercero_id']] = (int) $row['total'];
+        }
+
+        return $map;
+    }
+
+    /**
+     * Punto centralizado de conteo de referencias operativas del tercero.
+     * Suma usuarios vinculados (y en etapas futuras movimientos de Kardex, envases, compras o ventas).
+     *
+     * @return array{total: int, usuarios: int}
      */
     public function contarReferenciasTotales(int $terceroId): array
     {
-        // En Etapa 1 base aún no existen documentos transaccionales enlazados a `terceros`.
-        // Se conserva el contrato homogéneo para inmutabilidad condicional y borrado lógico.
-        return ['total' => $terceroId > 0 ? 0 : 0];
+        if ($terceroId <= 0) {
+            return ['total' => 0, 'usuarios' => 0];
+        }
+
+        $stmt = $this->pdo->prepare(
+            'SELECT COUNT(*)
+             FROM usuarios
+             WHERE tercero_id = :tercero_id
+               AND deleted_at IS NULL'
+        );
+        $stmt->execute(['tercero_id' => $terceroId]);
+        $usuarios = (int) $stmt->fetchColumn();
+
+        return [
+            'total'    => $usuarios,
+            'usuarios' => $usuarios,
+        ];
     }
 
     /**

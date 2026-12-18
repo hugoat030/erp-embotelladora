@@ -21,8 +21,9 @@ class AuditService
         'empresas'        => 'Empresas',
         'sucursales'      => 'Sucursales',
         'almacenes'       => 'Almacenes',
-        'terceros'        => 'Directorio de Terceros',
-        'items'           => 'Ítems',
+        'terceros'          => 'Directorio de Terceros',
+        'empleado_perfiles' => 'Ficha de Empleado',
+        'items'             => 'Ítems',
         'kardex'          => 'Kardex',
     ];
 
@@ -69,6 +70,7 @@ class AuditService
         'ACTUALIZAR_ROLES_TERCERO'  => ['etiqueta' => 'Cambio de roles de tercero', 'nivel' => 'warning'],
         'CAMBIAR_ESTADO_TERCERO'    => ['etiqueta' => 'Cambio de estado de tercero', 'nivel' => 'warning'],
         'ELIMINAR_TERCERO'          => ['etiqueta' => 'Eliminación de tercero', 'nivel' => 'danger'],
+        'ACTUALIZAR_FICHA_EMPLEADO' => ['etiqueta' => 'Actualización de ficha de empleado', 'nivel' => 'warning'],
     ];
 
     private AuditLogRepository $repository;

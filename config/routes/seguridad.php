@@ -84,6 +84,10 @@ return [
             'handler'    => [UsuarioController::class, 'sugerirUsuario'],
             'middleware' => $guardGet('seguridad.usuarios.ver'),
         ],
+        '/seguridad/usuarios/buscar-terceros' => [
+            'handler'    => [UsuarioController::class, 'buscarTerceros'],
+            'middleware' => $guardGet('seguridad.usuarios.ver'),
+        ],
 
         // Auditoría Forense (solo lectura + exportación)
         '/seguridad/auditoria' => [

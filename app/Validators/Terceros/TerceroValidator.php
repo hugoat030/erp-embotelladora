@@ -58,7 +58,7 @@ class TerceroValidator
         $provincia = $this->normalizarOpcional($input['provincia'] ?? null);
         $distrito = $this->normalizarOpcional($input['distrito'] ?? null);
 
-        $telefono = $this->normalizarOpcional($input['telefono'] ?? null);
+        $telefono = $this->normalizarTelefono($input['telefono'] ?? null);
         $correoRaw = strtolower(trim((string) ($input['correo'] ?? '')));
         $correo = $correoRaw !== '' ? $correoRaw : null;
         $observaciones = $this->normalizarOpcional($input['observaciones'] ?? null);
@@ -445,5 +445,30 @@ class TerceroValidator
     {
         $limpio = trim((string) ($valor ?? ''));
         return $limpio !== '' ? $limpio : null;
+    }
+
+    /**
+     * Normaliza celulares peruanos de 9 dígitos (o prefijo 519...) al formato internacional `+519XXXXXXXX`
+     * para compatibilidad directa con WhatsApp, conservando intactos teléfonos fijos u otros formatos válidos.
+     */
+    private function normalizarTelefono(mixed $valor): ?string
+    {
+        $raw = trim((string) ($valor ?? ''));
+        if ($raw === '') {
+            return null;
+        }
+
+        $compacto = preg_replace('/[\s\-().]+/', '', $raw) ?? '';
+        if (preg_match('/^9[0-9]{8}$/', $compacto)) {
+            return '+51' . $compacto;
+        }
+        if (preg_match('/^51(9[0-9]{8})$/', $compacto, $m)) {
+            return '+51' . $m[1];
+        }
+        if (preg_match('/^\+51(9[0-9]{8})$/', $compacto, $m)) {
+            return '+51' . $m[1];
+        }
+
+        return $raw;
     }
 }

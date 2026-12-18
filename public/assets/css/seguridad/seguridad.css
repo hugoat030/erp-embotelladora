@@ -347,3 +347,51 @@
     flex-wrap: wrap;
     gap: 0.35rem;
 }
+
+/* Ficha resumen de tercero vinculado en Modal de Usuarios */
+.erp-usr-tercero-card {
+    background-color: var(--erp-bg-surface-alt);
+    border: 1px solid var(--erp-border-color);
+    border-radius: var(--erp-radius-md);
+    padding: var(--erp-space-3);
+}
+
+.erp-usr-tercero-avatar {
+    width: 40px;
+    height: 40px;
+    font-size: var(--erp-font-size-sm);
+}
+
+.erp-usr-tercero-meta {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: var(--erp-space-2);
+}
+
+.erp-usr-inline-notice {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--erp-space-2);
+    padding: var(--erp-space-2) var(--erp-space-3);
+    border-radius: var(--erp-radius-sm);
+    font-size: var(--erp-font-size-xs);
+    border: 1px solid var(--erp-info-border);
+    background-color: var(--erp-info-soft);
+    color: var(--erp-text-primary);
+}
+
+.erp-usr-inline-notice.is-success {
+    border-color: var(--erp-success-border);
+    background-color: var(--erp-success-soft);
+}
+
+.erp-usr-inline-notice.is-warning {
+    border-color: var(--erp-warning-border);
+    background-color: var(--erp-warning-soft);
+}
+
+.erp-usr-inline-notice.is-muted {
+    border-color: var(--erp-border-color);
+    background-color: var(--erp-bg-surface-alt);
+    color: var(--erp-text-secondary);
+}

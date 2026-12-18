@@ -38,6 +38,11 @@ return [
     'empleado'         => 'bi bi-person-vcard',
     'documento'        => 'bi bi-card-heading',
     'ubicacion'        => 'bi bi-geo-alt',
+    'cumpleanos'       => 'bi bi-cake2',
+    'emergencia'       => 'bi bi-heart-pulse',
+    'calendario'       => 'bi bi-calendar-event',
+    'llamar'           => 'bi bi-telephone-outbound',
+    'puesto'           => 'bi bi-briefcase',
 
     // Acciones CRUD y controles UI
     'crear'            => 'bi bi-plus-lg',

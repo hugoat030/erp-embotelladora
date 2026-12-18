@@ -16,18 +16,21 @@ class UsuarioRepository extends BaseRepository
      */
     public function buscarPorUsuario(string $usuario): ?array
     {
-        $sql = 'SELECT
+        $sql = "SELECT
                     u.id,
                     u.empresa_id,
+                    u.tercero_id,
                     u.cargo_id,
                     u.usuario,
                     u.password_hash,
-                    u.nombres,
-                    u.apellidos,
-                    u.documento_tipo,
-                    u.documento_numero,
-                    u.correo,
-                    u.celular,
+                    COALESCE(NULLIF(t.nombres, ''), u.nombres) AS nombres,
+                    COALESCE(NULLIF(TRIM(CONCAT_WS(' ', t.apellido_paterno, t.apellido_materno)), ''), u.apellidos) AS apellidos,
+                    CASE WHEN u.tercero_id IS NOT NULL THEN t.tipo_documento ELSE u.documento_tipo END AS documento_tipo,
+                    CASE WHEN u.tercero_id IS NOT NULL THEN t.numero_documento ELSE u.documento_numero END AS documento_numero,
+                    CASE WHEN u.tercero_id IS NOT NULL THEN t.correo ELSE u.correo END AS correo,
+                    CASE WHEN u.tercero_id IS NOT NULL THEN t.telefono ELSE u.celular END AS celular,
+                    t.origen_datos AS tercero_origen_datos,
+                    t.estado AS tercero_estado,
                     u.estado,
                     u.acceso_todos_almacenes,
                     u.permisos_version,
@@ -40,10 +43,11 @@ class UsuarioRepository extends BaseRepository
                     c.es_sistema AS cargo_es_sistema,
                     c.permisos_version AS cargo_permisos_version
                 FROM usuarios u
+                LEFT JOIN terceros t ON t.id = u.tercero_id AND t.deleted_at IS NULL
                 LEFT JOIN cargos c ON c.id = u.cargo_id AND c.deleted_at IS NULL
                 WHERE u.usuario = :usuario
                   AND u.deleted_at IS NULL
-                LIMIT 1';
+                LIMIT 1";
 
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute(['usuario' => $usuario]);
@@ -89,18 +93,21 @@ class UsuarioRepository extends BaseRepository
      */
     public function buscarPorId(int $id): ?array
     {
-        $sql = 'SELECT
+        $sql = "SELECT
                     u.id,
                     u.empresa_id,
+                    u.tercero_id,
                     u.cargo_id,
                     u.usuario,
                     u.password_hash,
-                    u.nombres,
-                    u.apellidos,
-                    u.documento_tipo,
-                    u.documento_numero,
-                    u.correo,
-                    u.celular,
+                    COALESCE(NULLIF(t.nombres, ''), u.nombres) AS nombres,
+                    COALESCE(NULLIF(TRIM(CONCAT_WS(' ', t.apellido_paterno, t.apellido_materno)), ''), u.apellidos) AS apellidos,
+                    CASE WHEN u.tercero_id IS NOT NULL THEN t.tipo_documento ELSE u.documento_tipo END AS documento_tipo,
+                    CASE WHEN u.tercero_id IS NOT NULL THEN t.numero_documento ELSE u.documento_numero END AS documento_numero,
+                    CASE WHEN u.tercero_id IS NOT NULL THEN t.correo ELSE u.correo END AS correo,
+                    CASE WHEN u.tercero_id IS NOT NULL THEN t.telefono ELSE u.celular END AS celular,
+                    t.origen_datos AS tercero_origen_datos,
+                    t.estado AS tercero_estado,
                     u.estado,
                     u.acceso_todos_almacenes,
                     u.permisos_version,
@@ -115,10 +122,11 @@ class UsuarioRepository extends BaseRepository
                     c.es_sistema AS cargo_es_sistema,
                     c.permisos_version AS cargo_permisos_version
                 FROM usuarios u
+                LEFT JOIN terceros t ON t.id = u.tercero_id AND t.deleted_at IS NULL
                 LEFT JOIN cargos c ON c.id = u.cargo_id AND c.deleted_at IS NULL
                 WHERE u.id = :id
                   AND u.deleted_at IS NULL
-                LIMIT 1';
+                LIMIT 1";
 
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute(['id' => $id]);
@@ -134,17 +142,20 @@ class UsuarioRepository extends BaseRepository
      */
     public function buscarPorIdEmpresa(int $id, int $empresaId): ?array
     {
-        $sql = 'SELECT
+        $sql = "SELECT
                     u.id,
                     u.empresa_id,
+                    u.tercero_id,
                     u.cargo_id,
                     u.usuario,
-                    u.nombres,
-                    u.apellidos,
-                    u.documento_tipo,
-                    u.documento_numero,
-                    u.correo,
-                    u.celular,
+                    COALESCE(NULLIF(t.nombres, ''), u.nombres) AS nombres,
+                    COALESCE(NULLIF(TRIM(CONCAT_WS(' ', t.apellido_paterno, t.apellido_materno)), ''), u.apellidos) AS apellidos,
+                    CASE WHEN u.tercero_id IS NOT NULL THEN t.tipo_documento ELSE u.documento_tipo END AS documento_tipo,
+                    CASE WHEN u.tercero_id IS NOT NULL THEN t.numero_documento ELSE u.documento_numero END AS documento_numero,
+                    CASE WHEN u.tercero_id IS NOT NULL THEN t.correo ELSE u.correo END AS correo,
+                    CASE WHEN u.tercero_id IS NOT NULL THEN t.telefono ELSE u.celular END AS celular,
+                    t.origen_datos AS tercero_origen_datos,
+                    t.estado AS tercero_estado,
                     u.estado,
                     u.acceso_todos_almacenes,
                     u.permisos_version,
@@ -158,11 +169,12 @@ class UsuarioRepository extends BaseRepository
                     c.estado AS cargo_estado,
                     c.es_sistema AS cargo_es_sistema
                 FROM usuarios u
+                LEFT JOIN terceros t ON t.id = u.tercero_id AND t.deleted_at IS NULL
                 LEFT JOIN cargos c ON c.id = u.cargo_id AND c.deleted_at IS NULL
                 WHERE u.id = :id
                   AND u.empresa_id = :empresa_id
                   AND u.deleted_at IS NULL
-                LIMIT 1';
+                LIMIT 1";
 
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute([
@@ -198,12 +210,12 @@ class UsuarioRepository extends BaseRepository
         $q = trim((string) ($filtros['q'] ?? ''));
         if ($q !== '') {
             $where[] = "(u.usuario LIKE :q_user
-                OR u.nombres LIKE :q_nom
-                OR u.apellidos LIKE :q_ape
-                OR CONCAT(u.nombres, ' ', u.apellidos) LIKE :q_full
-                OR COALESCE(u.documento_numero, '') LIKE :q_doc
-                OR COALESCE(u.correo, '') LIKE :q_correo
-                OR COALESCE(u.celular, '') LIKE :q_cel)";
+                OR COALESCE(NULLIF(t.nombres, ''), u.nombres) LIKE :q_nom
+                OR COALESCE(NULLIF(TRIM(CONCAT_WS(' ', t.apellido_paterno, t.apellido_materno)), ''), u.apellidos) LIKE :q_ape
+                OR COALESCE(NULLIF(t.nombre_completo, ''), CONCAT(u.nombres, ' ', u.apellidos)) LIKE :q_full
+                OR COALESCE(CASE WHEN u.tercero_id IS NOT NULL THEN t.numero_documento ELSE u.documento_numero END, '') LIKE :q_doc
+                OR COALESCE(CASE WHEN u.tercero_id IS NOT NULL THEN t.correo ELSE u.correo END, '') LIKE :q_correo
+                OR COALESCE(CASE WHEN u.tercero_id IS NOT NULL THEN t.telefono ELSE u.celular END, '') LIKE :q_cel)";
             $like = '%' . $q . '%';
             $params['q_user'] = $like;
             $params['q_nom'] = $like;
@@ -231,6 +243,7 @@ class UsuarioRepository extends BaseRepository
         $stmtTotal = $this->pdo->prepare(
             "SELECT COUNT(*)
              FROM usuarios u
+             LEFT JOIN terceros t ON t.id = u.tercero_id AND t.deleted_at IS NULL
              LEFT JOIN cargos c ON c.id = u.cargo_id AND c.deleted_at IS NULL
              WHERE {$whereSql}"
         );
@@ -243,14 +256,18 @@ class UsuarioRepository extends BaseRepository
         $sql = "SELECT
                     u.id,
                     u.empresa_id,
+                    u.tercero_id,
                     u.cargo_id,
                     u.usuario,
-                    u.nombres,
-                    u.apellidos,
-                    u.documento_tipo,
-                    u.documento_numero,
-                    u.correo,
-                    u.celular,
+                    COALESCE(NULLIF(t.nombres, ''), u.nombres) AS nombres,
+                    COALESCE(NULLIF(TRIM(CONCAT_WS(' ', t.apellido_paterno, t.apellido_materno)), ''), u.apellidos) AS apellidos,
+                    COALESCE(NULLIF(t.nombre_completo, ''), TRIM(CONCAT_WS(' ', u.nombres, u.apellidos))) AS nombre_completo_resuelto,
+                    CASE WHEN u.tercero_id IS NOT NULL THEN t.tipo_documento ELSE u.documento_tipo END AS documento_tipo,
+                    CASE WHEN u.tercero_id IS NOT NULL THEN t.numero_documento ELSE u.documento_numero END AS documento_numero,
+                    CASE WHEN u.tercero_id IS NOT NULL THEN t.correo ELSE u.correo END AS correo,
+                    CASE WHEN u.tercero_id IS NOT NULL THEN t.telefono ELSE u.celular END AS celular,
+                    t.origen_datos AS tercero_origen_datos,
+                    t.estado AS tercero_estado,
                     u.estado,
                     u.acceso_todos_almacenes,
                     u.permisos_version,
@@ -265,6 +282,7 @@ class UsuarioRepository extends BaseRepository
                     COALESCE(s_cnt.sesiones_activas, 0) AS sesiones_activas,
                     ua_grp.almacen_ids_csv
                 FROM usuarios u
+                LEFT JOIN terceros t ON t.id = u.tercero_id AND t.deleted_at IS NULL
                 LEFT JOIN cargos c ON c.id = u.cargo_id AND c.deleted_at IS NULL
                 LEFT JOIN (
                     SELECT usuario_id, COUNT(*) AS sesiones_activas
@@ -279,7 +297,7 @@ class UsuarioRepository extends BaseRepository
                     GROUP BY usuario_id
                 ) ua_grp ON ua_grp.usuario_id = u.id
                 WHERE {$whereSql}
-                ORDER BY u.estado ASC, COALESCE(c.es_sistema, 0) DESC, u.nombres ASC, u.apellidos ASC, u.usuario ASC, u.id ASC
+                ORDER BY u.estado ASC, COALESCE(c.es_sistema, 0) DESC, nombre_completo_resuelto ASC, u.usuario ASC, u.id ASC
                 LIMIT :limit OFFSET :offset";
 
         $stmt = $this->pdo->prepare($sql);
@@ -328,6 +346,21 @@ class UsuarioRepository extends BaseRepository
                 'sesiones_activas' => $sesionesActivasTotal,
             ],
         ];
+    }
+
+    public function existeTerceroVinculado(int $terceroId, ?int $excluirUsuarioId = null): bool
+    {
+        $sql = 'SELECT COUNT(*) FROM usuarios WHERE tercero_id = :tercero_id AND deleted_at IS NULL';
+        $params = ['tercero_id' => $terceroId];
+        if ($excluirUsuarioId !== null && $excluirUsuarioId > 0) {
+            $sql .= ' AND id <> :excluir_id';
+            $params['excluir_id'] = $excluirUsuarioId;
+        }
+
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute($params);
+
+        return (int) $stmt->fetchColumn() > 0;
     }
 
     public function existeUsuario(string $usuario, ?int $excluirId = null): bool
@@ -481,12 +514,12 @@ class UsuarioRepository extends BaseRepository
     public function crear(array $data): int
     {
         $sql = "INSERT INTO usuarios (
-                    empresa_id, cargo_id, usuario, password_hash, nombres, apellidos,
+                    empresa_id, tercero_id, cargo_id, usuario, password_hash, nombres, apellidos,
                     documento_tipo, documento_numero, correo, celular,
                     estado, acceso_todos_almacenes, permisos_version, debe_cambiar_clave,
                     intentos_fallidos, created_by, updated_by
                 ) VALUES (
-                    :empresa_id, :cargo_id, :usuario, :password_hash, :nombres, :apellidos,
+                    :empresa_id, :tercero_id, :cargo_id, :usuario, :password_hash, :nombres, :apellidos,
                     :documento_tipo, :documento_numero, :correo, :celular,
                     'ACTIVO', :acceso_todos_almacenes, 1, :debe_cambiar_clave,
                     0, :created_by, :updated_by
@@ -495,6 +528,7 @@ class UsuarioRepository extends BaseRepository
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute([
             'empresa_id'             => $data['empresa_id'],
+            'tercero_id'             => $data['tercero_id'] ?? null,
             'cargo_id'               => $data['cargo_id'],
             'usuario'                => $data['usuario'],
             'password_hash'          => $data['password_hash'],
@@ -511,6 +545,39 @@ class UsuarioRepository extends BaseRepository
         ]);
 
         return (int) $this->pdo->lastInsertId();
+    }
+
+    /**
+     * Actualiza exclusivamente los atributos de acceso (login, cargo y alcance) de un usuario vinculado a Tercero,
+     * preservando `terceros` como única fuente de verdad de identidad y contacto.
+     *
+     * @param array{
+     *     cargo_id: int,
+     *     usuario: string,
+     *     acceso_todos_almacenes: bool,
+     *     updated_by: int
+     * } $data
+     */
+    public function actualizarCuentaVinculada(int $id, int $empresaId, array $data): void
+    {
+        $sql = 'UPDATE usuarios
+                SET cargo_id = :cargo_id,
+                    usuario = :usuario,
+                    acceso_todos_almacenes = :acceso_todos_almacenes,
+                    updated_by = :updated_by
+                WHERE id = :id
+                  AND empresa_id = :empresa_id
+                  AND deleted_at IS NULL';
+
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute([
+            'cargo_id'               => $data['cargo_id'],
+            'usuario'                => $data['usuario'],
+            'acceso_todos_almacenes' => !empty($data['acceso_todos_almacenes']) ? 1 : 0,
+            'updated_by'             => $data['updated_by'],
+            'id'                     => $id,
+            'empresa_id'             => $empresaId,
+        ]);
     }
 
     /**

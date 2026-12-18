@@ -9,12 +9,16 @@ $puedeCrear = isset($tienePermiso) ? (bool) $tienePermiso('directorio.terceros.c
 $puedeEditar = isset($tienePermiso) ? (bool) $tienePermiso('directorio.terceros.editar') : false;
 $puedeEstado = isset($tienePermiso) ? (bool) $tienePermiso('directorio.terceros.estado') : false;
 $puedeEliminar = isset($tienePermiso) ? (bool) $tienePermiso('directorio.terceros.eliminar') : false;
+$puedeVerFicha = isset($tienePermiso) ? (bool) $tienePermiso('directorio.ficha_empleado.ver') : false;
+$puedeEditarFicha = isset($tienePermiso) ? (bool) $tienePermiso('directorio.ficha_empleado.editar') : false;
 
 $permisosUi = [
-    'crear'    => $puedeCrear,
-    'editar'   => $puedeEditar,
-    'estado'   => $puedeEstado,
-    'eliminar' => $puedeEliminar,
+    'crear'        => $puedeCrear,
+    'editar'       => $puedeEditar,
+    'estado'       => $puedeEstado,
+    'eliminar'     => $puedeEliminar,
+    'ficha_ver'    => $puedeVerFicha,
+    'ficha_editar' => $puedeEditarFicha,
 ];
 ?>
 
@@ -181,3 +185,6 @@ $permisosUi = [
 </div>
 
 <?php require __DIR__ . '/partials/_modal_tercero.php'; ?>
+<?php if ($puedeVerFicha): ?>
+    <?php require __DIR__ . '/partials/_modal_ficha_empleado.php'; ?>
+<?php endif; ?>

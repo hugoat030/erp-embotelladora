@@ -1,11 +1,55 @@
 /**
- * Módulo Seguridad — Administración de Usuarios, Roles Múltiples y Control de Sesiones.
+ * Módulo Seguridad — Administración de Usuarios, Vinculación con Terceros (Decolecta) y Control de Sesiones.
  */
 import { apiFetch } from '../core/api.js';
 import { getIconClass, renderIcon } from '../core/icons.js';
-import { createMultiSelect, createSearchSelect, getMultiSelectValues, setMultiSelectValues } from '../core/select.js';
+import {
+    createMultiSelect,
+    createRemoteSelect,
+    createSearchSelect,
+    getMultiSelectValues,
+    setMultiSelectValues,
+} from '../core/select.js';
 import { createServerTable, escapeHtml } from '../core/table.js';
 import { confirmarAccion, mostrarAlerta, mostrarToast } from '../core/ui.js';
+import { createFichaEmpleadoModal } from '../terceros/ficha_empleado.js';
+
+const ORIGEN_BADGE_MAP = Object.freeze({
+    API_DNI: 'RENIEC / Decolecta',
+    API_RUC: 'SUNAT / Decolecta',
+    API_EDITADO: 'Padrón editado',
+});
+
+const DOC_RAPIDO_CONFIG = Object.freeze({
+    DNI: {
+        maxlength: 8,
+        inputmode: 'numeric',
+        placeholder: 'Ej. 45678912',
+        help: 'Ingresa 8 dígitos numéricos para DNI y pulsa «Buscar» para autocompletar desde el padrón.',
+        soportaApi: true,
+    },
+    RUC: {
+        maxlength: 11,
+        inputmode: 'numeric',
+        placeholder: 'Ej. 10456789123',
+        help: 'Solo RUC de persona natural (10, 15, 16 o 17). RUC 20 (jurídica) no puede tener usuario.',
+        soportaApi: true,
+    },
+    CE: {
+        maxlength: 12,
+        inputmode: 'text',
+        placeholder: 'Ej. 001234567',
+        help: 'Registro manual directo (8 a 12 caracteres alfanuméricos sin espacios ni guiones).',
+        soportaApi: false,
+    },
+    PASAPORTE: {
+        maxlength: 15,
+        inputmode: 'text',
+        placeholder: 'Ej. A12345678',
+        help: 'Registro manual directo (6 a 15 caracteres alfanuméricos sin espacios ni guiones).',
+        soportaApi: false,
+    },
+});
 
 const rootEl = document.getElementById('erpUsuariosApp');
 
@@ -14,6 +58,9 @@ if (rootEl) {
     const currentUserId = Number(rootEl.dataset.currentUserId || 0);
     const perms = parseJsonSafe(rootEl.dataset.permissions, {});
     const usuariosCache = new Map();
+    const fichaEmpleadoModal = perms.ficha_ver
+        ? createFichaEmpleadoModal({ baseUrl, puedeEditar: Boolean(perms.ficha_editar) })
+        : null;
 
     // KPIs y tabla
     const kpiTotal = document.getElementById('kpiUsuariosTotal');
@@ -38,17 +85,31 @@ if (rootEl) {
     const formUsuario = document.getElementById('formUsuario');
     const modalUsuarioTitleText = document.getElementById('modalUsuarioTitleText');
     const inputUsrId = document.getElementById('usr_id');
+
+    // Bloque Tercero (Colaborador) en Modal Usuario
+    const usrTerceroSelectorWrap = document.getElementById('usrTerceroSelectorWrap');
+    const selectUsrTerceroId = document.getElementById('usr_tercero_id');
+    const btnNuevoTerceroRapido = document.getElementById('btnNuevoTerceroRapido');
+    const usrTerceroResumenCard = document.getElementById('usrTerceroResumenCard');
+    const usrTerceroAvatar = document.getElementById('usrTerceroAvatar');
+    const usrTerceroNombre = document.getElementById('usrTerceroNombre');
+    const usrTerceroOrigenBadge = document.getElementById('usrTerceroOrigenBadge');
+    const usrTerceroDocumento = document.getElementById('usrTerceroDocumento');
+    const usrTerceroCorreo = document.getElementById('usrTerceroCorreo');
+    const usrTerceroTelefono = document.getElementById('usrTerceroTelefono');
+    const usrTerceroContactoAviso = document.getElementById('usrTerceroContactoAviso');
+    const usrTerceroContactoAvisoText = document.getElementById('usrTerceroContactoAvisoText');
+    const usrTerceroBloqueoNota = document.getElementById('usrTerceroBloqueoNota');
+
+    // Bloque compatibilidad cuentas técnicas sin tercero_id (ej. admin)
+    const usrLegacyBox = document.getElementById('usrLegacyBox');
     const inputUsrNombres = document.getElementById('usr_nombres');
     const inputUsrApellidos = document.getElementById('usr_apellidos');
-    const usrHomonimoAlert = document.getElementById('usrHomonimoAlert');
-    const usrHomonimoAlertText = document.getElementById('usrHomonimoAlertText');
+
+    // Credenciales, rol y almacenes
     const inputUsrUsuario = document.getElementById('usr_usuario');
     const btnSugerirUsuario = document.getElementById('btnSugerirUsuario');
-    const selectUsrDocTipo = document.getElementById('usr_documento_tipo');
-    const inputUsrDocNumero = document.getElementById('usr_documento_numero');
     const selectUsrCargoId = document.getElementById('usr_cargo_id');
-    const inputUsrCorreo = document.getElementById('usr_correo');
-    const inputUsrCelular = document.getElementById('usr_celular');
     const usrActivacionSection = document.getElementById('usrActivacionSection');
     const selectUsrVigencia = document.getElementById('usr_vigencia_horas');
     const checkUsrTodosAlmacenes = document.getElementById('usr_acceso_todos_almacenes');
@@ -56,6 +117,27 @@ if (rootEl) {
     const selectUsrAlmacenIds = document.getElementById('usr_almacen_ids');
     const usrAlmacenesCountBadge = document.getElementById('usrAlmacenesCountBadge');
     const btnGuardarUsuario = document.getElementById('btnGuardarUsuario');
+
+    // Sub-modal Alta rápida de Colaborador en Terceros (con Decolecta)
+    const modalTerceroRapidoEl = document.getElementById('modalTerceroRapido');
+    const modalTerceroRapido = modalTerceroRapidoEl ? new window.bootstrap.Modal(modalTerceroRapidoEl) : null;
+    const formTerceroRapido = document.getElementById('formTerceroRapido');
+    const inputTrapOrigen = document.getElementById('trap_origen_datos');
+    const inputTrapEstadoSunat = document.getElementById('trap_estado_sunat');
+    const inputTrapCondicionSunat = document.getElementById('trap_condicion_sunat');
+    const selectTrapTipoDoc = document.getElementById('trap_tipo_documento');
+    const inputTrapNumDoc = document.getElementById('trap_numero_documento');
+    const btnConsultarDocRapido = document.getElementById('btnConsultarDocRapido');
+    const trapDocHelp = document.getElementById('trapDocHelp');
+    const trapLookupFeedback = document.getElementById('trapLookupFeedback');
+    const inputTrapNombres = document.getElementById('trap_nombres');
+    const inputTrapApePat = document.getElementById('trap_apellido_paterno');
+    const inputTrapApeMat = document.getElementById('trap_apellido_materno');
+    const trapLabelApePat = document.getElementById('trapLabelApePat');
+    const trapLabelApeMat = document.getElementById('trapLabelApeMat');
+    const inputTrapTelefono = document.getElementById('trap_telefono');
+    const inputTrapCorreo = document.getElementById('trap_correo');
+    const btnGuardarTerceroRapido = document.getElementById('btnGuardarTerceroRapido');
 
     // Modal Generar enlace de recuperación
     const modalResetEl = document.getElementById('modalResetClave');
@@ -84,9 +166,14 @@ if (rootEl) {
 
     let usuarioFormDirty = false;
     let resetFormDirty = false;
-    let homonimoTimer = null;
-    let sugerirTimer = null;
     let usuarioEditadoManualmente = false;
+    let editandoLegacySinTercero = false;
+    let terceroSeleccionado = null;
+    let abriendoSubmodalTercero = false;
+    let retornarAModalUsuario = false;
+    let consultandoDocRapido = false;
+    let autocompletadoRapidoApi = false;
+    let colaboradorExistenteElegible = null;
 
     function parseJsonSafe(raw, fallback) {
         try {
@@ -213,14 +300,30 @@ if (rootEl) {
     });
 
     function clearFormErrors(form) {
+        if (!form) return;
         form.querySelectorAll('.is-invalid').forEach((el) => el.classList.remove('is-invalid'));
         form.querySelectorAll('[data-error-for]').forEach((el) => {
             el.textContent = '';
         });
     }
 
+    function clearFieldError(form, field) {
+        if (!form) return;
+        const input = form.querySelector(`[name="${field}"], [name="${field}[]"]`);
+        if (input) {
+            input.classList.remove('is-invalid');
+            if (input.tomselect?.wrapper) {
+                input.tomselect.wrapper.classList.remove('is-invalid');
+            }
+        }
+        const feedback = form.querySelector(`[data-error-for="${field}"]`);
+        if (feedback) {
+            feedback.textContent = '';
+        }
+    }
+
     function applyFormErrors(form, errors) {
-        if (!errors || typeof errors !== 'object') {
+        if (!form || !errors || typeof errors !== 'object') {
             return;
         }
         for (const [field, msg] of Object.entries(errors)) {
@@ -256,11 +359,14 @@ if (rootEl) {
         }
     }
 
-    function bindModalUnsavedGuard(modalEl, isDirtyFn, resetDirtyFn) {
+    function bindModalUnsavedGuard(modalEl, isDirtyFn, resetDirtyFn, skipGuardFn = null) {
         if (!modalEl) {
             return;
         }
         modalEl.addEventListener('hide.bs.modal', (event) => {
+            if (typeof skipGuardFn === 'function' && skipGuardFn()) {
+                return;
+            }
             if (!isDirtyFn()) {
                 return;
             }
@@ -282,18 +388,145 @@ if (rootEl) {
         });
     }
 
-    bindModalUnsavedGuard(modalUsuarioEl, () => usuarioFormDirty, () => { usuarioFormDirty = false; });
+    bindModalUnsavedGuard(
+        modalUsuarioEl,
+        () => usuarioFormDirty,
+        () => { usuarioFormDirty = false; },
+        () => abriendoSubmodalTercero
+    );
     bindModalUnsavedGuard(modalResetEl, () => resetFormDirty, () => { resetFormDirty = false; });
 
     // Si la sesión expira o se revocan permisos en vivo, liberar guards para cerrar modales sin bloqueo
     window.addEventListener('erp:force-close-modals', () => {
         usuarioFormDirty = false;
         resetFormDirty = false;
+        retornarAModalUsuario = false;
+        abriendoSubmodalTercero = false;
     });
 
     formUsuario?.addEventListener('input', () => { usuarioFormDirty = true; });
     formUsuario?.addEventListener('change', () => { usuarioFormDirty = true; });
     formReset?.addEventListener('input', () => { resetFormDirty = true; });
+
+    // ---------- Tarjeta resumen de solo lectura del Tercero ----------
+    function renderTerceroResumen(tercero, esEdicion = false) {
+        if (!usrTerceroResumenCard) return;
+
+        if (!tercero) {
+            usrTerceroResumenCard.classList.add('d-none');
+            return;
+        }
+
+        const nombre = String(tercero.nombre_completo || '').trim() || '—';
+        const docTxt = tercero.tipo_documento && tercero.numero_documento
+            ? `${tercero.tipo_documento} ${tercero.numero_documento}`
+            : 'Sin documento';
+        const correo = String(tercero.correo || '').trim();
+        const telefono = String(tercero.telefono || tercero.celular || '').trim();
+        const origenLabel = ORIGEN_BADGE_MAP[String(tercero.origen_datos || '')] || '';
+
+        if (usrTerceroAvatar) usrTerceroAvatar.textContent = obtenerIniciales(nombre);
+        if (usrTerceroNombre) usrTerceroNombre.textContent = nombre;
+        if (usrTerceroDocumento) usrTerceroDocumento.textContent = docTxt;
+
+        if (usrTerceroOrigenBadge) {
+            if (origenLabel) {
+                usrTerceroOrigenBadge.textContent = origenLabel;
+                usrTerceroOrigenBadge.classList.remove('d-none');
+            } else {
+                usrTerceroOrigenBadge.textContent = '';
+                usrTerceroOrigenBadge.classList.add('d-none');
+            }
+        }
+
+        if (usrTerceroCorreo) {
+            usrTerceroCorreo.textContent = correo || 'Sin correo registrado';
+            usrTerceroCorreo.classList.toggle('text-muted', correo === '');
+            usrTerceroCorreo.classList.toggle('text-dark', correo !== '');
+        }
+        if (usrTerceroTelefono) {
+            usrTerceroTelefono.textContent = telefono || 'Sin teléfono registrado';
+            usrTerceroTelefono.classList.toggle('text-muted', telefono === '');
+            usrTerceroTelefono.classList.toggle('text-dark', telefono !== '');
+        }
+
+        if (usrTerceroContactoAviso && usrTerceroContactoAvisoText) {
+            if (!esEdicion && telefono === '' && correo === '') {
+                usrTerceroContactoAvisoText.textContent = 'Este colaborador aún no tiene teléfono ni correo en Terceros. Igual puedes crear el usuario y copiar el enlace de activación manualmente.';
+                usrTerceroContactoAviso.classList.remove('d-none');
+            } else if (!esEdicion && telefono === '') {
+                usrTerceroContactoAvisoText.textContent = 'Sin celular registrado en Terceros (necesario si deseas enviar el enlace directo por WhatsApp).';
+                usrTerceroContactoAviso.classList.remove('d-none');
+            } else {
+                usrTerceroContactoAviso.classList.add('d-none');
+            }
+        }
+
+        usrTerceroBloqueoNota?.classList.toggle('d-none', !esEdicion);
+        usrTerceroResumenCard.classList.remove('d-none');
+    }
+
+    // ---------- Tom Select remoto de Colaboradores (Terceros con rol Empleado sin usuario) ----------
+    const tsTercero = createRemoteSelect(selectUsrTerceroId, {
+        endpoint: `${baseUrl}/seguridad/usuarios/buscar-terceros`,
+        placeholder: 'Buscar por DNI, RUC 10, CE, Pasaporte o nombre...',
+        wrapperClass: 'erp-ts-modal-single',
+        dropdownParent: 'body',
+        limit: 20,
+        loadThrottle: 300,
+        preload: 'focus',
+        onChange: (val) => {
+            clearFieldError(formUsuario, 'tercero_id');
+            if (!val) {
+                terceroSeleccionado = null;
+                renderTerceroResumen(null, false);
+                return;
+            }
+            const opt = tsTercero?.options?.[val] ?? null;
+            terceroSeleccionado = opt?.tercero ?? null;
+            renderTerceroResumen(terceroSeleccionado, false);
+            usuarioFormDirty = true;
+
+            if (terceroSeleccionado && !usuarioEditadoManualmente) {
+                void solicitarSugerenciaUsuario(false);
+            }
+        },
+    });
+
+    function seleccionarTerceroEnTomSelect(tercero) {
+        if (!tercero || !tercero.id || !tsTercero) return;
+        const val = String(tercero.id);
+        const doc = `${tercero.tipo_documento || ''} ${tercero.numero_documento || ''}`.trim();
+        const contacto = String(tercero.telefono || tercero.correo || '').trim();
+        const sublabel = contacto !== '' ? `${doc} · ${contacto}` : `${doc} · Sin contacto`;
+
+        tsTercero.addOption({
+            value: val,
+            label: String(tercero.nombre_completo || ''),
+            sublabel,
+            tercero,
+        });
+        tsTercero.setValue(val, true);
+        terceroSeleccionado = tercero;
+        renderTerceroResumen(tercero, false);
+        clearFieldError(formUsuario, 'tercero_id');
+        usuarioFormDirty = true;
+
+        if (!usuarioEditadoManualmente) {
+            void solicitarSugerenciaUsuario(false);
+        }
+    }
+
+    function limpiarSelectorTercero() {
+        terceroSeleccionado = null;
+        if (tsTercero) {
+            tsTercero.clear(true);
+            tsTercero.clearOptions();
+        } else if (selectUsrTerceroId) {
+            selectUsrTerceroId.value = '';
+        }
+        renderTerceroResumen(null, false);
+    }
 
     // ---------- Cargo / Rol único en Modal Usuario (Tom Select buscable) ----------
     createSearchSelect(selectUsrCargoId, {
@@ -322,24 +555,31 @@ if (rootEl) {
 
     // ---------- Autogenerado de nombre de usuario (nombre+numero) ----------
     async function solicitarSugerenciaUsuario(forzar = false) {
-        if (!inputUsrUsuario || !inputUsrNombres) return;
+        if (!inputUsrUsuario) return;
         const esEdicion = Number(inputUsrId?.value || 0) > 0;
         if (esEdicion && !forzar) return;
         if (!forzar && usuarioEditadoManualmente) return;
 
-        const nombres = inputUsrNombres.value.trim();
-        if (nombres.length < 2) {
+        const nombresBase = String(
+            terceroSeleccionado?.nombres
+            || terceroSeleccionado?.nombre_completo
+            || inputUsrNombres?.value
+            || ''
+        ).trim();
+
+        if (nombresBase.length < 2) {
             if (forzar) {
-                mostrarToast({ mensaje: 'Ingresa primero el nombre para sugerir un usuario.', tipo: 'info' });
+                mostrarToast({ mensaje: 'Selecciona primero un colaborador para sugerir su usuario.', tipo: 'info' });
             }
             return;
         }
 
         try {
-            const qs = new URLSearchParams({ nombres }).toString();
+            const qs = new URLSearchParams({ nombres: nombresBase }).toString();
             const res = await apiFetch(`${baseUrl}/seguridad/usuarios/sugerir-usuario?${qs}`, { method: 'GET' });
             if (res.ok && res.data?.usuario) {
                 inputUsrUsuario.value = String(res.data.usuario);
+                clearFieldError(formUsuario, 'usuario');
                 if (forzar) {
                     usuarioEditadoManualmente = false;
                     usuarioFormDirty = true;
@@ -350,85 +590,12 @@ if (rootEl) {
         }
     }
 
-    function programarSugerenciaUsuario() {
-        const esEdicion = Number(inputUsrId?.value || 0) > 0;
-        if (esEdicion || usuarioEditadoManualmente) return;
-        window.clearTimeout(sugerirTimer);
-        sugerirTimer = window.setTimeout(() => {
-            void solicitarSugerenciaUsuario(false);
-        }, 350);
-    }
-
-    inputUsrNombres?.addEventListener('input', programarSugerenciaUsuario);
     inputUsrUsuario?.addEventListener('input', () => {
         usuarioEditadoManualmente = inputUsrUsuario.value.trim() !== '';
     });
     btnSugerirUsuario?.addEventListener('click', () => {
         void solicitarSugerenciaUsuario(true);
     });
-
-    // ---------- Verificación preventiva no bloqueante de homónimos ----------
-    function ocultarAvisoHomonimos() {
-        usrHomonimoAlert?.classList.add('d-none');
-        if (usrHomonimoAlertText) {
-            usrHomonimoAlertText.innerHTML = '';
-        }
-    }
-
-    async function consultarHomonimos() {
-        const nombres = (inputUsrNombres?.value ?? '').trim();
-        const apellidos = (inputUsrApellidos?.value ?? '').trim();
-        if (nombres.length < 2 || apellidos.length < 2) {
-            ocultarAvisoHomonimos();
-            return;
-        }
-
-        const qs = new URLSearchParams({
-            nombres,
-            apellidos,
-            excluir_id: String(Number(inputUsrId?.value || 0)),
-        }).toString();
-
-        try {
-            const res = await apiFetch(`${baseUrl}/seguridad/usuarios/homonimos?${qs}`, { method: 'GET' });
-            if (!res.ok) {
-                return;
-            }
-            const coincidencias = Array.isArray(res.data?.coincidencias) ? res.data.coincidencias : [];
-            if (coincidencias.length === 0) {
-                ocultarAvisoHomonimos();
-                return;
-            }
-
-            const listaHtml = coincidencias.map((c) => {
-                const docTxt = c.documento_tipo && c.documento_numero
-                    ? ` · ${escapeHtml(c.documento_tipo)} ${escapeHtml(c.documento_numero)}`
-                    : '';
-                const estTxt = c.estado === 'INACTIVO' ? ' (Inactivo)' : '';
-                return `<span class="erp-mono fw-semibold">${escapeHtml(c.usuario)}</span>${docTxt}${estTxt}`;
-            }).join(', ');
-
-            if (usrHomonimoAlertText) {
-                usrHomonimoAlertText.innerHTML = `
-                    <strong>Homónimo detectado (aviso informativo):</strong>
-                    Ya existe personal con el mismo nombre (${listaHtml}). Puedes continuar si se trata de otra persona; te recomendamos registrar su <strong>DNI/CE</strong> y un <strong>usuario</strong> distintivo.
-                `;
-            }
-            usrHomonimoAlert?.classList.remove('d-none');
-        } catch {
-            // No interrumpir edición por falla puntual
-        }
-    }
-
-    function programarConsultaHomonimos() {
-        window.clearTimeout(homonimoTimer);
-        homonimoTimer = window.setTimeout(() => {
-            void consultarHomonimos();
-        }, 350);
-    }
-
-    inputUsrNombres?.addEventListener('input', programarConsultaHomonimos);
-    inputUsrApellidos?.addEventListener('input', programarConsultaHomonimos);
 
     // ---------- Almacenes físicos (Tom Select múltiple agrupado por Sucursal) ----------
     function actualizarContadorAlmacenes() {
@@ -462,6 +629,323 @@ if (rootEl) {
     }
 
     checkUsrTodosAlmacenes?.addEventListener('change', toggleAlmacenesBox);
+
+    // ---------- Sub-modal rápido: Nuevo colaborador en Terceros con Decolecta (Opción 2-B) ----------
+    function resetTrapLookupFeedback() {
+        colaboradorExistenteElegible = null;
+        if (!trapLookupFeedback) return;
+        trapLookupFeedback.className = 'd-none mt-2';
+        trapLookupFeedback.innerHTML = '';
+    }
+
+    function renderTrapLookupFeedback(tipo, htmlContenido) {
+        if (!trapLookupFeedback) return;
+        const claseTipo = tipo === 'success'
+            ? 'is-success'
+            : (tipo === 'warning' ? 'is-warning' : (tipo === 'muted' ? 'is-muted' : 'is-info'));
+        const icono = tipo === 'success' ? 'exito' : (tipo === 'warning' ? 'advertencia' : 'info');
+
+        trapLookupFeedback.className = `erp-usr-inline-notice ${claseTipo} mt-2`;
+        trapLookupFeedback.innerHTML = `
+            ${renderIcon(icono, 'flex-shrink-0 mt-1')}
+            <div class="flex-grow-1">${htmlContenido}</div>
+        `;
+    }
+
+    function setTrapLookupBusy(busy) {
+        consultandoDocRapido = busy;
+        if (!btnConsultarDocRapido) return;
+        if (busy) {
+            if (!btnConsultarDocRapido.dataset.originalHtml) {
+                btnConsultarDocRapido.dataset.originalHtml = btnConsultarDocRapido.innerHTML;
+            }
+            btnConsultarDocRapido.disabled = true;
+            btnConsultarDocRapido.innerHTML = `${renderIcon('cargando', 'erp-spin')}<span>Buscando...</span>`;
+        } else {
+            btnConsultarDocRapido.disabled = false;
+            if (btnConsultarDocRapido.dataset.originalHtml) {
+                btnConsultarDocRapido.innerHTML = btnConsultarDocRapido.dataset.originalHtml;
+            }
+        }
+    }
+
+    function syncTrapDocumentoUi() {
+        if (!selectTrapTipoDoc || !inputTrapNumDoc) return;
+        const tipo = selectTrapTipoDoc.value;
+        const cfg = DOC_RAPIDO_CONFIG[tipo] ?? DOC_RAPIDO_CONFIG.DNI;
+        const esExtranjero = tipo === 'CE' || tipo === 'PASAPORTE';
+
+        inputTrapNumDoc.maxLength = cfg.maxlength;
+        inputTrapNumDoc.inputMode = cfg.inputmode;
+        inputTrapNumDoc.placeholder = cfg.placeholder;
+        if (trapDocHelp) trapDocHelp.textContent = cfg.help;
+        btnConsultarDocRapido?.classList.toggle('d-none', !cfg.soportaApi);
+
+        if (trapLabelApePat) trapLabelApePat.textContent = esExtranjero ? 'Primer apellido' : 'Apellido paterno';
+        if (trapLabelApeMat) trapLabelApeMat.textContent = esExtranjero ? 'Segundo apellido (opcional)' : 'Apellido materno';
+    }
+
+    function abrirSubmodalTerceroRapido() {
+        if (!modalTerceroRapido || !formTerceroRapido) return;
+        formTerceroRapido.reset();
+        clearFormErrors(formTerceroRapido);
+        resetTrapLookupFeedback();
+        if (selectTrapTipoDoc) selectTrapTipoDoc.value = 'DNI';
+        if (inputTrapOrigen) inputTrapOrigen.value = 'MANUAL';
+        if (inputTrapEstadoSunat) inputTrapEstadoSunat.value = '';
+        if (inputTrapCondicionSunat) inputTrapCondicionSunat.value = '';
+        autocompletadoRapidoApi = false;
+        syncTrapDocumentoUi();
+
+        abriendoSubmodalTercero = true;
+        retornarAModalUsuario = true;
+        modalUsuario?.hide();
+    }
+
+    modalUsuarioEl?.addEventListener('hidden.bs.modal', () => {
+        if (abriendoSubmodalTercero) {
+            abriendoSubmodalTercero = false;
+            modalTerceroRapido?.show();
+            window.setTimeout(() => inputTrapNumDoc?.focus(), 200);
+        }
+    });
+
+    modalTerceroRapidoEl?.addEventListener('hidden.bs.modal', () => {
+        if (retornarAModalUsuario) {
+            retornarAModalUsuario = false;
+            modalUsuario?.show();
+        }
+    });
+
+    btnNuevoTerceroRapido?.addEventListener('click', abrirSubmodalTerceroRapido);
+
+    selectTrapTipoDoc?.addEventListener('change', () => {
+        if (inputTrapNumDoc) inputTrapNumDoc.value = '';
+        if (inputTrapOrigen) inputTrapOrigen.value = 'MANUAL';
+        autocompletadoRapidoApi = false;
+        clearFieldError(formTerceroRapido, 'tipo_documento');
+        clearFieldError(formTerceroRapido, 'numero_documento');
+        resetTrapLookupFeedback();
+        syncTrapDocumentoUi();
+    });
+
+    inputTrapNumDoc?.addEventListener('input', () => {
+        if (['DNI', 'RUC'].includes(selectTrapTipoDoc?.value || '')) {
+            inputTrapNumDoc.value = inputTrapNumDoc.value.replace(/\D+/g, '');
+        } else {
+            inputTrapNumDoc.value = inputTrapNumDoc.value.replace(/[^A-Za-z0-9]+/g, '').toUpperCase();
+        }
+        clearFieldError(formTerceroRapido, 'numero_documento');
+    });
+
+    inputTrapNumDoc?.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' && ['DNI', 'RUC'].includes(selectTrapTipoDoc?.value || '')) {
+            event.preventDefault();
+            void consultarDocumentoRapido();
+        }
+    });
+
+    [inputTrapNombres, inputTrapApePat, inputTrapApeMat].forEach((inp) => {
+        inp?.addEventListener('input', () => {
+            if (autocompletadoRapidoApi && inputTrapOrigen) {
+                inputTrapOrigen.value = 'API_EDITADO';
+            }
+        });
+    });
+
+    async function consultarDocumentoRapido() {
+        if (consultandoDocRapido || !selectTrapTipoDoc || !inputTrapNumDoc) return;
+        const tipoDoc = selectTrapTipoDoc.value;
+        if (!['DNI', 'RUC'].includes(tipoDoc)) return;
+
+        clearFieldError(formTerceroRapido, 'tipo_documento');
+        clearFieldError(formTerceroRapido, 'numero_documento');
+
+        const numero = inputTrapNumDoc.value.replace(/\D+/g, '').trim();
+        inputTrapNumDoc.value = numero;
+
+        if (tipoDoc === 'DNI' && numero.length !== 8) {
+            applyFormErrors(formTerceroRapido, { numero_documento: 'Ingresa los 8 dígitos del DNI antes de buscar.' });
+            inputTrapNumDoc.focus();
+            return;
+        }
+        if (tipoDoc === 'RUC') {
+            if (numero.length !== 11) {
+                applyFormErrors(formTerceroRapido, { numero_documento: 'Ingresa los 11 dígitos del RUC antes de buscar.' });
+                inputTrapNumDoc.focus();
+                return;
+            }
+            if (numero.startsWith('20')) {
+                applyFormErrors(formTerceroRapido, {
+                    numero_documento: 'Un RUC 20 corresponde a persona jurídica y no puede tener cuenta de usuario. Usa DNI o RUC 10.',
+                });
+                inputTrapNumDoc.focus();
+                return;
+            }
+        }
+
+        setTrapLookupBusy(true);
+        renderTrapLookupFeedback('info', 'Consultando padrón RENIEC / SUNAT vía Decolecta…');
+
+        try {
+            const res = await apiFetch(`${baseUrl}/directorio/terceros/consultar-documento`, {
+                method: 'POST',
+                bodyJson: { tipo_documento: tipoDoc, numero_documento: numero },
+            });
+
+            if (!res.ok) {
+                applyFormErrors(formTerceroRapido, res.errors);
+                resetTrapLookupFeedback();
+                if (!res.errors || Object.keys(res.errors).length === 0) {
+                    renderTrapLookupFeedback('warning', `${escapeHtml(res.message || 'No se pudo consultar.')} Puedes ingresar los datos manualmente.`);
+                }
+                return;
+            }
+
+            const payload = res.data ?? {};
+            const estado = String(payload.estado_consulta ?? 'SERVICIO_NO_DISPONIBLE');
+
+            if (estado === 'YA_REGISTRADO' && payload.existente) {
+                const ex = payload.existente;
+                const roles = Array.isArray(ex.roles) ? ex.roles : [];
+                let btnUsarHtml = '';
+
+                // Si ya existe en Terceros como Empleado activo, verificar si está libre para usarlo con 1 clic
+                if (ex.estado === 'ACTIVO' && roles.includes('EMPLEADO')) {
+                    try {
+                        const qs = new URLSearchParams({ q: numero, limit: '5' }).toString();
+                        const resDisp = await apiFetch(`${baseUrl}/seguridad/usuarios/buscar-terceros?${qs}`, { method: 'GET' });
+                        const disponibles = Array.isArray(resDisp.data?.items) ? resDisp.data.items : [];
+                        const match = disponibles.find((it) => Number(it.value) === Number(ex.id));
+                        if (match?.tercero) {
+                            colaboradorExistenteElegible = match.tercero;
+                            btnUsarHtml = `
+                                <div class="mt-2">
+                                    <button type="button" class="btn btn-sm btn-primary py-0 px-2" id="btnUsarColaboradorExistente">
+                                        ${renderIcon('guardar', 'me-1')}Usar este colaborador
+                                    </button>
+                                </div>
+                            `;
+                        } else {
+                            btnUsarHtml = '<div class="mt-1 text-secondary">Este colaborador ya tiene una cuenta de usuario asignada.</div>';
+                        }
+                    } catch {
+                        // Mantener aviso informativo estándar
+                    }
+                } else {
+                    btnUsarHtml = '<div class="mt-1 text-secondary">Edita su ficha en Directorio de Terceros para activarlo y asignarle el rol <strong>Empleado</strong>.</div>';
+                }
+
+                renderTrapLookupFeedback(
+                    'warning',
+                    `<div>
+                        <strong>Ya existe en Terceros:</strong> ${escapeHtml(ex.nombre_completo)}
+                        (<span class="erp-mono">${escapeHtml(ex.tipo_documento)} ${escapeHtml(ex.numero_documento)}</span> · ${escapeHtml(ex.estado)}).
+                    </div>${btnUsarHtml}`
+                );
+                return;
+            }
+
+            if (estado === 'ENCONTRADO' && payload.datos) {
+                const datos = payload.datos;
+                if (datos.nombres && inputTrapNombres) inputTrapNombres.value = String(datos.nombres);
+                if (datos.apellido_paterno && inputTrapApePat) inputTrapApePat.value = String(datos.apellido_paterno);
+                if (datos.apellido_materno && inputTrapApeMat) inputTrapApeMat.value = String(datos.apellido_materno);
+                if (inputTrapEstadoSunat) inputTrapEstadoSunat.value = datos.estado_sunat ? String(datos.estado_sunat) : '';
+                if (inputTrapCondicionSunat) inputTrapCondicionSunat.value = datos.condicion_sunat ? String(datos.condicion_sunat) : '';
+                if (inputTrapOrigen) inputTrapOrigen.value = tipoDoc === 'RUC' ? 'API_RUC' : 'API_DNI';
+                autocompletadoRapidoApi = true;
+
+                clearFieldError(formTerceroRapido, 'nombres');
+                clearFieldError(formTerceroRapido, 'apellido_paterno');
+
+                const origenTexto = payload.desde_cache ? 'caché local del padrón' : 'padrón Decolecta';
+                renderTrapLookupFeedback(
+                    'success',
+                    `Datos autocompletados desde <strong>${escapeHtml(origenTexto)}</strong>. Completa su teléfono/correo si lo deseas y guarda.`
+                );
+                inputTrapTelefono?.focus();
+                return;
+            }
+
+            renderTrapLookupFeedback(
+                'muted',
+                `${escapeHtml(payload.mensaje || 'No se encontraron datos automáticos.')} Puedes completar los campos manualmente.`
+            );
+            inputTrapNombres?.focus();
+        } catch {
+            renderTrapLookupFeedback('warning', 'Error de conexión al consultar el padrón. Puedes completar los campos manualmente.');
+        } finally {
+            setTrapLookupBusy(false);
+        }
+    }
+
+    btnConsultarDocRapido?.addEventListener('click', () => {
+        void consultarDocumentoRapido();
+    });
+
+    trapLookupFeedback?.addEventListener('click', (event) => {
+        const btn = event.target.closest('#btnUsarColaboradorExistente');
+        if (!btn || !colaboradorExistenteElegible) return;
+        const elegido = colaboradorExistenteElegible;
+        seleccionarTerceroEnTomSelect(elegido);
+        modalTerceroRapido?.hide();
+    });
+
+    formTerceroRapido?.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        clearFormErrors(formTerceroRapido);
+
+        const tipoDoc = selectTrapTipoDoc?.value || 'DNI';
+        const numDoc = String(inputTrapNumDoc?.value || '').trim();
+        if (tipoDoc === 'RUC' && numDoc.startsWith('20')) {
+            applyFormErrors(formTerceroRapido, {
+                numero_documento: 'Un RUC 20 (persona jurídica) no puede registrarse como Empleado ni tener cuenta de usuario.',
+            });
+            return;
+        }
+
+        const payload = {
+            tipo_documento: tipoDoc,
+            numero_documento: numDoc,
+            tipo_persona: 'NATURAL',
+            nombres: String(inputTrapNombres?.value || '').trim(),
+            apellido_paterno: String(inputTrapApePat?.value || '').trim(),
+            apellido_materno: String(inputTrapApeMat?.value || '').trim(),
+            telefono: String(inputTrapTelefono?.value || '').trim(),
+            correo: String(inputTrapCorreo?.value || '').trim(),
+            origen_datos: String(inputTrapOrigen?.value || 'MANUAL'),
+            estado_sunat: String(inputTrapEstadoSunat?.value || ''),
+            condicion_sunat: String(inputTrapCondicionSunat?.value || ''),
+            roles: ['EMPLEADO'],
+        };
+
+        setButtonBusy(btnGuardarTerceroRapido, true, 'Guardando...');
+        try {
+            const res = await apiFetch(`${baseUrl}/directorio/terceros/crear`, {
+                method: 'POST',
+                bodyJson: payload,
+            });
+            if (!res.ok) {
+                applyFormErrors(formTerceroRapido, res.errors);
+                if (!res.errors || Object.keys(res.errors).length === 0) {
+                    mostrarToast({ mensaje: res.message || 'No se pudo registrar el colaborador.', tipo: 'error' });
+                }
+                return;
+            }
+
+            const terceroCreado = res.data?.tercero ?? null;
+            if (terceroCreado) {
+                seleccionarTerceroEnTomSelect(terceroCreado);
+            }
+            mostrarToast({ mensaje: 'Colaborador registrado en Terceros y seleccionado.', tipo: 'exito' });
+            modalTerceroRapido?.hide();
+        } catch {
+            mostrarToast({ mensaje: 'Error de conexión al registrar el colaborador.', tipo: 'error' });
+        } finally {
+            setButtonBusy(btnGuardarTerceroRapido, false);
+        }
+    });
 
     // Mostrar/ocultar contraseñas (si existen controles en pantalla)
     document.querySelectorAll('[data-erp-toggle-pass]').forEach((btn) => {
@@ -574,6 +1058,13 @@ if (rootEl) {
                 : '<span class="badge bg-light text-secondary border erp-mono">0</span>';
 
             const btns = [];
+            if (perms.ficha_ver && Number(item.tercero_id || 0) > 0) {
+                btns.push(`
+                    <button type="button" class="btn btn-outline-secondary erp-seg-action-btn" data-action="ficha-empleado" data-id="${id}" title="Ver ficha de identificación del empleado">
+                        ${renderIcon('empleado')}
+                    </button>
+                `);
+            }
             if (perms.editar) {
                 btns.push(`
                     <button type="button" class="btn btn-outline-primary erp-seg-action-btn" data-action="editar" data-id="${id}" title="Editar usuario y roles">
@@ -651,12 +1142,15 @@ if (rootEl) {
         if (!formUsuario || !modalUsuario) return;
         formUsuario.reset();
         clearFormErrors(formUsuario);
-        ocultarAvisoHomonimos();
+        limpiarSelectorTercero();
         inputUsrId.value = '';
         usuarioEditadoManualmente = false;
+        editandoLegacySinTercero = false;
+
+        usrTerceroSelectorWrap?.classList.remove('d-none');
+        usrLegacyBox?.classList.add('d-none');
         btnSugerirUsuario?.classList.remove('d-none');
-        if (selectUsrDocTipo) selectUsrDocTipo.value = '';
-        if (inputUsrDocNumero) inputUsrDocNumero.value = '';
+
         if (selectUsrVigencia) selectUsrVigencia.value = '24';
         setSelectedCargo(null);
         if (checkUsrTodosAlmacenes) checkUsrTodosAlmacenes.checked = true;
@@ -677,7 +1171,6 @@ if (rootEl) {
         const endpoint = esEdicion ? `${baseUrl}/seguridad/usuarios/editar` : `${baseUrl}/seguridad/usuarios/crear`;
 
         const cargoId = Number(selectUsrCargoId?.value || 0);
-
         const accesoTodos = checkUsrTodosAlmacenes ? checkUsrTodosAlmacenes.checked : true;
         const almacenIds = accesoTodos
             ? []
@@ -685,20 +1178,18 @@ if (rootEl) {
 
         const payload = {
             id,
-            nombres: inputUsrNombres.value.trim(),
-            apellidos: inputUsrApellidos.value.trim(),
             usuario: inputUsrUsuario.value.trim().toLowerCase(),
-            documento_tipo: selectUsrDocTipo ? selectUsrDocTipo.value : '',
-            documento_numero: inputUsrDocNumero ? inputUsrDocNumero.value.trim().toUpperCase() : '',
             cargo_id: cargoId,
-            correo: inputUsrCorreo.value.trim(),
-            celular: inputUsrCelular.value.trim(),
             acceso_todos_almacenes: accesoTodos,
             almacen_ids: almacenIds,
         };
 
         if (!esEdicion) {
+            payload.tercero_id = Number(selectUsrTerceroId?.value || 0);
             payload.vigencia_horas = Number(selectUsrVigencia?.value || 24);
+        } else if (editandoLegacySinTercero) {
+            payload.nombres = String(inputUsrNombres?.value || '').trim();
+            payload.apellidos = String(inputUsrApellidos?.value || '').trim();
         }
 
         setButtonBusy(btnGuardarUsuario, true, esEdicion ? 'Actualizando...' : 'Creando...');
@@ -776,22 +1267,46 @@ if (rootEl) {
         const usr = usuariosCache.get(id);
         if (!usr) return;
 
+        if (action === 'ficha-empleado') {
+            if (Number(usr.tercero_id || 0) > 0) {
+                await fichaEmpleadoModal?.abrir(Number(usr.tercero_id));
+            }
+            return;
+        }
+
         if (action === 'editar') {
             formUsuario.reset();
             clearFormErrors(formUsuario);
-            ocultarAvisoHomonimos();
+            limpiarSelectorTercero();
             inputUsrId.value = String(usr.id);
             usuarioEditadoManualmente = true;
             btnSugerirUsuario?.classList.add('d-none');
-            inputUsrNombres.value = usr.nombres;
-            inputUsrApellidos.value = usr.apellidos;
+            usrTerceroSelectorWrap?.classList.add('d-none');
+
+            const tieneTercero = Number(usr.tercero_id || 0) > 0;
+            editandoLegacySinTercero = !tieneTercero;
+
+            if (tieneTercero) {
+                usrLegacyBox?.classList.add('d-none');
+                renderTerceroResumen({
+                    id: usr.tercero_id,
+                    nombre_completo: usr.nombre_completo,
+                    tipo_documento: usr.documento_tipo,
+                    numero_documento: usr.documento_numero,
+                    correo: usr.correo,
+                    telefono: usr.celular,
+                    origen_datos: usr.tercero_origen_datos,
+                }, true);
+            } else {
+                renderTerceroResumen(null, true);
+                usrLegacyBox?.classList.remove('d-none');
+                if (inputUsrNombres) inputUsrNombres.value = usr.nombres ?? '';
+                if (inputUsrApellidos) inputUsrApellidos.value = usr.apellidos ?? '';
+            }
+
             inputUsrUsuario.value = usr.usuario;
-            if (selectUsrDocTipo) selectUsrDocTipo.value = usr.documento_tipo ?? '';
-            if (inputUsrDocNumero) inputUsrDocNumero.value = usr.documento_numero ?? '';
             const cargoPrincipal = Number(usr.cargo_id || (Array.isArray(usr.cargo_ids) ? usr.cargo_ids[0] : 0) || 0);
             setSelectedCargo(cargoPrincipal);
-            inputUsrCorreo.value = usr.correo ?? '';
-            inputUsrCelular.value = usr.celular ?? '';
             if (checkUsrTodosAlmacenes) {
                 checkUsrTodosAlmacenes.checked = Boolean(usr.acceso_todos_almacenes);
             }
@@ -801,7 +1316,6 @@ if (rootEl) {
             modalUsuarioTitleText.textContent = `Editar usuario — ${usr.usuario}`;
             usuarioFormDirty = false;
             modalUsuario?.show();
-            void consultarHomonimos();
             return;
         }
 

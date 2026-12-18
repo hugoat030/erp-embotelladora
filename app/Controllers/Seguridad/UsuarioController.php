@@ -269,6 +269,27 @@ class UsuarioController
     }
 
     /**
+     * Busca colaboradores elegibles (personas naturales activas con rol Empleado sin cuenta asignada)
+     * para poblar el selector remoto Tom Select en el modal de Usuarios.
+     */
+    public function buscarTerceros(): void
+    {
+        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+        $q = (string) ($_GET['q'] ?? '');
+        $limit = (int) ($_GET['limit'] ?? 20);
+
+        try {
+            $items = (new UsuarioService())->buscarEmpleadosDisponibles($empresaId, $q, $limit);
+            Response::json(true, 'Colaboradores disponibles obtenidos correctamente.', [
+                'items' => $items,
+            ]);
+        } catch (Throwable $e) {
+            $this->logError('Error al buscar colaboradores disponibles: ' . $e->getMessage());
+            Response::json(false, 'No se pudieron buscar colaboradores en este momento.', [], [], null, 500);
+        }
+    }
+
+    /**
      * @return array<string, mixed>
      */
     private function obtenerEntradaJsonOForm(): array

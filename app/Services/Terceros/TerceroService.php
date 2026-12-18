@@ -6,6 +6,7 @@ namespace App\Services\Terceros;
 
 use App\Core\Database;
 use App\Repositories\Configuracion\SucursalRepository;
+use App\Repositories\Terceros\EmpleadoPerfilRepository;
 use App\Repositories\Terceros\TerceroRepository;
 use App\Services\Seguridad\AuditLogger;
 use PDO;
@@ -122,6 +123,24 @@ class TerceroService
             }
         }
 
+        // Proteger coherencia con Seguridad -> Usuarios: no retirar el rol EMPLEADO mientras tenga usuario ACTIVO
+        $rolesAnteriores = $this->extraerRolesActivos($actual['roles_detalle'] ?? []);
+        if (in_array('EMPLEADO', $rolesAnteriores, true) && !in_array('EMPLEADO', $data['roles'], true)) {
+            $usuarioActivo = $this->repository->buscarUsuarioActivoVinculado($id, $empresaId);
+            if ($usuarioActivo !== null) {
+                $msg = sprintf(
+                    'No puedes desactivar el rol Empleado porque este tercero tiene la cuenta de usuario "%s" activa. Desactívala primero en Seguridad → Usuarios.',
+                    $usuarioActivo['usuario']
+                );
+                return [
+                    'ok'      => false,
+                    'message' => $msg,
+                    'errors'  => ['roles' => $msg],
+                    'data'    => [],
+                ];
+            }
+        }
+
         $duplicado = $this->repository->buscarPorDocumento(
             $empresaId,
             (string) $data['tipo_documento'],
@@ -196,6 +215,21 @@ class TerceroService
             'data'    => [
                 'id'                  => $nuevoId,
                 'posible_relacionado' => $relacionado !== null ? $this->resumirRelacionado($relacionado) : null,
+                'tercero'             => [
+                    'id'               => $nuevoId,
+                    'tipo_persona'     => (string) $data['tipo_persona'],
+                    'tipo_documento'   => (string) $data['tipo_documento'],
+                    'numero_documento' => (string) $data['numero_documento'],
+                    'nombres'          => (string) ($data['nombres'] ?? ''),
+                    'apellido_paterno' => (string) ($data['apellido_paterno'] ?? ''),
+                    'apellido_materno' => (string) ($data['apellido_materno'] ?? ''),
+                    'nombre_completo'  => (string) $data['nombre_completo'],
+                    'correo'           => (string) ($data['correo'] ?? ''),
+                    'telefono'         => (string) ($data['telefono'] ?? ''),
+                    'origen_datos'     => (string) $data['origen_datos'],
+                    'roles'            => $data['roles'],
+                    'estado'           => 'ACTIVO',
+                ],
             ],
         ];
     }
@@ -252,6 +286,24 @@ class TerceroService
                     'ok'      => false,
                     'message' => 'La sucursal de referencia seleccionada no pertenece a la empresa actual.',
                     'errors'  => ['sucursal_id' => 'Sucursal no válida para esta empresa.'],
+                    'data'    => [],
+                ];
+            }
+        }
+
+        // Proteger coherencia con Seguridad -> Usuarios: no retirar el rol EMPLEADO mientras tenga usuario ACTIVO
+        $rolesAnteriores = $this->extraerRolesActivos($actual['roles_detalle'] ?? []);
+        if (in_array('EMPLEADO', $rolesAnteriores, true) && !in_array('EMPLEADO', $data['roles'], true)) {
+            $usuarioActivo = $this->repository->buscarUsuarioActivoVinculado($id, $empresaId);
+            if ($usuarioActivo !== null) {
+                $msg = sprintf(
+                    'No puedes desactivar el rol Empleado porque este tercero tiene la cuenta de usuario "%s" activa. Desactívala primero en Seguridad → Usuarios.',
+                    $usuarioActivo['usuario']
+                );
+                return [
+                    'ok'      => false,
+                    'message' => $msg,
+                    'errors'  => ['roles' => $msg],
                     'data'    => [],
                 ];
             }
@@ -368,6 +420,20 @@ class TerceroService
             ];
         }
 
+        if ($nuevoEstado === 'INACTIVO') {
+            $usuarioActivo = $this->repository->buscarUsuarioActivoVinculado($id, $empresaId);
+            if ($usuarioActivo !== null) {
+                return [
+                    'ok'      => false,
+                    'message' => sprintf(
+                        'No puedes desactivar este tercero mientras tenga la cuenta de usuario "%s" activa. Desactiva primero su acceso en Seguridad → Usuarios.',
+                        $usuarioActivo['usuario']
+                    ),
+                    'data'    => [],
+                ];
+            }
+        }
+
         if ($nuevoEstado === 'ACTIVO') {
             $rolesActivos = $this->extraerRolesActivos($actual['roles_detalle'] ?? []);
             if (empty($rolesActivos)) {
@@ -451,6 +517,7 @@ class TerceroService
         $this->pdo->beginTransaction();
         try {
             $this->repository->eliminarLogico($id, $empresaId, $docArchivado, $actorId);
+            (new EmpleadoPerfilRepository($this->pdo))->archivarPorTercero($id, $empresaId, $actorId);
             $this->pdo->commit();
         } catch (Throwable $e) {
             if ($this->pdo->inTransaction()) {
@@ -513,7 +580,9 @@ class TerceroService
             }
         }
 
-        $refs = $this->repository->contarReferenciasTotales($id);
+        $referenciasTotal = array_key_exists('referencias_total', $row)
+            ? (int) $row['referencias_total']
+            : $this->repository->contarReferenciasTotales($id)['total'];
 
         return [
             'id'                     => $id,
@@ -544,7 +613,7 @@ class TerceroService
             'estado'                 => (string) $row['estado'],
             'roles'                  => $rolesActivos,
             'roles_inactivos'        => $rolesInactivos,
-            'referencias_total'      => $refs['total'],
+            'referencias_total'      => $referenciasTotal,
         ];
     }
 
