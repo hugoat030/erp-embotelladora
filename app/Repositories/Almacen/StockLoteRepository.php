@@ -136,6 +136,140 @@ class StockLoteRepository extends BaseRepository
     }
 
     /**
+     * Carga en una sola consulta los lotes activos (FEFO) para los pares (almacen_id, item_id) de una página.
+     *
+     * @param array<int, array{almacen_id: int, item_id: int}> $pares
+     * @return array<string, array<int, array<string, mixed>>> Mapa indexado por "almacenId:itemId"
+     */
+    public function listarLotesActivosBatch(int $empresaId, array $pares): array
+    {
+        if (empty($pares)) {
+            return [];
+        }
+
+        $conds = [];
+        $params = [
+            'empresa_id' => $empresaId,
+            'hoy'        => date('Y-m-d'),
+        ];
+        $vistos = [];
+        $i = 0;
+
+        foreach ($pares as $par) {
+            $aId = (int) ($par['almacen_id'] ?? 0);
+            $iId = (int) ($par['item_id'] ?? 0);
+            if ($aId <= 0 || $iId <= 0) {
+                continue;
+            }
+            $clave = $aId . ':' . $iId;
+            if (isset($vistos[$clave])) {
+                continue;
+            }
+            $vistos[$clave] = true;
+            $conds[] = "(sl.almacen_id = :a_{$i} AND sl.item_id = :i_{$i})";
+            $params["a_{$i}"] = $aId;
+            $params["i_{$i}"] = $iId;
+            $i++;
+        }
+
+        if (empty($conds)) {
+            return [];
+        }
+
+        $sql = sprintf(
+            'SELECT
+                sl.almacen_id,
+                sl.item_id,
+                sl.lote_codigo,
+                sl.fecha_vencimiento,
+                sl.stock_actual,
+                sl.ultimo_movimiento_at,
+                CASE
+                    WHEN sl.fecha_vencimiento IS NULL THEN NULL
+                    ELSE DATEDIFF(sl.fecha_vencimiento, :hoy)
+                END AS dias_restantes
+             FROM stock_lotes sl
+             WHERE sl.empresa_id = :empresa_id
+               AND sl.stock_actual > 0
+               AND (%s)
+             ORDER BY
+                sl.fecha_vencimiento IS NULL ASC,
+                sl.fecha_vencimiento ASC,
+                sl.lote_codigo ASC',
+            implode(' OR ', $conds)
+        );
+
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute($params);
+
+        $agrupado = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $clave = ((int) $row['almacen_id']) . ':' . ((int) $row['item_id']);
+            $agrupado[$clave][] = $row;
+        }
+
+        return $agrupado;
+    }
+
+    /**
+     * Resumen global de caducidad (FEFO) sobre almacenes permitidos (solo lotes con stock > 0).
+     *
+     * @param array<int, int> $almacenesPermitidosIds
+     * @return array{total_activos: int, vencidos: int, por_vencer: int, vigentes: int, en_cuarentena: int}
+     */
+    public function obtenerResumenCaducidad(
+        int $empresaId,
+        array $almacenesPermitidosIds,
+        int $almacenFiltro = 0,
+        int $diasAlerta = self::DIAS_ALERTA_POR_VENCER
+    ): array {
+        if (empty($almacenesPermitidosIds)) {
+            return ['total_activos' => 0, 'vencidos' => 0, 'por_vencer' => 0, 'vigentes' => 0, 'en_cuarentena' => 0];
+        }
+
+        $hoy = date('Y-m-d');
+        $fechaLimite = date('Y-m-d', strtotime('+' . max(1, $diasAlerta) . ' days'));
+        [$rInSql, $rInParams] = $this->construirIn($almacenesPermitidosIds, 'res_cad_');
+
+        $resWhere = "sl.empresa_id = :r_emp AND sl.stock_actual > 0 AND i.deleted_at IS NULL AND a.deleted_at IS NULL AND sl.almacen_id IN ({$rInSql})";
+        $resParams = array_merge([
+            'r_emp'  => $empresaId,
+            'r_hoy1' => $hoy,
+            'r_hoy2' => $hoy,
+            'r_lim1' => $fechaLimite,
+            'r_lim2' => $fechaLimite,
+        ], $rInParams);
+
+        if ($almacenFiltro > 0 && in_array($almacenFiltro, $almacenesPermitidosIds, true)) {
+            $resWhere .= ' AND sl.almacen_id = :r_alm_f';
+            $resParams['r_alm_f'] = $almacenFiltro;
+        }
+
+        $stmtRes = $this->pdo->prepare(
+            "SELECT
+                COUNT(*) AS total_activos,
+                SUM(CASE WHEN a.tipo_industrial = 'MERMA_CUARENTENA' THEN 1 ELSE 0 END) AS en_cuarentena,
+                SUM(CASE WHEN a.tipo_industrial <> 'MERMA_CUARENTENA' AND sl.fecha_vencimiento IS NOT NULL AND sl.fecha_vencimiento < :r_hoy1 THEN 1 ELSE 0 END) AS vencidos,
+                SUM(CASE WHEN a.tipo_industrial <> 'MERMA_CUARENTENA' AND sl.fecha_vencimiento IS NOT NULL AND sl.fecha_vencimiento >= :r_hoy2 AND sl.fecha_vencimiento <= :r_lim1 THEN 1 ELSE 0 END) AS por_vencer,
+                SUM(CASE WHEN a.tipo_industrial <> 'MERMA_CUARENTENA' AND (sl.fecha_vencimiento IS NULL OR sl.fecha_vencimiento > :r_lim2) THEN 1 ELSE 0 END) AS vigentes
+             FROM stock_lotes sl
+             INNER JOIN items i ON i.id = sl.item_id
+             INNER JOIN almacenes a ON a.id = sl.almacen_id
+             WHERE {$resWhere}"
+        );
+        $stmtRes->execute($resParams);
+        $r = $stmtRes->fetch(PDO::FETCH_ASSOC) ?: [];
+
+        return [
+            'total_activos' => (int) ($r['total_activos'] ?? 0),
+            'vencidos'      => (int) ($r['vencidos'] ?? 0),
+            'por_vencer'    => (int) ($r['por_vencer'] ?? 0),
+            'vigentes'      => (int) ($r['vigentes'] ?? 0),
+            'en_cuarentena' => (int) ($r['en_cuarentena'] ?? 0),
+        ];
+    }
+
+    /**
      * Contadores independientes de caducidad (vencidos y por vencer) fuera de almacenes de cuarentena.
      *
      * @param array<int, int> $almacenesPermitidosIds

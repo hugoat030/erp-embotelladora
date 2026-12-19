@@ -9,6 +9,7 @@ use App\Core\View;
 use App\Repositories\Almacen\ItemCategoriaRepository;
 use App\Repositories\Almacen\UnidadMedidaRepository;
 use App\Services\Almacen\ItemService;
+use App\Services\Almacen\UnidadMedidaService;
 use App\Validators\Almacen\ItemValidator;
 use Throwable;
 
@@ -27,6 +28,7 @@ class ItemController
             'tiposItem'         => ItemService::TIPO_ITEM_META,
             'unidadesActivas'   => (new UnidadMedidaRepository())->listarActivas($empresaId),
             'categoriasActivas' => (new ItemCategoriaRepository())->listarActivas($empresaId),
+            'sunatSugeridos'    => UnidadMedidaService::SUNAT_SUGERIDOS,
             'pageStyles'        => ['/assets/css/almacen/almacen.css'],
             'pageScripts'       => ['/assets/js/almacen/items.js'],
         ]);

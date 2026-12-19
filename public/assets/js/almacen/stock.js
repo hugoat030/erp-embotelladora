@@ -1,5 +1,5 @@
 /**
- * Módulo Almacén — Stock en Tiempo Real y Alertas de Mínimo.
+ * Módulo Almacén — Stock en Tiempo Real Unificado con Lotes y Caducidad (FEFO).
  */
 import { formatDateTimeUi, formatDateUi, formatMoneyPen, formatQty, formatUnitCostPen } from '../core/formatters.js';
 import { renderIcon } from '../core/icons.js';
@@ -18,6 +18,13 @@ if (rootEl) {
     const kpiValor = document.getElementById('kpiStockValor');
     const kpiToneladas = document.getElementById('kpiStockToneladas');
 
+    const kpiLotesActivos = document.getElementById('kpiLotesActivos');
+    const kpiLotesVencidos = document.getElementById('kpiLotesVencidos');
+    const kpiLotesPorVencer = document.getElementById('kpiLotesPorVencer');
+    const kpiLotesVigentes = document.getElementById('kpiLotesVigentes');
+    const kpiLotesCuarentena = document.getElementById('kpiLotesCuarentena');
+    const lotesResumenBar = document.getElementById('stockLotesResumenBar');
+
     const tbody = document.getElementById('stockTableBody');
     const tableWrapper = document.getElementById('stockTableWrapper');
     const stateEl = document.getElementById('stockTableState');
@@ -26,43 +33,11 @@ if (rootEl) {
     const perPageSelect = document.getElementById('stockPerPage');
     const searchInput = document.getElementById('stockSearch');
     const filterAlmacen = document.getElementById('stockFilterAlmacen');
-    const filterTipoIndustrial = document.getElementById('stockFilterTipoIndustrial');
     const filterTipo = document.getElementById('stockFilterTipo');
     const filterNivel = document.getElementById('stockFilterNivel');
     const btnLimpiar = document.getElementById('btnLimpiarFiltrosStock');
     const btnExcel = document.getElementById('btnExportStockExcel');
     const btnPdf = document.getElementById('btnExportStockPdf');
-
-    // Pestaña consolidada por ítem (multi-almacén)
-    const tabConsBtn = document.getElementById('tabStockConsolidadoBtn');
-    const consTbody = document.getElementById('stockConsTableBody');
-    const consTableWrapper = document.getElementById('stockConsTableWrapper');
-    const consStateEl = document.getElementById('stockConsTableState');
-    const consSummaryEl = document.getElementById('stockConsSummary');
-    const consPaginationEl = document.getElementById('stockConsPagination');
-    const consPerPageSelect = document.getElementById('stockConsPerPage');
-    const consSearchInput = document.getElementById('stockConsSearch');
-    const consFilterTipoInd = document.getElementById('stockConsFilterTipoIndustrial');
-    const consFilterTipo = document.getElementById('stockConsFilterTipo');
-    const consBtnLimpiar = document.getElementById('btnLimpiarFiltrosStockCons');
-
-    // Pestaña Lotes y caducidad (FEFO)
-    const tabLotesBtn = document.getElementById('tabStockLotesBtn');
-    const lotesTbody = document.getElementById('stockLotesTableBody');
-    const lotesTableWrapper = document.getElementById('stockLotesTableWrapper');
-    const lotesStateEl = document.getElementById('stockLotesTableState');
-    const lotesSummaryEl = document.getElementById('stockLotesSummary');
-    const lotesPaginationEl = document.getElementById('stockLotesPagination');
-    const lotesPerPageSelect = document.getElementById('stockLotesPerPage');
-    const lotesSearchInput = document.getElementById('stockLotesSearch');
-    const lotesFilterAlmacen = document.getElementById('stockLotesFilterAlmacen');
-    const lotesFilterEstado = document.getElementById('stockLotesFilterEstado');
-    const lotesBtnLimpiar = document.getElementById('btnLimpiarFiltrosStockLotes');
-    const kpiLotesActivos = document.getElementById('kpiLotesActivos');
-    const kpiLotesVencidos = document.getElementById('kpiLotesVencidos');
-    const kpiLotesPorVencer = document.getElementById('kpiLotesPorVencer');
-    const kpiLotesVigentes = document.getElementById('kpiLotesVigentes');
-    const kpiLotesCuarentena = document.getElementById('kpiLotesCuarentena');
 
     const BADGE_MAP = Object.freeze({
         success: 'erp-badge-success',
@@ -72,10 +47,114 @@ if (rootEl) {
         secondary: 'bg-light text-secondary border',
     });
 
+    const rowLotsMap = new Map();
+
     createSearchSelect(filterAlmacen, {
         placeholder: 'Todos los almacenes permitidos',
         wrapperClass: 'erp-ts-filter',
     });
+
+    function renderLoteBadge(lote) {
+        const badgeCls = BADGE_MAP[lote.estado_badge] ?? 'erp-badge-info';
+        const vencTxt = lote.fecha_vencimiento ? formatDateUi(lote.fecha_vencimiento) : 'Sin venc.';
+        const diasTxt = lote.dias_restantes !== null && lote.dias_restantes !== undefined
+            ? (lote.dias_restantes < 0
+                ? ` · ${Math.abs(lote.dias_restantes)}d venc.`
+                : ` · ${lote.dias_restantes}d`)
+            : '';
+        return `<span class="badge ${badgeCls}" title="${escapeHtml(lote.estado_etiqueta)}">${escapeHtml(vencTxt)}${escapeHtml(diasTxt)}</span>`;
+    }
+
+    function renderColumnaLotes(item, rowKey) {
+        const lotes = Array.isArray(item.lotes) ? item.lotes : [];
+        if (lotes.length === 0) {
+            return item.controla_lote
+                ? '<span class="small text-muted">Sin lotes activos</span>'
+                : '<span class="small text-muted">—</span>';
+        }
+
+        const primero = lotes[0];
+        const extraCount = lotes.length - 1;
+        const extraBtn = extraCount > 0
+            ? `<button type="button" class="btn btn-sm btn-outline-secondary py-0 px-1 erp-mono ms-1" style="font-size: 0.7rem;" data-toggle-lotes="${escapeHtml(rowKey)}" aria-expanded="false" title="Ver los ${lotes.length} lotes activos (FEFO)">+${extraCount} ${extraCount === 1 ? 'lote' : 'lotes'}</button>`
+            : '';
+
+        return `
+            <div class="d-flex flex-wrap align-items-center gap-1">
+                <span class="small erp-mono fw-semibold text-dark text-nowrap">${renderIcon('lote', 'me-1 text-secondary')}${escapeHtml(primero.lote_codigo)}</span>
+                ${extraBtn}
+            </div>
+            <div class="mt-1">${renderLoteBadge(primero)}</div>
+        `;
+    }
+
+    function construirSubfilaLotes(rowKey) {
+        const info = rowLotsMap.get(rowKey);
+        if (!info || !Array.isArray(info.lotes) || info.lotes.length === 0) return null;
+
+        const filasHtml = info.lotes.map((l) => {
+            const badgeCls = BADGE_MAP[l.estado_badge] ?? 'erp-badge-info';
+            const iconKey = l.estado_caducidad === 'VIGENTE'
+                ? 'activo'
+                : (l.estado_caducidad === 'POR_VENCER'
+                    ? 'alerta_stock'
+                    : (l.estado_caducidad === 'VENCIDO' ? 'error' : 'info'));
+            const vencTxt = l.fecha_vencimiento ? formatDateUi(l.fecha_vencimiento) : 'Sin fecha';
+            const diasTxt = l.dias_restantes !== null && l.dias_restantes !== undefined
+                ? (l.dias_restantes < 0
+                    ? `<span class="text-danger fw-semibold">(${Math.abs(l.dias_restantes)}d vencido)</span>`
+                    : `<span class="text-secondary">(${l.dias_restantes}d)</span>`)
+                : '';
+
+            return `
+                <tr>
+                    <td class="erp-mono fw-semibold text-dark">${renderIcon('lote', 'me-1 text-secondary')}${escapeHtml(l.lote_codigo)}</td>
+                    <td class="small erp-mono text-nowrap">${escapeHtml(vencTxt)} ${diasTxt}</td>
+                    <td class="text-end erp-mono fw-bold text-dark">${formatQty(l.stock_actual)} <span class="small fw-normal text-muted">${escapeHtml(info.unidadAbrev)}</span></td>
+                    <td class="text-center"><span class="badge ${badgeCls}">${renderIcon(iconKey, 'me-1')}${escapeHtml(l.estado_etiqueta)}</span></td>
+                    <td class="small erp-mono text-secondary text-nowrap">${escapeHtml(formatDateTimeUi(l.ultimo_movimiento_at))}</td>
+                </tr>
+            `;
+        }).join('');
+
+        const tr = document.createElement('tr');
+        tr.dataset.lotesDetailFor = rowKey;
+        tr.className = 'table-light';
+        tr.innerHTML = `
+            <td colspan="10" class="py-2 px-3">
+                <div class="small fw-semibold text-secondary mb-1">
+                    ${renderIcon('lote', 'me-1 text-primary')}Desglose de lotes activos (orden FEFO) — <span class="erp-mono text-primary">${escapeHtml(info.sku)}</span> · ${escapeHtml(info.almacenNombre)}
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0 bg-white border rounded">
+                        <thead class="table-light small">
+                            <tr>
+                                <th>Lote</th>
+                                <th>Vencimiento (FEFO)</th>
+                                <th class="text-end">Stock lote</th>
+                                <th class="text-center">Estado caducidad</th>
+                                <th>Últ. movimiento</th>
+                            </tr>
+                        </thead>
+                        <tbody>${filasHtml}</tbody>
+                    </table>
+                </div>
+            </td>
+        `;
+        return tr;
+    }
+
+    // Permitir abrir directamente con filtro de caducidad desde el Dashboard (/almacen/stock?tab=lotes o ?nivel=...)
+    const urlParams = new URLSearchParams(window.location.search);
+    const initialNivel = urlParams.get('nivel');
+    const initialTab = urlParams.get('tab');
+    if (filterNivel) {
+        if (initialNivel && filterNivel.querySelector(`option[value="${initialNivel}"]`)) {
+            filterNivel.value = initialNivel;
+        } else if (initialTab === 'lotes') {
+            filterNivel.value = 'LOTE_ALERTA';
+        }
+    }
 
     const tabla = createServerTable({
         endpoint: `${baseUrl}/almacen/stock/listar`,
@@ -89,13 +168,23 @@ if (rootEl) {
         clearFiltersBtn: btnLimpiar,
         extraFilters: [
             { name: 'almacen_id', element: filterAlmacen },
-            { name: 'tipo_industrial', element: filterTipoIndustrial },
             { name: 'tipo_item', element: filterTipo },
             { name: 'nivel', element: filterNivel },
         ],
         emptyTitle: 'Sin saldos registrados',
-        emptyMessage: 'Los saldos aparecerán automáticamente al registrar movimientos de entrada en el Kardex.',
-        onLoaded: ({ data }) => {
+        emptyMessage: 'Los saldos y lotes aparecerán automáticamente al registrar movimientos de entrada en el Kardex.',
+        onLoaded: ({ items, data }) => {
+            rowLotsMap.clear();
+            items.forEach((item) => {
+                const key = `${item.almacen_id}:${item.item_id}`;
+                rowLotsMap.set(key, {
+                    sku: item.sku,
+                    almacenNombre: item.almacen_nombre,
+                    unidadAbrev: item.unidad_abrev,
+                    lotes: Array.isArray(item.lotes) ? item.lotes : [],
+                });
+            });
+
             const r = data?.resumen ?? {};
             if (kpiConStock) kpiConStock.textContent = String(r.con_stock ?? 0);
             if (kpiRegistros) kpiRegistros.textContent = `${Number(r.registros ?? 0)} registros totales`;
@@ -107,8 +196,16 @@ if (rootEl) {
                 const ton = Number(r.toneladas_total ?? 0);
                 kpiToneladas.textContent = `${ton.toFixed(3)} t (${formatQty(kg)} kg)`;
             }
+
+            const rl = data?.resumen_lotes ?? {};
+            if (kpiLotesActivos) kpiLotesActivos.textContent = String(rl.total_activos ?? 0);
+            if (kpiLotesVencidos) kpiLotesVencidos.textContent = String(rl.vencidos ?? 0);
+            if (kpiLotesPorVencer) kpiLotesPorVencer.textContent = String(rl.por_vencer ?? 0);
+            if (kpiLotesVigentes) kpiLotesVigentes.textContent = String(rl.vigentes ?? 0);
+            if (kpiLotesCuarentena) kpiLotesCuarentena.textContent = String(rl.en_cuarentena ?? 0);
         },
         renderRow: (item) => {
+            const rowKey = `${item.almacen_id}:${item.item_id}`;
             const badgeCls = BADGE_MAP[item.nivel_badge] ?? 'erp-badge-info';
             const almBadgeCls = BADGE_MAP[item.almacen_tipo_badge] ?? 'erp-badge-info';
             const iconKey = item.nivel === 'SALUDABLE'
@@ -118,7 +215,7 @@ if (rootEl) {
                     : (item.nivel === 'AGOTADO' ? 'inactivo' : 'info'));
 
             return `
-                <tr>
+                <tr data-stock-row="${escapeHtml(rowKey)}">
                     <td>
                         <div class="fw-semibold text-dark small">${escapeHtml(item.almacen_nombre)}</div>
                         <div class="d-flex flex-wrap align-items-center gap-1 mt-1">
@@ -131,6 +228,7 @@ if (rootEl) {
                         <div class="fw-semibold text-dark">${escapeHtml(item.item_nombre)}</div>
                         <div class="small text-secondary">${escapeHtml(item.tipo_etiqueta)}</div>
                     </td>
+                    <td>${renderColumnaLotes(item, rowKey)}</td>
                     <td class="text-end erp-mono fw-bold ${item.nivel === 'AGOTADO' ? 'text-danger' : (item.nivel === 'MINIMO' ? 'text-warning' : 'text-dark')}">
                         <div>${formatQty(item.stock_actual)} <span class="small fw-normal text-muted">${escapeHtml(item.unidad_abrev)}</span></div>
                         ${Number(item.peso_total_kg ?? 0) > 0 ? `<div class="small fw-normal text-secondary">${formatQty(item.peso_total_kg)} kg (${Number(item.toneladas ?? 0).toFixed(3)} t)</div>` : ''}
@@ -147,153 +245,43 @@ if (rootEl) {
         },
     });
 
+    tbody?.addEventListener('click', (event) => {
+        const btn = event.target.closest('button[data-toggle-lotes]');
+        if (!btn) return;
+        const rowKey = btn.dataset.toggleLotes;
+        const mainRow = btn.closest('tr');
+        if (!rowKey || !mainRow) return;
+
+        const existing = tbody.querySelector(`tr[data-lotes-detail-for="${CSS.escape(rowKey)}"]`);
+        if (existing) {
+            existing.remove();
+            btn.setAttribute('aria-expanded', 'false');
+            return;
+        }
+
+        const subRow = construirSubfilaLotes(rowKey);
+        if (subRow) {
+            mainRow.insertAdjacentElement('afterend', subRow);
+            btn.setAttribute('aria-expanded', 'true');
+        }
+    });
+
+    lotesResumenBar?.addEventListener('click', (event) => {
+        const btn = event.target.closest('button[data-quick-nivel]');
+        if (!btn || !filterNivel) return;
+        const val = btn.dataset.quickNivel || '';
+        filterNivel.value = filterNivel.value === val ? '' : val;
+        filterNivel.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+
     function construirQueryExport() {
         const params = new URLSearchParams();
         const q = searchInput?.value?.trim() ?? '';
         if (q) params.set('q', q);
         if (filterAlmacen?.value) params.set('almacen_id', filterAlmacen.value);
-        if (filterTipoIndustrial?.value) params.set('tipo_industrial', filterTipoIndustrial.value);
         if (filterTipo?.value) params.set('tipo_item', filterTipo.value);
         if (filterNivel?.value) params.set('nivel', filterNivel.value);
         return params.toString();
-    }
-
-    let consLoaded = false;
-    const tablaConsolidado = consTbody ? createServerTable({
-        endpoint: `${baseUrl}/almacen/stock/consolidado`,
-        tbody: consTbody,
-        tableWrapper: consTableWrapper,
-        stateEl: consStateEl,
-        summaryEl: consSummaryEl,
-        paginationEl: consPaginationEl,
-        perPageSelect: consPerPageSelect,
-        searchInput: consSearchInput,
-        clearFiltersBtn: consBtnLimpiar,
-        extraFilters: [
-            { name: 'tipo_industrial', element: consFilterTipoInd },
-            { name: 'tipo_item', element: consFilterTipo },
-        ],
-        emptyTitle: 'Sin ítems con saldo',
-        emptyMessage: 'Cuando existan saldos en uno o más almacenes permitidos aparecerá aquí el desglose consolidado.',
-        renderRow: (item) => {
-            const chips = (Array.isArray(item.desglose) ? item.desglose : []).map((d) => {
-                const zeroCls = Number(d.stock_actual) <= 0 ? ' text-danger' : ' text-dark';
-                return `
-                    <span class="erp-alm-pill-flag" title="${escapeHtml(d.almacen_nombre)} (${escapeHtml(d.almacen_tipo_etiqueta || '')})">
-                        ${renderIcon('almacenes')}
-                        <span>${escapeHtml(d.almacen_nombre)}:</span>
-                        <strong class="erp-mono${zeroCls}">${formatQty(d.stock_actual)}</strong>
-                    </span>
-                `;
-            }).join('');
-
-            return `
-                <tr>
-                    <td class="erp-mono fw-semibold text-primary text-nowrap">${escapeHtml(item.sku)}</td>
-                    <td>
-                        <div class="fw-semibold text-dark">${escapeHtml(item.item_nombre)}</div>
-                        <div class="small text-secondary">${escapeHtml(item.tipo_etiqueta)}</div>
-                    </td>
-                    <td>
-                        <div class="d-flex flex-wrap gap-1">${chips || '<span class="small text-muted">—</span>'}</div>
-                    </td>
-                    <td class="text-end erp-mono fw-bold ${item.nivel === 'AGOTADO' ? 'text-danger' : (item.nivel === 'MINIMO' ? 'text-warning' : 'text-dark')}">
-                        <div>${formatQty(item.stock_total)} <span class="small fw-normal text-muted">${escapeHtml(item.unidad_abrev)}</span></div>
-                        ${Number(item.peso_total_kg ?? 0) > 0 ? `<div class="small fw-normal text-secondary">${formatQty(item.peso_total_kg)} kg (${Number(item.toneladas ?? 0).toFixed(3)} t)</div>` : ''}
-                    </td>
-                    <td class="text-end erp-mono fw-semibold text-dark">${formatMoneyPen(item.valor_total)}</td>
-                    <td class="small erp-mono text-secondary text-nowrap">${escapeHtml(formatDateTimeUi(item.ultimo_movimiento_at))}</td>
-                </tr>
-            `;
-        },
-    }) : null;
-
-    tabConsBtn?.addEventListener('shown.bs.tab', () => {
-        if (!consLoaded && tablaConsolidado) {
-            consLoaded = true;
-            tablaConsolidado.load();
-        }
-    });
-
-    if (lotesFilterAlmacen) {
-        createSearchSelect(lotesFilterAlmacen, {
-            placeholder: 'Todos los almacenes permitidos',
-            wrapperClass: 'erp-ts-filter',
-        });
-    }
-
-    let lotesLoaded = false;
-    const tablaLotes = lotesTbody ? createServerTable({
-        endpoint: `${baseUrl}/almacen/stock/lotes`,
-        tbody: lotesTbody,
-        tableWrapper: lotesTableWrapper,
-        stateEl: lotesStateEl,
-        summaryEl: lotesSummaryEl,
-        paginationEl: lotesPaginationEl,
-        perPageSelect: lotesPerPageSelect,
-        searchInput: lotesSearchInput,
-        clearFiltersBtn: lotesBtnLimpiar,
-        extraFilters: [
-            { name: 'almacen_id', element: lotesFilterAlmacen },
-            { name: 'estado_caducidad', element: lotesFilterEstado },
-        ],
-        emptyTitle: 'Sin lotes con saldo activo',
-        emptyMessage: 'Los lotes aparecen aquí automáticamente al ingresar ítems con "Controla lote / vencimiento" activo en el Kardex.',
-        onLoaded: ({ data }) => {
-            const r = data?.resumen ?? {};
-            if (kpiLotesActivos) kpiLotesActivos.textContent = String(r.total_activos ?? 0);
-            if (kpiLotesVencidos) kpiLotesVencidos.textContent = String(r.vencidos ?? 0);
-            if (kpiLotesPorVencer) kpiLotesPorVencer.textContent = String(r.por_vencer ?? 0);
-            if (kpiLotesVigentes) kpiLotesVigentes.textContent = String(r.vigentes ?? 0);
-            if (kpiLotesCuarentena) kpiLotesCuarentena.textContent = String(r.en_cuarentena ?? 0);
-        },
-        renderRow: (l) => {
-            const badgeCls = BADGE_MAP[l.estado_badge] ?? 'erp-badge-info';
-            const iconKey = l.estado_caducidad === 'VIGENTE'
-                ? 'activo'
-                : (l.estado_caducidad === 'POR_VENCER'
-                    ? 'alerta_stock'
-                    : (l.estado_caducidad === 'VENCIDO' ? 'error' : 'info'));
-            const vencTxt = l.fecha_vencimiento ? formatDateUi(l.fecha_vencimiento) : 'Sin fecha';
-            const diasTxt = l.dias_restantes !== null && l.dias_restantes !== undefined
-                ? (l.dias_restantes < 0
-                    ? `<span class="text-danger fw-semibold">(${Math.abs(l.dias_restantes)}d vencido)</span>`
-                    : `<span class="text-secondary">(${l.dias_restantes}d)</span>`)
-                : '';
-
-            return `
-                <tr>
-                    <td>
-                        <div class="fw-semibold text-dark small">${escapeHtml(l.almacen_nombre)}</div>
-                        <div class="small erp-mono text-muted">${escapeHtml(l.almacen_codigo)} · ${escapeHtml(l.sucursal_nombre)}</div>
-                    </td>
-                    <td>
-                        <span class="erp-mono fw-semibold text-primary">${escapeHtml(l.sku)}</span>
-                        <div class="small text-dark">${escapeHtml(l.item_nombre)}</div>
-                    </td>
-                    <td class="erp-mono fw-semibold text-dark text-nowrap">${renderIcon('lote', 'me-1 text-secondary')}${escapeHtml(l.lote_codigo)}</td>
-                    <td class="small erp-mono text-nowrap">${escapeHtml(vencTxt)} ${diasTxt}</td>
-                    <td class="text-end erp-mono fw-bold text-dark">${formatQty(l.stock_actual)} <span class="small fw-normal text-muted">${escapeHtml(l.unidad_abrev)}</span></td>
-                    <td class="text-center">
-                        <span class="badge ${badgeCls}">${renderIcon(iconKey, 'me-1')}${escapeHtml(l.estado_etiqueta)}</span>
-                    </td>
-                    <td class="small erp-mono text-secondary text-nowrap">${escapeHtml(formatDateTimeUi(l.ultimo_movimiento_at))}</td>
-                </tr>
-            `;
-        },
-    }) : null;
-
-    tabLotesBtn?.addEventListener('shown.bs.tab', () => {
-        if (!lotesLoaded && tablaLotes) {
-            lotesLoaded = true;
-            tablaLotes.load();
-        }
-    });
-
-    // Permitir abrir directamente la pestaña de lotes desde el Dashboard (/almacen/stock?tab=lotes)
-    const initialTab = new URLSearchParams(window.location.search).get('tab');
-    if (initialTab === 'lotes' && tabLotesBtn && window.bootstrap?.Tab) {
-        new window.bootstrap.Tab(tabLotesBtn).show();
     }
 
     btnExcel?.addEventListener('click', () => {

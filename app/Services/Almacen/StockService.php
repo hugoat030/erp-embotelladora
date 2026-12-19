@@ -57,6 +57,12 @@ class StockService
         }
 
         $res = $this->repository->paginar($empresaId, $idsPermitidos, $filtros, $page, $perPage);
+        $pares = array_map(static fn (array $r): array => [
+            'almacen_id' => (int) $r['almacen_id'],
+            'item_id'    => (int) $r['item_id'],
+        ], $res['items']);
+        $lotesBatch = $this->stockLoteRepo->listarLotesActivosBatch($empresaId, $pares);
+        $diasAlerta = StockLoteRepository::DIAS_ALERTA_POR_VENCER;
         $items = [];
 
         foreach ($res['items'] as $row) {
@@ -101,6 +107,38 @@ class StockService
                 : null;
             $pesoTotalKg = $pesoUnitKg !== null ? round($stockActual * $pesoUnitKg, 4) : 0.0;
 
+            $clavePar = ((int) $row['almacen_id']) . ':' . ((int) $row['item_id']);
+            $lotesFormateados = array_map(static function (array $l) use ($tipoAlm, $diasAlerta): array {
+                $dias = $l['dias_restantes'] !== null ? (int) $l['dias_restantes'] : null;
+                if ($tipoAlm === 'MERMA_CUARENTENA') {
+                    $est = 'CUARENTENA';
+                    $etq = 'En cuarentena';
+                    $badge = 'info';
+                } elseif ($dias !== null && $dias < 0) {
+                    $est = 'VENCIDO';
+                    $etq = 'Vencido';
+                    $badge = 'danger';
+                } elseif ($dias !== null && $dias <= $diasAlerta) {
+                    $est = 'POR_VENCER';
+                    $etq = $dias === 0 ? 'Vence hoy' : sprintf('Vence en %dd', $dias);
+                    $badge = 'warning';
+                } else {
+                    $est = 'VIGENTE';
+                    $etq = $dias === null ? 'Sin fecha' : 'Vigente';
+                    $badge = 'success';
+                }
+                return [
+                    'lote_codigo'          => (string) $l['lote_codigo'],
+                    'fecha_vencimiento'    => $l['fecha_vencimiento'] !== null ? (string) $l['fecha_vencimiento'] : null,
+                    'dias_restantes'       => $dias,
+                    'stock_actual'         => (float) $l['stock_actual'],
+                    'estado_caducidad'     => $est,
+                    'estado_etiqueta'      => $etq,
+                    'estado_badge'         => $badge,
+                    'ultimo_movimiento_at' => $l['ultimo_movimiento_at'] !== null ? (string) $l['ultimo_movimiento_at'] : null,
+                ];
+            }, $lotesBatch[$clavePar] ?? []);
+
             $items[] = [
                 'id'                      => (int) $row['id'],
                 'almacen_id'              => (int) $row['almacen_id'],
@@ -115,6 +153,7 @@ class StockService
                 'item_nombre'             => (string) $row['item_nombre'],
                 'tipo_item'               => $tipo,
                 'tipo_etiqueta'           => $metaTipo['etiqueta'],
+                'controla_lote'           => (bool) ($row['controla_lote'] ?? false),
                 'es_envase_retornable'    => (bool) $row['es_envase_retornable'],
                 'unidad_codigo'           => (string) $row['unidad_codigo'],
                 'unidad_abrev'            => (string) $row['unidad_abrev'],
@@ -125,17 +164,26 @@ class StockService
                 'peso_unitario_kg'        => $pesoUnitKg,
                 'peso_total_kg'           => $pesoTotalKg,
                 'toneladas'               => round($pesoTotalKg / 1000, 4),
-                'ultimo_movimiento_at' => $row['ultimo_movimiento_at'] !== null ? (string) $row['ultimo_movimiento_at'] : null,
-                'nivel'                => $nivel,
-                'nivel_etiqueta'       => $nivelEtiqueta,
-                'nivel_badge'          => $nivelBadge,
+                'ultimo_movimiento_at'    => $row['ultimo_movimiento_at'] !== null ? (string) $row['ultimo_movimiento_at'] : null,
+                'nivel'                   => $nivel,
+                'nivel_etiqueta'          => $nivelEtiqueta,
+                'nivel_badge'             => $nivelBadge,
+                'lotes'                   => $lotesFormateados,
             ];
         }
 
+        $resumenLotes = $this->stockLoteRepo->obtenerResumenCaducidad(
+            $empresaId,
+            $idsPermitidos,
+            $almFiltro > 0 ? $almFiltro : 0,
+            $diasAlerta
+        );
+
         return [
-            'items'   => $items,
-            'meta'    => $res['meta'],
-            'resumen' => $res['resumen'],
+            'items'         => $items,
+            'meta'          => $res['meta'],
+            'resumen'       => $res['resumen'],
+            'resumen_lotes' => $resumenLotes,
         ];
     }
 

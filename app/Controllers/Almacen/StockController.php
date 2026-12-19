@@ -50,8 +50,9 @@ class StockController
         try {
             $res = (new StockService())->listarPaginado($empresaId, $usuarioId, $filtros, $page, $perPage);
             Response::json(true, 'Saldos de stock obtenidos correctamente.', [
-                'items'   => $res['items'],
-                'resumen' => $res['resumen'],
+                'items'         => $res['items'],
+                'resumen'       => $res['resumen'],
+                'resumen_lotes' => $res['resumen_lotes'],
             ], [], $res['meta']);
         } catch (Throwable $e) {
             $this->logError('Error al listar stock: ' . $e->getMessage());

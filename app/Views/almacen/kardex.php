@@ -51,12 +51,6 @@ $permisosUi = [
                     <span>PDF</span>
                 </button>
             <?php endif; ?>
-            <?php if ($puedeAjustar): ?>
-                <button type="button" class="btn btn-outline-warning d-inline-flex align-items-center gap-2" id="btnNuevaMermaLote" title="Registrar merma o rotura de varios ítems en un solo folio">
-                    <i class="<?= htmlspecialchars($icons['alerta_stock'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
-                    <span>Merma por lote</span>
-                </button>
-            <?php endif; ?>
             <?php if ($puedeCrear || $puedeAjustar): ?>
                 <button type="button" class="btn btn-primary d-inline-flex align-items-center gap-2" id="btnNuevoKardex">
                     <i class="<?= htmlspecialchars($icons['crear'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>

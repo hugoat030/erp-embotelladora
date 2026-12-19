@@ -36,7 +36,6 @@ if (rootEl) {
     const filterEstado = document.getElementById('kardexFilterEstado');
     const btnLimpiar = document.getElementById('btnLimpiarFiltrosKardex');
     const btnNuevo = document.getElementById('btnNuevoKardex');
-    const btnMermaLote = document.getElementById('btnNuevaMermaLote');
     const btnExcel = document.getElementById('btnExportKardexExcel');
     const btnPdf = document.getElementById('btnExportKardexPdf');
 
@@ -136,7 +135,7 @@ if (rootEl) {
         if (subtipoEl) subtipoEl.required = esAjuste;
         if (subtipoReq) subtipoReq.classList.toggle('d-none', !esAjuste);
 
-        // En salidas/transferencias el costo unitario lo fija el promedio ponderado
+        // En salidas/transferencias el costo unitario base lo fija el promedio ponderado
         lineasBody?.querySelectorAll('tr[data-kx-row]').forEach((tr) => {
             const costoInput = tr.querySelector('[data-kx-field="costo_unitario"]');
             if (costoInput) {
@@ -145,12 +144,6 @@ if (rootEl) {
                     costoInput.placeholder = 'Auto (Prom.)';
                 }
             }
-            if (!esOperacionEntrada()) {
-                tr.dataset.realBaseOpen = '0';
-                const realInp = tr.querySelector('[data-kx-field="cantidad_base_real"]');
-                if (realInp) realInp.value = '';
-            }
-            sincronizarControlBaseRealLinea(tr);
             if (esOperacionEntrada()) {
                 aplicarCostoSugeridoUnidad(tr, { force: false });
             }
@@ -182,8 +175,7 @@ if (rootEl) {
             if (!esOperacionEntrada()) {
                 const costoInp = tr.querySelector('[data-kx-field="costo_unitario"]');
                 if (costoInp) {
-                    const factor = Number(tr.querySelector('[data-kx-field="unidad_id"]')?.selectedOptions?.[0]?.dataset?.factor || 1);
-                    costoInp.value = (cp * factor).toFixed(4);
+                    costoInp.value = cp.toFixed(4);
                     recalcularTotales();
                 }
 
@@ -207,46 +199,20 @@ if (rootEl) {
         }
     }
 
-    function obtenerTerceroSeleccionadoId() {
-        return Number(selectTercero?.value || 0);
-    }
-
-    function resolverUnidadesLinea(itemOpt) {
-        if (!itemOpt) return [];
-        const baseList = Array.isArray(itemOpt.unidades) ? itemOpt.unidades : [];
-        const map = new Map();
-        baseList.forEach((u) => {
-            map.set(Number(u.unidad_id), { ...u });
-        });
-
-        const terceroId = obtenerTerceroSeleccionadoId();
-        const convProv = Array.isArray(itemOpt.conversiones_proveedor) ? itemOpt.conversiones_proveedor : [];
-        if (terceroId > 0) {
-            convProv.forEach((cp) => {
-                if (Number(cp.tercero_id) === terceroId) {
-                    map.set(Number(cp.unidad_id), { ...cp, es_base: false, origen: 'PROVEEDOR' });
-                }
-            });
-        }
-
-        return Array.from(map.values());
-    }
-
     function obtenerOpcionUnidadActiva(tr) {
         const selUnd = tr.querySelector('[data-kx-field="unidad_id"]');
         const opt = selUnd?.selectedOptions?.[0];
         if (!opt || !opt.value) return null;
+        const itemUndRaw = opt.dataset.itemUnidadId || '';
         return {
-            unidadId: Number(opt.value),
+            unidadId: Number(opt.dataset.unidadId || 0),
+            itemUnidadId: itemUndRaw !== '' ? Number(itemUndRaw) : null,
             factor: Number(opt.dataset.factor || 1),
             esBase: opt.dataset.esBase === '1',
-            esVariable: opt.dataset.esVariable === '1',
-            origen: opt.dataset.origen || 'BASE',
-            costoProv: opt.dataset.costoProv !== undefined && opt.dataset.costoProv !== '' ? Number(opt.dataset.costoProv) : null,
         };
     }
 
-    function poblarUnidadesLinea(tr, itemOpt, { preserveUnidadId = null } = {}) {
+    function poblarUnidadesLinea(tr, itemOpt) {
         const selUnd = tr.querySelector('[data-kx-field="unidad_id"]');
         if (!selUnd) return;
         selUnd.innerHTML = '';
@@ -254,147 +220,41 @@ if (rootEl) {
         if (!itemOpt) {
             selUnd.innerHTML = '<option value="">—</option>';
             selUnd.disabled = true;
-            tr.dataset.realBaseOpen = '0';
-            sincronizarControlBaseRealLinea(tr);
             return;
         }
 
-        const unidades = resolverUnidadesLinea(itemOpt);
+        const unidades = Array.isArray(itemOpt.unidades) ? itemOpt.unidades : [];
         unidades.forEach((u) => {
             const o = document.createElement('option');
-            o.value = String(u.unidad_id);
+            o.value = u.es_base ? 'BASE' : `CONV:${u.item_unidad_id}`;
+            o.dataset.unidadId = String(u.unidad_id);
+            o.dataset.itemUnidadId = u.item_unidad_id ? String(u.item_unidad_id) : '';
             o.dataset.factor = String(u.factor_conversion);
             o.dataset.esBase = u.es_base ? '1' : '0';
-            o.dataset.esVariable = u.es_factor_variable ? '1' : '0';
-            o.dataset.origen = String(u.origen || (u.es_base ? 'BASE' : 'ITEM'));
-            o.dataset.costoProv = u.costo_referencial_unidad !== null && u.costo_referencial_unidad !== undefined
-                ? String(u.costo_referencial_unidad)
-                : '';
 
             if (u.es_base) {
                 o.textContent = `${u.nombre} (${u.abreviatura})`;
+            } else if (u.etiqueta && String(u.etiqueta).trim() !== '') {
+                o.textContent = `${u.nombre} — ${u.etiqueta} (×${u.factor_conversion})`;
             } else {
-                const tags = [`×${u.factor_conversion}`];
-                if (u.origen === 'PROVEEDOR') tags.push('Prov.');
-                if (u.es_factor_variable) tags.push('Var.');
-                o.textContent = `${u.nombre} (${tags.join(' · ')})`;
+                o.textContent = `${u.nombre} (×${u.factor_conversion})`;
             }
             selUnd.appendChild(o);
         });
 
-        if (preserveUnidadId && unidades.some((u) => Number(u.unidad_id) === Number(preserveUnidadId))) {
-            selUnd.value = String(preserveUnidadId);
-        }
         selUnd.disabled = false;
-        sincronizarControlBaseRealLinea(tr);
     }
 
     function aplicarCostoSugeridoUnidad(tr, { force = false } = {}) {
         if (!esOperacionEntrada()) return;
         const costoInp = tr.querySelector('[data-kx-field="costo_unitario"]');
         const itemOpt = rowItemMeta.get(tr);
-        const und = obtenerOpcionUnidadActiva(tr);
-        if (!costoInp || !itemOpt || !und) return;
-
-        // Si el proveedor tiene costo referencial específico para esa unidad, aplicarlo salvo edición manual explícita
-        if (und.costoProv !== null && Number.isFinite(und.costoProv) && und.costoProv >= 0) {
-            if (force || tr.dataset.costoManual !== '1') {
-                costoInp.value = und.costoProv.toFixed(4);
-                tr.dataset.costoManual = '0';
-            }
-            return;
-        }
+        if (!costoInp || !itemOpt) return;
 
         const costoRefBase = Number(itemOpt.costo_referencial || 0);
-        if (costoRefBase > 0 && (force || tr.dataset.costoManual !== '1')) {
-            costoInp.value = (costoRefBase * und.factor).toFixed(4);
+        if (force || tr.dataset.costoManual !== '1') {
+            costoInp.value = costoRefBase.toFixed(4);
             tr.dataset.costoManual = '0';
-        }
-    }
-
-    function sincronizarControlBaseRealLinea(tr) {
-        const wrap = tr.querySelector('[data-kx-real-wrap]');
-        const toggleBtn = tr.querySelector('[data-toggle-real-base]');
-        const realInp = tr.querySelector('[data-kx-field="cantidad_base_real"]');
-        const und = obtenerOpcionUnidadActiva(tr);
-        const abrev = tr.dataset.unidadBaseAbrev || 'und';
-
-        if (!wrap || !realInp) return;
-
-        const habilitado = esOperacionEntrada() && und !== null && !und.esBase;
-        if (!habilitado) {
-            wrap.classList.add('d-none');
-            toggleBtn?.classList.add('d-none');
-            realInp.value = '';
-            return;
-        }
-
-        const mostrarInput = und.esVariable || tr.dataset.realBaseOpen === '1' || realInp.value.trim() !== '';
-        wrap.classList.toggle('d-none', !mostrarInput);
-        if (toggleBtn) {
-            toggleBtn.classList.toggle('d-none', mostrarInput);
-        }
-        const lblAbrev = wrap.querySelector('[data-kx-real-abrev]');
-        if (lblAbrev) lblAbrev.textContent = abrev;
-    }
-
-    function actualizarVistaPreviaLinea(tr) {
-        const previewEl = tr.querySelector('[data-kx-base-preview]');
-        const costoHintEl = tr.querySelector('[data-kx-costo-base-hint]');
-        const und = obtenerOpcionUnidadActiva(tr);
-        const abrev = tr.dataset.unidadBaseAbrev || 'und';
-        const cant = Number(tr.querySelector('[data-kx-field="cantidad"]')?.value || 0);
-        const costo = Number(tr.querySelector('[data-kx-field="costo_unitario"]')?.value || 0);
-        const realRaw = tr.querySelector('[data-kx-field="cantidad_base_real"]')?.value?.trim() ?? '';
-        const realNum = realRaw !== '' ? Number(realRaw) : NaN;
-
-        if (!und) {
-            if (previewEl) previewEl.innerHTML = '';
-            if (costoHintEl) costoHintEl.innerHTML = '';
-            return;
-        }
-
-        const cantTeorica = cant > 0 ? cant * und.factor : 0;
-        const usaReal = esOperacionEntrada() && !und.esBase && Number.isFinite(realNum) && realNum > 0;
-        const cantBaseEfectiva = usaReal ? realNum : cantTeorica;
-
-        if (previewEl) {
-            if (und.esBase) {
-                previewEl.innerHTML = '';
-            } else {
-                const badgeProv = und.origen === 'PROVEEDOR'
-                    ? '<span class="badge erp-badge-info me-1">Prov.</span>'
-                    : '';
-                const badgeVar = und.esVariable
-                    ? '<span class="badge erp-badge-warning me-1">Var.</span>'
-                    : '';
-
-                if (cant > 0) {
-                    const diff = cantBaseEfectiva - cantTeorica;
-                    const factorReal = cant > 0 ? cantBaseEfectiva / cant : und.factor;
-                    if (usaReal && Math.abs(diff) > 0.0001) {
-                        const signo = diff > 0 ? '+' : '';
-                        const pct = cantTeorica > 0 ? ((diff / cantTeorica) * 100).toFixed(1) : '0.0';
-                        previewEl.innerHTML = `${badgeProv}${badgeVar}<span class="text-warning fw-semibold erp-mono">Real: ${formatQty(cantBaseEfectiva)} ${escapeHtml(abrev)}</span> <span class="text-muted erp-mono">(×${factorReal.toFixed(2)} · ${signo}${formatQty(diff)} / ${signo}${pct}%)</span>`;
-                    } else {
-                        previewEl.innerHTML = `${badgeProv}${badgeVar}<span class="text-primary fw-semibold erp-mono">= ${formatQty(cantTeorica)} ${escapeHtml(abrev)}</span> <span class="text-muted erp-mono">(×${und.factor})</span>`;
-                    }
-                } else {
-                    previewEl.innerHTML = `${badgeProv}${badgeVar}<span class="text-muted erp-mono">1 = ${formatQty(und.factor)} ${escapeHtml(abrev)}</span>`;
-                }
-            }
-        }
-
-        if (costoHintEl) {
-            if (!und.esBase && cant > 0 && cantBaseEfectiva > 0 && costo > 0) {
-                const costoBase = (cant * costo) / cantBaseEfectiva;
-                const refProvTag = und.costoProv !== null && esOperacionEntrada() ? ' · Ref. prov.' : '';
-                costoHintEl.innerHTML = `<span class="erp-mono text-secondary">${formatUnitCostPen(costoBase)} / ${escapeHtml(abrev)}${refProvTag}</span>`;
-            } else if (!und.esBase && und.costoProv !== null && esOperacionEntrada()) {
-                costoHintEl.innerHTML = '<span class="text-info">Costo ref. proveedor</span>';
-            } else {
-                costoHintEl.innerHTML = '';
-            }
         }
     }
 
@@ -402,13 +262,38 @@ if (rootEl) {
         let total = 0;
         const rows = lineasBody?.querySelectorAll('tr[data-kx-row]') ?? [];
         rows.forEach((tr) => {
+            const und = obtenerOpcionUnidadActiva(tr);
+            const abrev = tr.dataset.unidadBaseAbrev || 'und';
             const cant = Number(tr.querySelector('[data-kx-field="cantidad"]')?.value || 0);
-            const costo = Number(tr.querySelector('[data-kx-field="costo_unitario"]')?.value || 0);
-            const sub = Number.isFinite(cant * costo) ? cant * costo : 0;
+            const costoBase = Number(tr.querySelector('[data-kx-field="costo_unitario"]')?.value || 0);
+            const factor = und?.factor || 1;
+            const cantBase = cant > 0 ? cant * factor : 0;
+            const sub = Number.isFinite(cantBase * costoBase) ? cantBase * costoBase : 0;
             total += sub;
+
+            const cantBaseEl = tr.querySelector('[data-kx-cant-base]');
+            if (cantBaseEl) {
+                if (!und) {
+                    cantBaseEl.innerHTML = '<span class="small text-muted">—</span>';
+                } else if (cant > 0) {
+                    const factorSub = !und.esBase
+                        ? `<div class="small text-muted erp-mono">×${factor}</div>`
+                        : '';
+                    cantBaseEl.innerHTML = `<div class="erp-mono fw-semibold text-primary">${formatQty(cantBase)} <span class="small fw-normal text-muted">${escapeHtml(abrev)}</span></div>${factorSub}`;
+                } else if (!und.esBase) {
+                    cantBaseEl.innerHTML = `<div class="small text-muted erp-mono">1 = ${formatQty(factor)} ${escapeHtml(abrev)}</div>`;
+                } else {
+                    cantBaseEl.innerHTML = `<span class="small text-muted">0 ${escapeHtml(abrev)}</span>`;
+                }
+            }
+
+            const costoAbrevEl = tr.querySelector('[data-kx-costo-abrev]');
+            if (costoAbrevEl) {
+                costoAbrevEl.textContent = und ? `por ${abrev}` : '';
+            }
+
             const subEl = tr.querySelector('[data-kx-subtotal]');
             if (subEl) subEl.textContent = formatMoneyPen(sub);
-            actualizarVistaPreviaLinea(tr);
         });
         if (totalLineasEl) {
             totalLineasEl.textContent = `${rows.length} ${rows.length === 1 ? 'línea' : 'líneas'}`;
@@ -421,7 +306,6 @@ if (rootEl) {
         const tr = document.createElement('tr');
         tr.dataset.kxRow = String(idx);
         tr.dataset.costoManual = '0';
-        tr.dataset.realBaseOpen = '0';
         tr.innerHTML = `
             <td>
                 <select class="form-select form-select-sm" data-kx-field="item_id" id="kx_item_${idx}"></select>
@@ -431,37 +315,26 @@ if (rootEl) {
                 <select class="form-select form-select-sm" data-kx-field="unidad_id" disabled>
                     <option value="">—</option>
                 </select>
-                <div class="small mt-1" data-kx-base-preview></div>
             </td>
             <td>
                 <input type="number" step="0.0001" min="0.0001" class="form-control form-control-sm erp-mono text-end"
                        data-kx-field="cantidad" placeholder="0" required>
-                <div class="mt-1 d-none" data-kx-real-wrap>
-                    <div class="input-group input-group-sm">
-                        <span class="input-group-text px-1 small text-secondary" title="Cantidad base real contada en recepción">Real</span>
-                        <input type="number" step="0.0001" min="0.0001" class="form-control form-control-sm erp-mono text-end"
-                               data-kx-field="cantidad_base_real" placeholder="Teórica">
-                        <span class="input-group-text px-1 small text-muted" data-kx-real-abrev>und</span>
-                    </div>
-                </div>
-                <div class="text-end mt-1">
-                    <button type="button" class="btn btn-link btn-sm p-0 small text-decoration-none d-none" data-toggle-real-base="true">
-                        ${renderIcon('ajuste', 'me-1')}Ajustar real
-                    </button>
-                </div>
+            </td>
+            <td class="text-end" data-kx-cant-base>
+                <span class="small text-muted">—</span>
             </td>
             <td>
                 <input type="number" step="0.0001" min="0" class="form-control form-control-sm erp-mono text-end"
                        data-kx-field="costo_unitario" value="0.0000" ${!esOperacionEntrada() ? 'readonly' : ''}>
-                <div class="small text-end mt-1" data-kx-costo-base-hint></div>
+                <div class="small text-end text-muted mt-1" data-kx-costo-abrev></div>
             </td>
+            <td class="text-end erp-mono small fw-semibold" data-kx-subtotal>S/ 0.00</td>
             <td>
                 <input type="text" maxlength="50" class="form-control form-control-sm erp-mono mb-1"
                        data-kx-field="lote_codigo" placeholder="Lote (opc.)">
                 <input type="date" class="form-control form-control-sm erp-mono"
                        data-kx-field="fecha_vencimiento" title="Vencimiento (opcional)">
             </td>
-            <td class="text-end erp-mono small fw-semibold" data-kx-subtotal>S/ 0.00</td>
             <td class="text-end">
                 <button type="button" class="btn btn-sm btn-outline-danger" data-remove-kx-row="true" title="Quitar línea">
                     ${renderIcon('eliminar')}
@@ -476,16 +349,13 @@ if (rootEl) {
         const ts = createRemoteSelect(selItem, {
             endpoint: `${baseUrl}/almacen/items/buscar?solo_stock=1`,
             placeholder: 'Buscar SKU o ítem...',
-            wrapperClass: '',
+            wrapperClass: 'erp-ts-modal-sm',
             dropdownParent: modalEl,
             onChange: (val) => {
                 isDirty = true;
                 const opt = ts?.options?.[val] || null;
                 rowItemMeta.set(tr, opt);
                 tr.dataset.costoManual = '0';
-                tr.dataset.realBaseOpen = '0';
-                const realInp = tr.querySelector('[data-kx-field="cantidad_base_real"]');
-                if (realInp) realInp.value = '';
 
                 if (!opt) {
                     poblarUnidadesLinea(tr, null);
@@ -509,14 +379,12 @@ if (rootEl) {
     function leerLineasKardex() {
         const rows = lineasBody.querySelectorAll('tr[data-kx-row]');
         return Array.from(rows).map((tr) => {
-            const realVal = esOperacionEntrada()
-                ? (tr.querySelector('[data-kx-field="cantidad_base_real"]')?.value?.trim() ?? '')
-                : '';
+            const und = obtenerOpcionUnidadActiva(tr);
             return {
                 item_id: Number(tr.querySelector('[data-kx-field="item_id"]')?.value || 0),
-                unidad_id: Number(tr.querySelector('[data-kx-field="unidad_id"]')?.value || 0),
+                unidad_id: und ? und.unidadId : 0,
+                item_unidad_id: und ? und.itemUnidadId : null,
                 cantidad: tr.querySelector('[data-kx-field="cantidad"]')?.value ?? '',
-                cantidad_base_real: realVal !== '' ? realVal : null,
                 costo_unitario: tr.querySelector('[data-kx-field="costo_unitario"]')?.value ?? '0',
                 lote_codigo: tr.querySelector('[data-kx-field="lote_codigo"]')?.value?.trim() ?? '',
                 fecha_vencimiento: tr.querySelector('[data-kx-field="fecha_vencimiento"]')?.value ?? '',
@@ -534,19 +402,10 @@ if (rootEl) {
     createRemoteSelect(selectTercero, {
         endpoint: `${baseUrl}/directorio/terceros/buscar`,
         placeholder: 'Buscar proveedor, cliente o distribuidor...',
-        wrapperClass: '',
+        wrapperClass: 'erp-ts-modal-single',
         dropdownParent: modalEl,
         onChange: () => {
             isDirty = true;
-            lineasBody?.querySelectorAll('tr[data-kx-row]').forEach((tr) => {
-                const itemOpt = rowItemMeta.get(tr);
-                if (!itemOpt) return;
-                const currentUnd = Number(tr.querySelector('[data-kx-field="unidad_id"]')?.value || 0);
-                poblarUnidadesLinea(tr, itemOpt, { preserveUnidadId: currentUnd || null });
-                aplicarCostoSugeridoUnidad(tr, { force: false });
-                refrescarStockDisponibleLinea(tr);
-            });
-            recalcularTotales();
         },
     });
 
@@ -573,15 +432,6 @@ if (rootEl) {
     });
     lineasBody?.addEventListener('change', (e) => {
         isDirty = true;
-        const tr = e.target.closest('tr[data-kx-row]');
-        if (tr && e.target.matches('[data-kx-field="unidad_id"]')) {
-            const realInp = tr.querySelector('[data-kx-field="cantidad_base_real"]');
-            if (realInp) realInp.value = '';
-            tr.dataset.realBaseOpen = '0';
-            sincronizarControlBaseRealLinea(tr);
-            aplicarCostoSugeridoUnidad(tr, { force: false });
-            refrescarStockDisponibleLinea(tr);
-        }
         recalcularTotales();
     });
     lineasBody?.addEventListener('click', (e) => {
@@ -594,16 +444,6 @@ if (rootEl) {
                 if (loteInp) loteInp.value = pickLote.dataset.pickLote || '';
                 if (vencInp && pickLote.dataset.pickVenc) vencInp.value = pickLote.dataset.pickVenc;
                 isDirty = true;
-            }
-            return;
-        }
-        const toggleReal = e.target.closest('button[data-toggle-real-base="true"]');
-        if (toggleReal) {
-            const tr = toggleReal.closest('tr[data-kx-row]');
-            if (tr) {
-                tr.dataset.realBaseOpen = '1';
-                sincronizarControlBaseRealLinea(tr);
-                tr.querySelector('[data-kx-field="cantidad_base_real"]')?.focus();
             }
             return;
         }
@@ -722,7 +562,7 @@ if (rootEl) {
         },
     });
 
-    function abrirModalMovimiento({ modoMerma = false } = {}) {
+    function abrirModalMovimiento() {
         form.reset();
         clearErrors();
         document.getElementById('kx_fecha_movimiento').value = ahoraDatetimeLocal();
@@ -732,16 +572,8 @@ if (rootEl) {
         lineasBody.innerHTML = '';
 
         const motivoInp = document.getElementById('kx_motivo');
-        const subtipoSel = document.getElementById('kx_subtipo');
-        if (modoMerma && selectTipoOp?.querySelector('option[value="AJUSTE_NEGATIVO"]')) {
-            selectTipoOp.value = 'AJUSTE_NEGATIVO';
-            if (subtipoSel) subtipoSel.value = 'MERMA_ROTURA';
-            if (modalTitleText) modalTitleText.textContent = 'Registrar Merma por Lote (Multi-Ítem)';
-            if (motivoInp) motivoInp.placeholder = 'Ej. Merma de turno: tapas, bolsas y etiquetas dañadas en línea';
-        } else {
-            if (modalTitleText) modalTitleText.textContent = 'Registrar Movimiento de Kardex';
-            if (motivoInp) motivoInp.placeholder = 'Ej. Ingreso de preformas 24g según guía de proveedor';
-        }
+        if (modalTitleText) modalTitleText.textContent = 'Registrar Movimiento de Kardex';
+        if (motivoInp) motivoInp.placeholder = 'Ej. Ingreso de preformas 24g según guía de proveedor';
 
         actualizarVisibilidadAlmacenes();
         agregarLineaKardex();
@@ -750,8 +582,7 @@ if (rootEl) {
         modal?.show();
     }
 
-    btnNuevo?.addEventListener('click', () => abrirModalMovimiento({ modoMerma: false }));
-    btnMermaLote?.addEventListener('click', () => abrirModalMovimiento({ modoMerma: true }));
+    btnNuevo?.addEventListener('click', abrirModalMovimiento);
 
     form?.addEventListener('submit', async (event) => {
         event.preventDefault();

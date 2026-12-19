@@ -67,6 +67,7 @@ class StockRepository extends BaseRepository
                     i.sku,
                     i.nombre AS item_nombre,
                     i.tipo_item,
+                    i.controla_lote,
                     i.es_envase_retornable,
                     i.peso_unitario_kg,
                     u.codigo AS unidad_codigo,
@@ -479,12 +480,20 @@ class StockRepository extends BaseRepository
 
         $q = trim((string) ($filtros['q'] ?? ''));
         if ($q !== '') {
-            $where[] = '(i.sku LIKE :q_sku OR i.nombre LIKE :q_nom OR a.nombre LIKE :q_alm OR a.codigo LIKE :q_acod)';
+            $where[] = '(i.sku LIKE :q_sku OR i.nombre LIKE :q_nom OR a.nombre LIKE :q_alm OR a.codigo LIKE :q_acod OR EXISTS (
+                SELECT 1 FROM stock_lotes slq
+                WHERE slq.empresa_id = sa.empresa_id
+                  AND slq.almacen_id = sa.almacen_id
+                  AND slq.item_id = sa.item_id
+                  AND slq.stock_actual > 0
+                  AND slq.lote_codigo LIKE :q_lot
+            ))';
             $like = '%' . $q . '%';
             $params['q_sku'] = $like;
             $params['q_nom'] = $like;
             $params['q_alm'] = $like;
             $params['q_acod'] = $like;
+            $params['q_lot'] = $like;
         }
 
         $almId = (int) ($filtros['almacen_id'] ?? 0);
@@ -518,6 +527,21 @@ class StockRepository extends BaseRepository
             $where[] = "a.tipo_industrial <> 'MERMA_CUARENTENA' AND COALESCE(sa.stock_minimo_almacen, i.stock_minimo) <= 0";
         } elseif ($nivel === 'CUARENTENA') {
             $where[] = "a.tipo_industrial = 'MERMA_CUARENTENA'";
+        } elseif ($nivel === 'CON_LOTES') {
+            $where[] = 'EXISTS (SELECT 1 FROM stock_lotes slf WHERE slf.empresa_id = sa.empresa_id AND slf.almacen_id = sa.almacen_id AND slf.item_id = sa.item_id AND slf.stock_actual > 0)';
+        } elseif ($nivel === 'LOTE_VENCIDO') {
+            $where[] = "a.tipo_industrial <> 'MERMA_CUARENTENA' AND EXISTS (SELECT 1 FROM stock_lotes slf WHERE slf.empresa_id = sa.empresa_id AND slf.almacen_id = sa.almacen_id AND slf.item_id = sa.item_id AND slf.stock_actual > 0 AND slf.fecha_vencimiento IS NOT NULL AND slf.fecha_vencimiento < :niv_hoy)";
+            $params['niv_hoy'] = date('Y-m-d');
+        } elseif ($nivel === 'LOTE_POR_VENCER') {
+            $where[] = "a.tipo_industrial <> 'MERMA_CUARENTENA' AND EXISTS (SELECT 1 FROM stock_lotes slf WHERE slf.empresa_id = sa.empresa_id AND slf.almacen_id = sa.almacen_id AND slf.item_id = sa.item_id AND slf.stock_actual > 0 AND slf.fecha_vencimiento IS NOT NULL AND slf.fecha_vencimiento >= :niv_hoy AND slf.fecha_vencimiento <= :niv_lim)";
+            $params['niv_hoy'] = date('Y-m-d');
+            $params['niv_lim'] = date('Y-m-d', strtotime('+' . StockLoteRepository::DIAS_ALERTA_POR_VENCER . ' days'));
+        } elseif ($nivel === 'LOTE_ALERTA') {
+            $where[] = "a.tipo_industrial <> 'MERMA_CUARENTENA' AND EXISTS (SELECT 1 FROM stock_lotes slf WHERE slf.empresa_id = sa.empresa_id AND slf.almacen_id = sa.almacen_id AND slf.item_id = sa.item_id AND slf.stock_actual > 0 AND slf.fecha_vencimiento IS NOT NULL AND slf.fecha_vencimiento <= :niv_lim)";
+            $params['niv_lim'] = date('Y-m-d', strtotime('+' . StockLoteRepository::DIAS_ALERTA_POR_VENCER . ' days'));
+        } elseif ($nivel === 'LOTE_VIGENTE') {
+            $where[] = "a.tipo_industrial <> 'MERMA_CUARENTENA' AND EXISTS (SELECT 1 FROM stock_lotes slf WHERE slf.empresa_id = sa.empresa_id AND slf.almacen_id = sa.almacen_id AND slf.item_id = sa.item_id AND slf.stock_actual > 0 AND (slf.fecha_vencimiento IS NULL OR slf.fecha_vencimiento > :niv_lim))";
+            $params['niv_lim'] = date('Y-m-d', strtotime('+' . StockLoteRepository::DIAS_ALERTA_POR_VENCER . ' days'));
         }
 
         return [implode(' AND ', $where), $params];

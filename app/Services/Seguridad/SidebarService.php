@@ -120,13 +120,6 @@ class SidebarService
                         'cargos_defecto' => ['ADMIN', 'ALMACEN'],
                     ],
                     [
-                        'etiqueta'       => 'Unidades',
-                        'ruta'           => '/almacen/unidades',
-                        'icono'          => 'unidades',
-                        'permiso'        => 'almacen.unidades.ver',
-                        'cargos_defecto' => ['ADMIN', 'ALMACEN'],
-                    ],
-                    [
                         'etiqueta'       => 'Stock',
                         'ruta'           => '/almacen/stock',
                         'icono'          => 'stock',

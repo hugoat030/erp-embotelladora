@@ -31,7 +31,7 @@ class AlmacenValidator
         $responsable = $respRaw !== '' ? $respRaw : null;
         $ubiRaw = trim((string) ($input['ubicacion'] ?? ''));
         $ubicacion = $ubiRaw !== '' ? $ubiRaw : null;
-        $permiteDespacho = filter_var($input['permite_despacho'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        $permiteDespacho = true;
 
         $errors = [];
 

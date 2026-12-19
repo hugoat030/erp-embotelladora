@@ -16,7 +16,6 @@ if (rootEl) {
 
     const kpiTotal = document.getElementById('kpiAlmacenesTotal');
     const kpiActivos = document.getElementById('kpiAlmacenesActivos');
-    const kpiDespacho = document.getElementById('kpiAlmacenesDespacho');
     const kpiInactivos = document.getElementById('kpiAlmacenesInactivos');
 
     const tbody = document.getElementById('almacenesTableBody');
@@ -132,7 +131,6 @@ if (rootEl) {
             const r = data?.resumen ?? {};
             if (kpiTotal) kpiTotal.textContent = String(r.total ?? 0);
             if (kpiActivos) kpiActivos.textContent = String(r.activos ?? 0);
-            if (kpiDespacho) kpiDespacho.textContent = String(r.despacho ?? 0);
             if (kpiInactivos) kpiInactivos.textContent = String(r.inactivos ?? 0);
         },
         renderRow: (item) => {
@@ -142,9 +140,6 @@ if (rootEl) {
                 ? `<span class="badge erp-badge-success">${renderIcon('activo', 'me-1')}ACTIVO</span>`
                 : `<span class="badge erp-badge-danger">${renderIcon('inactivo', 'me-1')}INACTIVO</span>`;
             const badgeTipoCls = BADGE_MAP[item.tipo_badge] ?? 'erp-badge-info';
-            const badgeDespacho = item.permite_despacho
-                ? '<span class="badge erp-badge-success">Sí</span>'
-                : '<span class="badge bg-light text-secondary border">No</span>';
 
             const btns = [];
             if (perms.editar) {
@@ -175,7 +170,6 @@ if (rootEl) {
                     </td>
                     <td><span class="badge ${badgeTipoCls}">${escapeHtml(item.tipo_etiqueta)}</span></td>
                     <td class="small text-secondary">${item.responsable ? escapeHtml(item.responsable) : '<span class="text-muted">—</span>'}</td>
-                    <td class="text-center">${badgeDespacho}</td>
                     <td class="text-center">${badgeEstado}</td>
                     <td class="text-end"><div class="erp-org-actions">${btns.join('')}</div></td>
                 </tr>
@@ -209,7 +203,6 @@ if (rootEl) {
             tipo_industrial: document.getElementById('alm_tipo').value,
             responsable: document.getElementById('alm_responsable').value.trim(),
             ubicacion: document.getElementById('alm_ubicacion').value.trim(),
-            permite_despacho: document.getElementById('alm_permite_despacho').checked,
         };
 
         setBusy(true, esEdicion ? 'Actualizando...' : 'Guardando...');
@@ -260,7 +253,6 @@ if (rootEl) {
             document.getElementById('alm_tipo').value = item.tipo_industrial;
             document.getElementById('alm_responsable').value = item.responsable ?? '';
             document.getElementById('alm_ubicacion').value = item.ubicacion ?? '';
-            document.getElementById('alm_permite_despacho').checked = Boolean(item.permite_despacho);
             modalTitle.textContent = `Editar almacén — ${item.codigo}`;
             isDirty = false;
             modal?.show();

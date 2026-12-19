@@ -103,8 +103,9 @@ class KardexValidator
             $nFila = $idx + 1;
             $itemId = (int) ($ln['item_id'] ?? 0);
             $unidadId = (int) ($ln['unidad_id'] ?? 0);
+            $itemUnidadIdRaw = (int) ($ln['item_unidad_id'] ?? 0);
+            $itemUnidadId = $itemUnidadIdRaw > 0 ? $itemUnidadIdRaw : null;
             $cantStr = str_replace(',', '.', trim((string) ($ln['cantidad'] ?? '')));
-            $cantBaseRealRaw = str_replace(',', '.', trim((string) ($ln['cantidad_base_real'] ?? '')));
             $costoStr = str_replace(',', '.', trim((string) ($ln['costo_unitario'] ?? '0')));
             $lote = trim((string) ($ln['lote_codigo'] ?? ''));
             $venc = trim((string) ($ln['fecha_vencimiento'] ?? ''));
@@ -113,21 +114,13 @@ class KardexValidator
                 $errors['lineas'] = sprintf('Línea %d: selecciona un ítem válido.', $nFila);
                 break;
             }
-            if ($unidadId <= 0) {
+            if ($unidadId <= 0 && $itemUnidadId === null) {
                 $errors['lineas'] = sprintf('Línea %d: selecciona una unidad de medida válida.', $nFila);
                 break;
             }
             if ($cantStr === '' || !is_numeric($cantStr) || (float) $cantStr <= 0) {
                 $errors['lineas'] = sprintf('Línea %d: la cantidad debe ser mayor a 0.', $nFila);
                 break;
-            }
-            $cantBaseReal = null;
-            if ($cantBaseRealRaw !== '') {
-                if (!is_numeric($cantBaseRealRaw) || (float) $cantBaseRealRaw <= 0 || (float) $cantBaseRealRaw > 99999999.9999) {
-                    $errors['lineas'] = sprintf('Línea %d: la cantidad base real debe ser un número mayor a 0.', $nFila);
-                    break;
-                }
-                $cantBaseReal = round((float) $cantBaseRealRaw, 4);
             }
             if ($costoStr === '' || !is_numeric($costoStr) || (float) $costoStr < 0) {
                 $errors['lineas'] = sprintf('Línea %d: el costo unitario debe ser mayor o igual a 0.', $nFila);
@@ -145,8 +138,8 @@ class KardexValidator
             $lineas[] = [
                 'item_id'            => $itemId,
                 'unidad_id'          => $unidadId,
+                'item_unidad_id'     => $itemUnidadId,
                 'cantidad'           => round((float) $cantStr, 4),
-                'cantidad_base_real' => $cantBaseReal,
                 'costo_unitario'     => round((float) $costoStr, 4),
                 'lote_codigo'        => $lote !== '' ? $lote : null,
                 'fecha_vencimiento'  => $venc !== '' ? $venc : null,

@@ -195,11 +195,11 @@ $categoriasActivas = isset($categoriasActivas) && is_array($categoriasActivas) ?
                         </div>
                     </div>
 
-                    <div class="erp-alm-section-box mb-3">
+                    <div class="erp-alm-section-box">
                         <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
                             <div>
                                 <div class="erp-alm-section-title mb-0">Conversiones de unidades (presentaciones alternas)</div>
-                                <div class="small text-muted">Ej. 1 Paquete = 12 unidades base · 1 Millar = 1000 unidades base. Marca <strong>Variable</strong> si el rendimiento cambia por lote (ej. bolsas por kg).</div>
+                                <div class="small text-muted">Puedes registrar varias presentaciones de la misma unidad si tienen distinto equivalente (ej. Caja chica = 12, Caja grande = 24).</div>
                             </div>
                             <button type="button" class="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1" id="btnAgregarConversion">
                                 <i class="<?= htmlspecialchars($icons['crear'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
@@ -211,18 +211,16 @@ $categoriasActivas = isset($categoriasActivas) && is_array($categoriasActivas) ?
                             <table class="table table-sm align-middle erp-alm-conv-table mb-0">
                                 <thead>
                                     <tr class="small text-secondary">
-                                        <th style="min-width: 185px;">Unidad alterna</th>
-                                        <th style="min-width: 140px;">Equivale a (<span id="lblUnidadBaseConv">und base</span>)</th>
-                                        <th class="text-center" title="Permite ajustar la cantidad base real contada en cada recepción de Kardex">Variable</th>
-                                        <th style="min-width: 135px;">Código barras (opc.)</th>
-                                        <th class="text-center">Compra</th>
-                                        <th class="text-center">Venta</th>
+                                        <th style="min-width: 190px;">Unidad alterna</th>
+                                        <th style="min-width: 170px;">Etiqueta / presentación (opc.)</th>
+                                        <th style="min-width: 145px;">Equivale a (<span id="lblUnidadBaseConv">und base</span>)</th>
+                                        <th style="min-width: 150px;">Código barras (opc.)</th>
                                         <th class="text-end" style="width: 44px;"></th>
                                     </tr>
                                 </thead>
                                 <tbody id="itemConversionesBody">
                                     <tr id="itemConversionesEmpty">
-                                        <td colspan="7" class="text-center small text-muted py-2">
+                                        <td colspan="5" class="text-center small text-muted py-2">
                                             Sin conversiones adicionales. Este ítem operará con su unidad base.
                                         </td>
                                     </tr>
@@ -230,46 +228,6 @@ $categoriasActivas = isset($categoriasActivas) && is_array($categoriasActivas) ?
                             </table>
                         </div>
                         <div class="small text-danger mt-1" data-error-for="conversiones"></div>
-                    </div>
-
-                    <div class="erp-alm-section-box">
-                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-                            <div>
-                                <div class="erp-alm-section-title mb-0 d-flex align-items-center gap-1">
-                                    <i class="<?= htmlspecialchars($icons['proveedor'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
-                                    <span>Presentaciones por proveedor (opcional)</span>
-                                </div>
-                                <div class="small text-muted">Configura equivalencias y costos propios por proveedor (tienen prioridad en Kardex cuando seleccionas ese proveedor).</div>
-                            </div>
-                            <button type="button" class="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1" id="btnAgregarConversionProveedor">
-                                <i class="<?= htmlspecialchars($icons['crear'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
-                                <span>Agregar por proveedor</span>
-                            </button>
-                        </div>
-
-                        <div class="table-responsive">
-                            <table class="table table-sm align-middle erp-alm-conv-table mb-0">
-                                <thead>
-                                    <tr class="small text-secondary">
-                                        <th style="min-width: 220px;">Proveedor</th>
-                                        <th style="min-width: 150px;">Unidad alterna</th>
-                                        <th style="min-width: 125px;">Equivale a (<span id="lblUnidadBaseConvProv">und base</span>)</th>
-                                        <th class="text-center" title="Permite ajustar la cantidad base real contada en cada ingreso">Variable</th>
-                                        <th style="min-width: 115px;">Costo ref. (S/)</th>
-                                        <th style="min-width: 135px;">Cód. prov. (opc.)</th>
-                                        <th class="text-end" style="width: 44px;"></th>
-                                    </tr>
-                                </thead>
-                                <tbody id="itemConversionesProveedorBody">
-                                    <tr id="itemConversionesProveedorEmpty">
-                                        <td colspan="7" class="text-center small text-muted py-2">
-                                            Sin presentaciones específicas por proveedor. Se aplicarán las conversiones generales del ítem.
-                                        </td>
-                                    </tr>
-                                </tbody>
-                            </table>
-                        </div>
-                        <div class="small text-danger mt-1" data-error-for="conversiones_proveedor"></div>
                     </div>
                 </div>
 

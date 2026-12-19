@@ -12,7 +12,7 @@ if (rootEl) {
     createRemoteSelect(repKxItem, {
         endpoint: `${baseUrl}/almacen/items/buscar`,
         placeholder: 'Todos los ítems...',
-        wrapperClass: '',
+        wrapperClass: 'erp-ts-modal-sm',
     });
 
     function qsStock() {

@@ -83,13 +83,13 @@ if (rootEl) {
     createRemoteSelect(selectItem, {
         endpoint: `${baseUrl}/almacen/items/buscar?solo_retornables=1`,
         placeholder: 'Buscar envase retornable (ej. Bidón 20L)...',
-        wrapperClass: '',
+        wrapperClass: 'erp-ts-modal-single',
         dropdownParent: modalEl,
     });
     createRemoteSelect(selectTercero, {
         endpoint: `${baseUrl}/directorio/terceros/buscar`,
         placeholder: 'Buscar cliente o distribuidor...',
-        wrapperClass: '',
+        wrapperClass: 'erp-ts-modal-single',
         dropdownParent: modalEl,
     });
 

@@ -115,9 +115,9 @@ class ItemValidator
             }
         }
 
-        // Conversiones de unidad opcionales
+        // Conversiones de unidad opcionales (permite repetir unidad con distinto factor, ej. Caja x12 y Caja x24)
         $conversionesLimp = [];
-        $unidadesUsadas = [$unidadBaseId => true];
+        $combinacionesUsadas = [];
         $convInput = is_array($input['conversiones'] ?? null) ? $input['conversiones'] : [];
 
         foreach ($convInput as $idx => $conv) {
@@ -126,93 +126,46 @@ class ItemValidator
             }
             $uId = (int) ($conv['unidad_id'] ?? 0);
             $factorStr = $this->parseDecimal($conv['factor_conversion'] ?? '', 4, true);
+            $etiqueta = trim((string) ($conv['etiqueta'] ?? ''));
 
             if ($uId <= 0) {
                 $errors['conversiones'] = sprintf('Fila %d de conversiones: selecciona una unidad válida.', $idx + 1);
                 break;
             }
-            if (isset($unidadesUsadas[$uId])) {
-                $errors['conversiones'] = 'No puedes repetir una unidad de conversión ni duplicar la unidad base.';
+            if ($uId === $unidadBaseId) {
+                $errors['conversiones'] = sprintf('Fila %d de conversiones: la unidad alterna no puede ser igual a la unidad base.', $idx + 1);
                 break;
             }
             if ($factorStr === null || (float) $factorStr <= 0) {
                 $errors['conversiones'] = sprintf('Fila %d de conversiones: el factor debe ser mayor a 0.', $idx + 1);
                 break;
             }
+            if (mb_strlen($etiqueta) > 60) {
+                $errors['conversiones'] = sprintf('Fila %d de conversiones: la etiqueta no puede superar 60 caracteres.', $idx + 1);
+                break;
+            }
 
-            $unidadesUsadas[$uId] = true;
+            $claveComb = $uId . ':' . $factorStr;
+            if (isset($combinacionesUsadas[$claveComb])) {
+                $errors['conversiones'] = 'No puedes repetir la misma unidad con exactamente el mismo equivalente.';
+                break;
+            }
+
+            $combinacionesUsadas[$claveComb] = true;
             $cbConv = trim((string) ($conv['codigo_barras'] ?? ''));
 
             $conversionesLimp[] = [
                 'unidad_id'          => $uId,
+                'etiqueta'           => $etiqueta !== '' ? $etiqueta : null,
                 'factor_conversion'  => $factorStr,
-                'es_factor_variable' => filter_var($conv['es_factor_variable'] ?? false, FILTER_VALIDATE_BOOLEAN),
+                'es_factor_variable' => false,
                 'codigo_barras'      => $cbConv !== '' ? mb_substr($cbConv, 0, 60) : null,
-                'es_compra'          => filter_var($conv['es_compra'] ?? true, FILTER_VALIDATE_BOOLEAN),
-                'es_venta'           => filter_var($conv['es_venta'] ?? true, FILTER_VALIDATE_BOOLEAN),
+                'es_compra'          => true,
+                'es_venta'           => true,
             ];
         }
 
-        // Conversiones específicas por proveedor opcionales
         $convProvLimp = [];
-        $paresProvUsados = [];
-        $convProvInput = is_array($input['conversiones_proveedor'] ?? null) ? $input['conversiones_proveedor'] : [];
-
-        foreach ($convProvInput as $idx => $cp) {
-            if (!is_array($cp)) {
-                continue;
-            }
-            $nFila = $idx + 1;
-            $terceroId = (int) ($cp['tercero_id'] ?? 0);
-            $uId = (int) ($cp['unidad_id'] ?? 0);
-            $factorStr = $this->parseDecimal($cp['factor_conversion'] ?? '', 4, true);
-
-            if ($terceroId <= 0) {
-                $errors['conversiones_proveedor'] = sprintf('Fila %d de conversiones por proveedor: selecciona un proveedor válido.', $nFila);
-                break;
-            }
-            if ($uId <= 0) {
-                $errors['conversiones_proveedor'] = sprintf('Fila %d de conversiones por proveedor: selecciona una unidad válida.', $nFila);
-                break;
-            }
-            if ($uId === $unidadBaseId) {
-                $errors['conversiones_proveedor'] = sprintf('Fila %d de conversiones por proveedor: la unidad alterna no puede ser igual a la unidad base.', $nFila);
-                break;
-            }
-            $clavePar = $terceroId . ':' . $uId;
-            if (isset($paresProvUsados[$clavePar])) {
-                $errors['conversiones_proveedor'] = 'No puedes repetir el mismo proveedor y unidad en las conversiones por proveedor.';
-                break;
-            }
-            if ($factorStr === null || (float) $factorStr <= 0) {
-                $errors['conversiones_proveedor'] = sprintf('Fila %d de conversiones por proveedor: el factor debe ser mayor a 0.', $nFila);
-                break;
-            }
-
-            $costoProvRaw = trim((string) ($cp['costo_referencial'] ?? ''));
-            $costoProv = null;
-            if ($costoProvRaw !== '') {
-                $costoProv = $this->parseDecimal($costoProvRaw, 4, false);
-                if ($costoProv === null) {
-                    $errors['conversiones_proveedor'] = sprintf('Fila %d de conversiones por proveedor: el costo referencial debe ser mayor o igual a 0.', $nFila);
-                    break;
-                }
-            }
-
-            $codProv = trim((string) ($cp['codigo_proveedor'] ?? ''));
-            $obsProv = trim((string) ($cp['observaciones'] ?? ''));
-
-            $paresProvUsados[$clavePar] = true;
-            $convProvLimp[] = [
-                'tercero_id'         => $terceroId,
-                'unidad_id'          => $uId,
-                'factor_conversion'  => $factorStr,
-                'es_factor_variable' => filter_var($cp['es_factor_variable'] ?? false, FILTER_VALIDATE_BOOLEAN),
-                'costo_referencial'  => $costoProv,
-                'codigo_proveedor'   => $codProv !== '' ? mb_substr($codProv, 0, 60) : null,
-                'observaciones'      => $obsProv !== '' ? mb_substr($obsProv, 0, 160) : null,
-            ];
-        }
 
         if (!empty($errors)) {
             return [

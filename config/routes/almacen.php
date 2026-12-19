@@ -82,10 +82,6 @@ return [
             'handler'    => [StockController::class, 'listar'],
             'middleware' => $guardGet('almacen.stock.ver'),
         ],
-        '/almacen/stock/consolidado' => [
-            'handler'    => [StockController::class, 'consolidado'],
-            'middleware' => $guardGet('almacen.stock.ver'),
-        ],
         '/almacen/stock/lotes' => [
             'handler'    => [StockController::class, 'lotes'],
             'middleware' => $guardGet('almacen.stock.ver'),

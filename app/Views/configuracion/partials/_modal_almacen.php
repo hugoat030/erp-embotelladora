@@ -112,15 +112,6 @@ $tiposIndustriales = isset($tiposIndustriales) && is_array($tiposIndustriales) ?
                             >
                             <div class="invalid-feedback" data-error-for="ubicacion"></div>
                         </div>
-
-                        <div class="col-12">
-                            <div class="form-check form-switch">
-                                <input class="form-check-input" type="checkbox" id="alm_permite_despacho" name="permite_despacho" value="1">
-                                <label class="form-check-label small text-secondary" for="alm_permite_despacho">
-                                    Habilitado para despacho directo a clientes y distribución
-                                </label>
-                            </div>
-                        </div>
                     </div>
                 </div>
 

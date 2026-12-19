@@ -268,6 +268,7 @@ class ItemRepository extends BaseRepository
         $sql = "SELECT
                     iu.id,
                     iu.unidad_id,
+                    iu.etiqueta,
                     iu.factor_conversion,
                     iu.es_factor_variable,
                     iu.codigo_barras,
@@ -283,12 +284,45 @@ class ItemRepository extends BaseRepository
                 WHERE iu.item_id = :item_id
                   AND iu.empresa_id = :empresa_id
                   AND u.deleted_at IS NULL
-                ORDER BY iu.factor_conversion ASC, u.nombre ASC";
+                ORDER BY u.nombre ASC, iu.factor_conversion ASC, iu.id ASC";
 
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute(['item_id' => $itemId, 'empresa_id' => $empresaId]);
 
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /**
+     * Busca una conversión activa específica por su ID en `item_unidades`.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function buscarConversionPorId(int $itemUnidadId, int $itemId, int $empresaId): ?array
+    {
+        $sql = "SELECT
+                    iu.id,
+                    iu.unidad_id,
+                    iu.etiqueta,
+                    iu.factor_conversion,
+                    iu.estado
+                FROM item_unidades iu
+                INNER JOIN unidades_medida u ON u.id = iu.unidad_id
+                WHERE iu.id = :id
+                  AND iu.item_id = :item_id
+                  AND iu.empresa_id = :empresa_id
+                  AND iu.estado = 'ACTIVO'
+                  AND u.estado = 'ACTIVO'
+                  AND u.deleted_at IS NULL
+                LIMIT 1";
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute([
+            'id'         => $itemUnidadId,
+            'item_id'    => $itemId,
+            'empresa_id' => $empresaId,
+        ]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        return $row !== false ? $row : null;
     }
 
     /**
@@ -314,8 +348,10 @@ class ItemRepository extends BaseRepository
 
         $sql = sprintf(
             "SELECT
+                iu.id,
                 iu.item_id,
                 iu.unidad_id,
+                iu.etiqueta,
                 iu.factor_conversion,
                 iu.es_factor_variable,
                 u.codigo AS unidad_codigo,
@@ -328,7 +364,7 @@ class ItemRepository extends BaseRepository
                AND u.estado = 'ACTIVO'
                AND u.deleted_at IS NULL
                AND iu.item_id IN (%s)
-             ORDER BY iu.factor_conversion ASC, u.nombre ASC",
+             ORDER BY u.nombre ASC, iu.factor_conversion ASC, iu.id ASC",
             implode(', ', $phs)
         );
 
@@ -495,10 +531,10 @@ class ItemRepository extends BaseRepository
 
         $stmtIns = $this->pdo->prepare(
             "INSERT INTO item_unidades (
-                empresa_id, item_id, unidad_id, factor_conversion, es_factor_variable, codigo_barras, es_compra, es_venta,
+                empresa_id, item_id, unidad_id, etiqueta, factor_conversion, es_factor_variable, codigo_barras, es_compra, es_venta,
                 estado, created_by, updated_by
             ) VALUES (
-                :empresa_id, :item_id, :unidad_id, :factor_conversion, :es_factor_variable, :codigo_barras, :es_compra, :es_venta,
+                :empresa_id, :item_id, :unidad_id, :etiqueta, :factor_conversion, :es_factor_variable, :codigo_barras, :es_compra, :es_venta,
                 'ACTIVO', :created_by, :updated_by
             )"
         );
@@ -508,6 +544,7 @@ class ItemRepository extends BaseRepository
                 'empresa_id'         => $empresaId,
                 'item_id'            => $itemId,
                 'unidad_id'          => $conv['unidad_id'],
+                'etiqueta'           => $conv['etiqueta'] ?? null,
                 'factor_conversion'  => $conv['factor_conversion'],
                 'es_factor_variable' => !empty($conv['es_factor_variable']) ? 1 : 0,
                 'codigo_barras'      => $conv['codigo_barras'],

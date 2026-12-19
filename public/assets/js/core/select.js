@@ -28,14 +28,21 @@ export function createSearchSelect(selectEl, options = {}) {
         return selectEl.tomselect;
     }
 
+    const defaultWrapperClass = selectEl.closest('.modal')
+        ? (selectEl.classList.contains('form-select-sm') ? 'erp-ts-modal-sm' : 'erp-ts-modal-single')
+        : 'erp-ts-filter';
+
     const {
         placeholder = '',
-        wrapperClass = 'erp-ts-filter',
+        wrapperClass = defaultWrapperClass,
         maxOptions = 200,
         dropdownParent = selectEl.closest('.modal') ? undefined : 'body',
         allowClear = true,
         onChange = null,
     } = options;
+    const resolvedWrapperClass = wrapperClass && String(wrapperClass).trim() !== ''
+        ? String(wrapperClass)
+        : defaultWrapperClass;
 
     const emptyOption = selectEl.querySelector('option[value=""]');
     const resolvedPlaceholder = placeholder || emptyOption?.textContent?.trim() || 'Seleccionar...';
@@ -69,8 +76,8 @@ export function createSearchSelect(selectEl, options = {}) {
     }
 
     const instance = new window.TomSelect(selectEl, tsConfig);
-    if (wrapperClass && instance.wrapper) {
-        wrapperClass.split(/\s+/).filter(Boolean).forEach((cls) => instance.wrapper.classList.add(cls));
+    if (resolvedWrapperClass && instance.wrapper) {
+        resolvedWrapperClass.split(/\s+/).filter(Boolean).forEach((cls) => instance.wrapper.classList.add(cls));
     }
 
     return instance;
@@ -103,16 +110,23 @@ export function createRemoteSelect(selectEl, options) {
         return selectEl.tomselect;
     }
 
+    const defaultWrapperClass = selectEl.closest('.modal')
+        ? (selectEl.classList.contains('form-select-sm') ? 'erp-ts-modal-sm' : 'erp-ts-modal-single')
+        : (selectEl.classList.contains('form-select-sm') ? 'erp-ts-modal-sm' : 'erp-ts-filter-wide');
+
     const {
         endpoint,
         placeholder = 'Buscar...',
-        wrapperClass = 'erp-ts-filter-wide',
+        wrapperClass = defaultWrapperClass,
         limit = 20,
         loadThrottle = 300,
         preload = 'focus',
         dropdownParent = selectEl.closest('.modal') ? undefined : 'body',
         onChange = null,
     } = options;
+    const resolvedWrapperClass = wrapperClass && String(wrapperClass).trim() !== ''
+        ? String(wrapperClass)
+        : defaultWrapperClass;
 
     const tsConfig = {
         valueField: 'value',
@@ -183,8 +197,8 @@ export function createRemoteSelect(selectEl, options) {
     }
 
     const instance = new window.TomSelect(selectEl, tsConfig);
-    if (wrapperClass && instance.wrapper) {
-        wrapperClass.split(/\s+/).filter(Boolean).forEach((cls) => instance.wrapper.classList.add(cls));
+    if (resolvedWrapperClass && instance.wrapper) {
+        resolvedWrapperClass.split(/\s+/).filter(Boolean).forEach((cls) => instance.wrapper.classList.add(cls));
     }
 
     return instance;

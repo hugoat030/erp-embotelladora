@@ -148,17 +148,15 @@ class ItemService
                     'referencias_total'    => $refs['total'],
                 ],
                 'conversiones' => array_map(static fn (array $c): array => [
-                    'id'                 => (int) $c['id'],
-                    'unidad_id'          => (int) $c['unidad_id'],
-                    'unidad_codigo'      => (string) $c['unidad_codigo'],
-                    'unidad_nombre'      => (string) $c['unidad_nombre'],
-                    'unidad_abrev'       => (string) $c['unidad_abrev'],
-                    'factor_conversion'  => (float) $c['factor_conversion'],
-                    'es_factor_variable' => (bool) ($c['es_factor_variable'] ?? false),
-                    'codigo_barras'      => (string) ($c['codigo_barras'] ?? ''),
-                    'es_compra'          => (bool) $c['es_compra'],
-                    'es_venta'           => (bool) $c['es_venta'],
-                    'permite_decimales'  => (bool) $c['permite_decimales'],
+                    'id'                => (int) $c['id'],
+                    'unidad_id'         => (int) $c['unidad_id'],
+                    'etiqueta'          => (string) ($c['etiqueta'] ?? ''),
+                    'unidad_codigo'     => (string) $c['unidad_codigo'],
+                    'unidad_nombre'     => (string) $c['unidad_nombre'],
+                    'unidad_abrev'      => (string) $c['unidad_abrev'],
+                    'factor_conversion' => (float) $c['factor_conversion'],
+                    'codigo_barras'     => (string) ($c['codigo_barras'] ?? ''),
+                    'permite_decimales' => (bool) $c['permite_decimales'],
                 ], $conversiones),
                 'conversiones_proveedor' => array_map(static fn (array $cp): array => [
                     'id'                 => (int) $cp['id'],
@@ -196,7 +194,6 @@ class ItemService
         $filas = $this->repository->buscarParaSelector($empresaId, $q, $limit, $soloControlaStock, $soloRetornables);
         $itemIds = array_map(static fn (array $r): int => (int) $r['id'], $filas);
         $convBatch = $this->repository->listarConversionesBatch($itemIds, $empresaId);
-        $convProvBatch = $this->repository->listarConversionesProveedorBatch($itemIds, $empresaId, $terceroId > 0 ? $terceroId : null);
         $items = [];
 
         foreach ($filas as $row) {
@@ -204,72 +201,44 @@ class ItemService
             $metaTipo = self::TIPO_ITEM_META[$tipo] ?? ['etiqueta' => $tipo];
             $itemId = (int) $row['id'];
 
-            $unidadesMap = [
-                (int) $row['unidad_base_id'] => [
-                    'unidad_id'                => (int) $row['unidad_base_id'],
-                    'codigo'                   => (string) $row['unidad_codigo'],
-                    'nombre'                   => (string) $row['unidad_nombre'],
-                    'abreviatura'              => (string) $row['unidad_abrev'],
-                    'factor_conversion'        => 1.0,
-                    'es_base'                  => true,
-                    'es_factor_variable'       => false,
-                    'origen'                   => 'BASE',
-                    'costo_referencial_unidad' => null,
+            $unidadesList = [
+                [
+                    'item_unidad_id'    => null,
+                    'unidad_id'         => (int) $row['unidad_base_id'],
+                    'codigo'            => (string) $row['unidad_codigo'],
+                    'nombre'            => (string) $row['unidad_nombre'],
+                    'etiqueta'          => '',
+                    'abreviatura'       => (string) $row['unidad_abrev'],
+                    'factor_conversion' => 1.0,
+                    'es_base'           => true,
                 ],
             ];
 
             foreach ($convBatch[$itemId] ?? [] as $conv) {
-                $uId = (int) $conv['unidad_id'];
-                $unidadesMap[$uId] = [
-                    'unidad_id'                => $uId,
-                    'codigo'                   => (string) $conv['unidad_codigo'],
-                    'nombre'                   => (string) $conv['unidad_nombre'],
-                    'abreviatura'              => (string) $conv['unidad_abrev'],
-                    'factor_conversion'        => (float) $conv['factor_conversion'],
-                    'es_base'                  => false,
-                    'es_factor_variable'       => (bool) ($conv['es_factor_variable'] ?? false),
-                    'origen'                   => 'ITEM',
-                    'costo_referencial_unidad' => null,
+                $unidadesList[] = [
+                    'item_unidad_id'    => (int) $conv['id'],
+                    'unidad_id'         => (int) $conv['unidad_id'],
+                    'codigo'            => (string) $conv['unidad_codigo'],
+                    'nombre'            => (string) $conv['unidad_nombre'],
+                    'etiqueta'          => (string) ($conv['etiqueta'] ?? ''),
+                    'abreviatura'       => (string) $conv['unidad_abrev'],
+                    'factor_conversion' => (float) $conv['factor_conversion'],
+                    'es_base'           => false,
                 ];
-            }
-
-            $convProvList = [];
-            foreach ($convProvBatch[$itemId] ?? [] as $cp) {
-                $uId = (int) $cp['unidad_id'];
-                $entry = [
-                    'tercero_id'               => (int) $cp['tercero_id'],
-                    'tercero_nombre'           => (string) $cp['tercero_nombre'],
-                    'unidad_id'                => $uId,
-                    'codigo'                   => (string) $cp['unidad_codigo'],
-                    'nombre'                   => (string) $cp['unidad_nombre'],
-                    'abreviatura'              => (string) $cp['unidad_abrev'],
-                    'factor_conversion'        => (float) $cp['factor_conversion'],
-                    'es_base'                  => false,
-                    'es_factor_variable'       => (bool) ($cp['es_factor_variable'] ?? false),
-                    'origen'                   => 'PROVEEDOR',
-                    'costo_referencial_unidad' => $cp['costo_referencial'] !== null ? (float) $cp['costo_referencial'] : null,
-                ];
-                $convProvList[] = $entry;
-
-                // Si se consultó filtrado por un proveedor específico, aplicar precedencia directa
-                if ($terceroId > 0 && (int) $cp['tercero_id'] === $terceroId) {
-                    $unidadesMap[$uId] = $entry;
-                }
             }
 
             $items[] = [
-                'value'                  => (string) $itemId,
-                'label'                  => sprintf('%s — %s', (string) $row['sku'], (string) $row['nombre']),
-                'sublabel'               => sprintf('%s · Base: %s', $metaTipo['etiqueta'], (string) $row['unidad_nombre']),
-                'sku'                    => (string) $row['sku'],
-                'nombre'                 => (string) $row['nombre'],
-                'unidad_base_id'         => (int) $row['unidad_base_id'],
-                'unidad_abrev'           => (string) $row['unidad_abrev'],
-                'controla_lote'          => (bool) $row['controla_lote'],
-                'es_envase_retornable'   => (bool) $row['es_envase_retornable'],
-                'costo_referencial'      => (float) $row['costo_referencial'],
-                'unidades'               => array_values($unidadesMap),
-                'conversiones_proveedor' => $convProvList,
+                'value'                => (string) $itemId,
+                'label'                => sprintf('%s — %s', (string) $row['sku'], (string) $row['nombre']),
+                'sublabel'             => sprintf('%s · Base: %s', $metaTipo['etiqueta'], (string) $row['unidad_nombre']),
+                'sku'                  => (string) $row['sku'],
+                'nombre'               => (string) $row['nombre'],
+                'unidad_base_id'       => (int) $row['unidad_base_id'],
+                'unidad_abrev'         => (string) $row['unidad_abrev'],
+                'controla_lote'        => (bool) $row['controla_lote'],
+                'es_envase_retornable' => (bool) $row['es_envase_retornable'],
+                'costo_referencial'    => (float) $row['costo_referencial'],
+                'unidades'             => $unidadesList,
             ];
         }
 
@@ -298,7 +267,6 @@ class ItemService
                 'created_by' => $actorId,
             ]));
             $this->repository->sincronizarConversiones($nuevoId, $empresaId, $data['conversiones'], $actorId);
-            $this->repository->sincronizarConversionesProveedor($nuevoId, $empresaId, $data['conversiones_proveedor'] ?? [], $actorId);
             $this->pdo->commit();
         } catch (Throwable $e) {
             if ($this->pdo->inTransaction()) {
@@ -375,7 +343,6 @@ class ItemService
         try {
             $this->repository->actualizar($id, $empresaId, array_merge($data, ['updated_by' => $actorId]));
             $this->repository->sincronizarConversiones($id, $empresaId, $data['conversiones'], $actorId);
-            $this->repository->sincronizarConversionesProveedor($id, $empresaId, $data['conversiones_proveedor'] ?? [], $actorId);
             $this->pdo->commit();
         } catch (Throwable $e) {
             if ($this->pdo->inTransaction()) {

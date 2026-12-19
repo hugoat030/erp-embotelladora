@@ -10,6 +10,8 @@ $tiposItem = isset($tiposItem) && is_array($tiposItem) ? $tiposItem : [];
 $unidadesActivas = isset($unidadesActivas) && is_array($unidadesActivas) ? $unidadesActivas : [];
 /** @var array<int, array<string, mixed>> $categoriasActivas */
 $categoriasActivas = isset($categoriasActivas) && is_array($categoriasActivas) ? $categoriasActivas : [];
+/** @var array<string, string> $sunatSugeridos */
+$sunatSugeridos = isset($sunatSugeridos) && is_array($sunatSugeridos) ? $sunatSugeridos : [];
 
 /** @var callable(string): bool $tienePermiso */
 $puedeCrear = isset($tienePermiso) ? (bool) $tienePermiso('almacen.items.crear') : false;
@@ -17,17 +19,32 @@ $puedeEditar = isset($tienePermiso) ? (bool) $tienePermiso('almacen.items.editar
 $puedeEstado = isset($tienePermiso) ? (bool) $tienePermiso('almacen.items.estado') : false;
 $puedeEliminar = isset($tienePermiso) ? (bool) $tienePermiso('almacen.items.eliminar') : false;
 
+$puedeUndVer = isset($tienePermiso) ? (bool) $tienePermiso('almacen.unidades.ver') : false;
+$puedeUndCrear = isset($tienePermiso) ? (bool) $tienePermiso('almacen.unidades.crear') : false;
+$puedeUndEditar = isset($tienePermiso) ? (bool) $tienePermiso('almacen.unidades.editar') : false;
+$puedeUndEstado = isset($tienePermiso) ? (bool) $tienePermiso('almacen.unidades.estado') : false;
+$puedeUndEliminar = isset($tienePermiso) ? (bool) $tienePermiso('almacen.unidades.eliminar') : false;
+
 $permisosUi = [
     'crear'    => $puedeCrear,
     'editar'   => $puedeEditar,
     'estado'   => $puedeEstado,
     'eliminar' => $puedeEliminar,
 ];
+
+$permisosUnidadesUi = [
+    'ver'      => $puedeUndVer,
+    'crear'    => $puedeUndCrear,
+    'editar'   => $puedeUndEditar,
+    'estado'   => $puedeUndEstado,
+    'eliminar' => $puedeUndEliminar,
+];
 ?>
 
 <div
     id="erpItemsApp"
     data-permissions="<?= htmlspecialchars((string) json_encode($permisosUi, JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>"
+    data-unidades-permissions="<?= htmlspecialchars((string) json_encode($permisosUnidadesUi, JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>"
     data-unidades="<?= htmlspecialchars((string) json_encode($unidadesActivas, JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>"
 >
     <div class="erp-alm-header">
@@ -46,6 +63,12 @@ $permisosUi = [
                 <button type="button" class="btn btn-outline-secondary d-inline-flex align-items-center gap-2" id="btnGestionarCategorias">
                     <i class="<?= htmlspecialchars($icons['categorias'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
                     <span>Categorías</span>
+                </button>
+            <?php endif; ?>
+            <?php if ($puedeUndVer): ?>
+                <button type="button" class="btn btn-outline-secondary d-inline-flex align-items-center gap-2" id="btnGestionarUnidades">
+                    <i class="<?= htmlspecialchars($icons['unidades'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
+                    <span>Unidades</span>
                 </button>
             <?php endif; ?>
             <?php if ($puedeCrear): ?>
@@ -188,3 +211,6 @@ $permisosUi = [
 
 <?php require __DIR__ . '/partials/_modal_item.php'; ?>
 <?php require __DIR__ . '/partials/_modal_categorias.php'; ?>
+<?php if ($puedeUndVer): ?>
+    <?php require __DIR__ . '/partials/_modal_unidades.php'; ?>
+<?php endif; ?>

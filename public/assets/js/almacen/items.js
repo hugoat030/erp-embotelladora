@@ -2,9 +2,9 @@
  * Módulo Almacén — Catálogo de Ítems, Conversiones y Categorías.
  */
 import { apiFetch } from '../core/api.js';
-import { formatMoneyPen, formatQty, formatUnitCostPen } from '../core/formatters.js';
+import { formatQty, formatUnitCostPen } from '../core/formatters.js';
 import { renderIcon } from '../core/icons.js';
-import { createRemoteSelect, createSearchSelect, replaceSelectOptions } from '../core/select.js';
+import { createSearchSelect, replaceSelectOptions } from '../core/select.js';
 import { createServerTable, escapeHtml } from '../core/table.js';
 import { confirmarAccion, mostrarAlerta, mostrarToast } from '../core/ui.js';
 
@@ -13,7 +13,8 @@ const rootEl = document.getElementById('erpItemsApp');
 if (rootEl) {
     const baseUrl = document.body?.dataset?.baseUrl ?? '';
     const perms = parseJsonSafe(rootEl.dataset.permissions, {});
-    const unidadesActivas = parseJsonSafe(rootEl.dataset.unidades, []);
+    const undPerms = parseJsonSafe(rootEl.dataset.unidadesPermissions, {});
+    let unidadesActivas = parseJsonSafe(rootEl.dataset.unidades, []);
     const cache = new Map();
 
     const kpiTotal = document.getElementById('kpiItemsTotal');
@@ -34,6 +35,7 @@ if (rootEl) {
     const btnLimpiar = document.getElementById('btnLimpiarFiltrosItems');
     const btnNuevo = document.getElementById('btnNuevoItem');
     const btnCategorias = document.getElementById('btnGestionarCategorias');
+    const btnUnidades = document.getElementById('btnGestionarUnidades');
 
     const modalEl = document.getElementById('modalItem');
     const modal = modalEl ? new window.bootstrap.Modal(modalEl) : null;
@@ -46,11 +48,8 @@ if (rootEl) {
     const selectUnidadBase = document.getElementById('item_unidad_base_id');
     const selectCategoriaModal = document.getElementById('item_categoria_id');
     const lblUnidadBaseConv = document.getElementById('lblUnidadBaseConv');
-    const lblUnidadBaseConvProv = document.getElementById('lblUnidadBaseConvProv');
     const convBody = document.getElementById('itemConversionesBody');
     const btnAgregarConv = document.getElementById('btnAgregarConversion');
-    const provConvBody = document.getElementById('itemConversionesProveedorBody');
-    const btnAgregarProvConv = document.getElementById('btnAgregarConversionProveedor');
 
     // Modal Categorías
     const modalCatEl = document.getElementById('modalCategorias');
@@ -61,6 +60,18 @@ if (rootEl) {
     const btnCancelarEditCat = document.getElementById('btnCancelarEditCat');
     const catCache = new Map();
 
+    // Modal Unidades de Medida
+    const modalUndEl = document.getElementById('modalUnidades');
+    const modalUnd = modalUndEl ? new window.bootstrap.Modal(modalUndEl) : null;
+    const formUnd = document.getElementById('formUnidadModal');
+    const undBody = document.getElementById('unidadesModalTableBody');
+    const undFormTitle = document.getElementById('undFormTitle');
+    const undCodigoHelp = document.getElementById('undCodigoHelp');
+    const btnCancelarEditUnd = document.getElementById('btnCancelarEditUnd');
+    const undSearchInput = document.getElementById('undModalSearch');
+    const undFilterEstado = document.getElementById('undModalFilterEstado');
+    const undCache = new Map();
+
     const BADGE_MAP = Object.freeze({
         success: 'erp-badge-success',
         warning: 'erp-badge-warning',
@@ -70,7 +81,7 @@ if (rootEl) {
     });
 
     let isDirty = false;
-    let provConvSeq = 0;
+    let undSearchTimer = null;
 
     function parseJsonSafe(raw, fallback) {
         try { return raw ? JSON.parse(raw) : fallback; } catch { return fallback; }
@@ -107,7 +118,21 @@ if (rootEl) {
         const opt = selectUnidadBase?.selectedOptions?.[0];
         const abrev = opt?.dataset?.abrev || 'und base';
         if (lblUnidadBaseConv) lblUnidadBaseConv.textContent = abrev;
-        if (lblUnidadBaseConvProv) lblUnidadBaseConvProv.textContent = abrev;
+    }
+
+    function refrescarSelectoresUnidades(listaActivas) {
+        unidadesActivas = Array.isArray(listaActivas) ? listaActivas : [];
+        if (selectUnidadBase) {
+            const prevVal = selectUnidadBase.value;
+            selectUnidadBase.innerHTML = '<option value="">Selecciona unidad...</option>' + unidadesActivas.map((u) => {
+                const txt = `${u.nombre} (${u.codigo} / ${u.codigo_sunat})`;
+                return `<option value="${Number(u.id)}" data-abrev="${escapeHtml(u.abreviatura)}">${escapeHtml(txt)}</option>`;
+            }).join('');
+            if (prevVal && unidadesActivas.some((u) => String(u.id) === String(prevVal))) {
+                selectUnidadBase.value = prevVal;
+            }
+            actualizarLabelUnidadBase();
+        }
     }
 
     function sincronizarSwitchesPorTipo() {
@@ -145,22 +170,8 @@ if (rootEl) {
     function renderEmptyConvRow() {
         convBody.innerHTML = `
             <tr id="itemConversionesEmpty">
-                <td colspan="7" class="text-center small text-muted py-2">
+                <td colspan="5" class="text-center small text-muted py-2">
                     Sin conversiones adicionales. Este ítem operará con su unidad base.
-                </td>
-            </tr>
-        `;
-    }
-
-    function renderEmptyProvConvRow() {
-        if (!provConvBody) return;
-        provConvBody.querySelectorAll('[data-prov-field="tercero_id"]').forEach((sel) => {
-            if (sel.tomselect) sel.tomselect.destroy();
-        });
-        provConvBody.innerHTML = `
-            <tr id="itemConversionesProveedorEmpty">
-                <td colspan="7" class="text-center small text-muted py-2">
-                    Sin presentaciones específicas por proveedor. Se aplicarán las conversiones generales del ítem.
                 </td>
             </tr>
         `;
@@ -185,22 +196,16 @@ if (rootEl) {
                 <select class="form-select form-select-sm" data-conv-field="unidad_id" required>${optionsHtml}</select>
             </td>
             <td>
+                <input type="text" maxlength="60" class="form-control form-control-sm"
+                       data-conv-field="etiqueta" value="${escapeHtml(data.etiqueta ?? '')}" placeholder="Ej. Caja chica, Exportación">
+            </td>
+            <td>
                 <input type="number" step="0.0001" min="0.0001" class="form-control form-control-sm erp-mono text-end"
                        data-conv-field="factor_conversion" value="${escapeHtml(data.factor_conversion ?? '')}" placeholder="Ej. 12" required>
-            </td>
-            <td class="text-center">
-                <input class="form-check-input" type="checkbox" data-conv-field="es_factor_variable"
-                       title="Rendimiento variable por lote/recepción" ${data.es_factor_variable ? 'checked' : ''}>
             </td>
             <td>
                 <input type="text" maxlength="60" class="form-control form-control-sm erp-mono"
                        data-conv-field="codigo_barras" value="${escapeHtml(data.codigo_barras ?? '')}" placeholder="Opcional">
-            </td>
-            <td class="text-center">
-                <input class="form-check-input" type="checkbox" data-conv-field="es_compra" ${data.es_compra !== false ? 'checked' : ''}>
-            </td>
-            <td class="text-center">
-                <input class="form-check-input" type="checkbox" data-conv-field="es_venta" ${data.es_venta !== false ? 'checked' : ''}>
             </td>
             <td class="text-end">
                 <button type="button" class="btn btn-sm btn-outline-danger" data-remove-conv="true" title="Quitar conversión">
@@ -215,93 +220,9 @@ if (rootEl) {
         const rows = convBody.querySelectorAll('tr[data-conv-row="true"]');
         return Array.from(rows).map((tr) => ({
             unidad_id: Number(tr.querySelector('[data-conv-field="unidad_id"]')?.value || 0),
+            etiqueta: tr.querySelector('[data-conv-field="etiqueta"]')?.value?.trim() ?? '',
             factor_conversion: tr.querySelector('[data-conv-field="factor_conversion"]')?.value ?? '',
-            es_factor_variable: Boolean(tr.querySelector('[data-conv-field="es_factor_variable"]')?.checked),
             codigo_barras: tr.querySelector('[data-conv-field="codigo_barras"]')?.value?.trim() ?? '',
-            es_compra: Boolean(tr.querySelector('[data-conv-field="es_compra"]')?.checked),
-            es_venta: Boolean(tr.querySelector('[data-conv-field="es_venta"]')?.checked),
-        }));
-    }
-
-    function agregarFilaConversionProveedor(data = {}) {
-        if (!provConvBody) return;
-        const emptyRow = document.getElementById('itemConversionesProveedorEmpty');
-        if (emptyRow) emptyRow.remove();
-
-        const idx = ++provConvSeq;
-        const optionsHtml = [
-            '<option value="">Seleccionar...</option>',
-            ...unidadesActivas.map((u) => {
-                const selected = Number(data.unidad_id) === Number(u.id) ? 'selected' : '';
-                return `<option value="${u.id}" ${selected}>${escapeHtml(u.nombre)} (${escapeHtml(u.codigo)})</option>`;
-            }),
-        ].join('');
-
-        const tr = document.createElement('tr');
-        tr.dataset.provConvRow = String(idx);
-        tr.innerHTML = `
-            <td>
-                <select class="form-select form-select-sm" data-prov-field="tercero_id" id="item_prov_ter_${idx}" required></select>
-            </td>
-            <td>
-                <select class="form-select form-select-sm" data-prov-field="unidad_id" required>${optionsHtml}</select>
-            </td>
-            <td>
-                <input type="number" step="0.0001" min="0.0001" class="form-control form-control-sm erp-mono text-end"
-                       data-prov-field="factor_conversion" value="${escapeHtml(data.factor_conversion ?? '')}" placeholder="Ej. 120" required>
-            </td>
-            <td class="text-center">
-                <input class="form-check-input" type="checkbox" data-prov-field="es_factor_variable"
-                       title="Rendimiento variable por lote/recepción (ej. kg de bolsas)" ${data.es_factor_variable ? 'checked' : ''}>
-            </td>
-            <td>
-                <input type="number" step="0.0001" min="0" class="form-control form-control-sm erp-mono text-end"
-                       data-prov-field="costo_referencial" value="${escapeHtml(data.costo_referencial ?? '')}" placeholder="Opcional">
-            </td>
-            <td>
-                <input type="text" maxlength="60" class="form-control form-control-sm erp-mono"
-                       data-prov-field="codigo_proveedor" value="${escapeHtml(data.codigo_proveedor ?? '')}" placeholder="SKU prov.">
-            </td>
-            <td class="text-end">
-                <button type="button" class="btn btn-sm btn-outline-danger" data-remove-prov-conv="true" title="Quitar presentación de proveedor">
-                    ${renderIcon('eliminar')}
-                </button>
-            </td>
-        `;
-        provConvBody.appendChild(tr);
-
-        const selProv = tr.querySelector('[data-prov-field="tercero_id"]');
-        const ts = createRemoteSelect(selProv, {
-            endpoint: `${baseUrl}/directorio/terceros/buscar?rol=PROVEEDOR`,
-            placeholder: 'Buscar proveedor...',
-            wrapperClass: '',
-            dropdownParent: modalEl,
-            onChange: () => {
-                isDirty = true;
-            },
-        });
-
-        if (ts && data.tercero_id) {
-            const valStr = String(data.tercero_id);
-            ts.addOption({
-                value: valStr,
-                label: String(data.tercero_nombre ?? `Proveedor #${valStr}`),
-                sublabel: String(data.tercero_documento ?? ''),
-            });
-            ts.setValue(valStr, true);
-        }
-    }
-
-    function leerConversionesProveedor() {
-        if (!provConvBody) return [];
-        const rows = provConvBody.querySelectorAll('tr[data-prov-conv-row]');
-        return Array.from(rows).map((tr) => ({
-            tercero_id: Number(tr.querySelector('[data-prov-field="tercero_id"]')?.value || 0),
-            unidad_id: Number(tr.querySelector('[data-prov-field="unidad_id"]')?.value || 0),
-            factor_conversion: tr.querySelector('[data-prov-field="factor_conversion"]')?.value ?? '',
-            es_factor_variable: Boolean(tr.querySelector('[data-prov-field="es_factor_variable"]')?.checked),
-            costo_referencial: tr.querySelector('[data-prov-field="costo_referencial"]')?.value?.trim() ?? '',
-            codigo_proveedor: tr.querySelector('[data-prov-field="codigo_proveedor"]')?.value?.trim() ?? '',
         }));
     }
 
@@ -317,23 +238,6 @@ if (rootEl) {
         btn.closest('tr')?.remove();
         if (!convBody.querySelector('tr[data-conv-row="true"]')) {
             renderEmptyConvRow();
-        }
-        isDirty = true;
-    });
-
-    btnAgregarProvConv?.addEventListener('click', () => {
-        agregarFilaConversionProveedor();
-        isDirty = true;
-    });
-    provConvBody?.addEventListener('click', (event) => {
-        const btn = event.target.closest('button[data-remove-prov-conv="true"]');
-        if (!btn) return;
-        const tr = btn.closest('tr');
-        const sel = tr?.querySelector('[data-prov-field="tercero_id"]');
-        if (sel?.tomselect) sel.tomselect.destroy();
-        tr?.remove();
-        if (!provConvBody.querySelector('tr[data-prov-conv-row]')) {
-            renderEmptyProvConvRow();
         }
         isDirty = true;
     });
@@ -404,7 +308,6 @@ if (rootEl) {
             if (item.es_envase_retornable) flags.push(`<span class="erp-alm-pill-flag">${renderIcon('envases')}Retornable</span>`);
             if (item.controla_lote) flags.push(`<span class="erp-alm-pill-flag">${renderIcon('lote')}Lote</span>`);
             if (item.conversiones_count > 0) flags.push(`<span class="erp-alm-pill-flag">${renderIcon('conversion')}+${item.conversiones_count} und</span>`);
-            if (item.conversiones_proveedor_count > 0) flags.push(`<span class="erp-alm-pill-flag">${renderIcon('proveedor')}+${item.conversiones_proveedor_count} prov</span>`);
             if (item.peso_unitario_kg !== null && Number(item.peso_unitario_kg) > 0) {
                 flags.push(`<span class="erp-alm-pill-flag erp-mono">${Number(item.peso_unitario_kg).toFixed(4)} kg/${escapeHtml(item.unidad_abrev)}</span>`);
             }
@@ -464,7 +367,6 @@ if (rootEl) {
         document.getElementById('item_controla_stock').checked = true;
         document.getElementById('item_es_comprable').checked = true;
         renderEmptyConvRow();
-        renderEmptyProvConvRow();
         sincronizarSwitchesPorTipo();
         actualizarLabelUnidadBase();
         modalTitle.textContent = 'Nuevo ítem industrial';
@@ -499,7 +401,6 @@ if (rootEl) {
             precio_referencial: document.getElementById('item_precio_referencial').value || '0',
             peso_unitario_kg: document.getElementById('item_peso_unitario_kg')?.value?.trim() ?? '',
             conversiones: leerConversiones(),
-            conversiones_proveedor: leerConversionesProveedor(),
         };
 
         setBusy(true, esEdicion ? 'Actualizando...' : 'Guardando...');
@@ -542,7 +443,6 @@ if (rootEl) {
                 }
                 const it = res.data.item;
                 const convs = Array.isArray(res.data.conversiones) ? res.data.conversiones : [];
-                const convsProv = Array.isArray(res.data.conversiones_proveedor) ? res.data.conversiones_proveedor : [];
 
                 form.reset();
                 clearErrors();
@@ -578,8 +478,6 @@ if (rootEl) {
 
                 renderEmptyConvRow();
                 convs.forEach((c) => agregarFilaConversion(c));
-                renderEmptyProvConvRow();
-                convsProv.forEach((cp) => agregarFilaConversionProveedor(cp));
                 actualizarLabelUnidadBase();
                 modalTitle.textContent = `Editar ítem — ${it.sku}`;
                 isDirty = false;
@@ -778,6 +676,251 @@ if (rootEl) {
                 await cargarCategorias();
             } catch {
                 mostrarToast({ mensaje: 'Error de conexión.', tipo: 'error' });
+            }
+        }
+    });
+
+    // --- Gestión integrada de Unidades de Medida (modal simplificado) ---
+    function resetFormUnd() {
+        if (!formUnd) return;
+        formUnd.reset();
+        clearErrors(formUnd);
+        document.getElementById('und_id').value = '';
+        const codInp = document.getElementById('und_codigo');
+        if (codInp) codInp.readOnly = false;
+        const sunatInp = document.getElementById('und_codigo_sunat');
+        if (sunatInp) sunatInp.value = 'NIU';
+        if (undFormTitle) undFormTitle.textContent = 'Nueva unidad de medida';
+        if (undCodigoHelp) undCodigoHelp.textContent = 'Editable solo sin referencias ni marca de sistema.';
+        btnCancelarEditUnd?.classList.add('d-none');
+        formUnd.classList.toggle('d-none', !undPerms.crear);
+    }
+
+    async function sincronizarUnidadesActivasCatalogo() {
+        try {
+            const res = await apiFetch(`${baseUrl}/almacen/unidades/listar?estado=ACTIVO&per_page=100`, { method: 'GET' });
+            if (res.ok && Array.isArray(res.data?.items)) {
+                refrescarSelectoresUnidades(res.data.items);
+            }
+        } catch {
+            // Silencioso
+        }
+    }
+
+    async function cargarUnidadesModal({ syncCatalog = false } = {}) {
+        if (!undBody) return;
+        undBody.innerHTML = '<tr><td colspan="6" class="text-center small text-secondary py-3">Cargando unidades...</td></tr>';
+        const qs = new URLSearchParams({ per_page: '100', page: '1' });
+        const q = undSearchInput?.value?.trim() ?? '';
+        const est = undFilterEstado?.value ?? '';
+        if (q) qs.set('q', q);
+        if (est) qs.set('estado', est);
+
+        try {
+            const res = await apiFetch(`${baseUrl}/almacen/unidades/listar?${qs.toString()}`, { method: 'GET' });
+            const lista = Array.isArray(res.data?.items) ? res.data.items : [];
+            undCache.clear();
+            lista.forEach((u) => undCache.set(Number(u.id), u));
+
+            if (syncCatalog) {
+                if (!q && !est) {
+                    refrescarSelectoresUnidades(lista.filter((u) => u.estado === 'ACTIVO'));
+                } else {
+                    await sincronizarUnidadesActivasCatalogo();
+                }
+            }
+
+            if (lista.length === 0) {
+                undBody.innerHTML = '<tr><td colspan="6" class="text-center small text-muted py-3">Sin unidades de medida para los filtros actuales.</td></tr>';
+                return;
+            }
+
+            undBody.innerHTML = lista.map((u) => {
+                const id = Number(u.id);
+                const activo = u.estado === 'ACTIVO';
+                const refs = Number(u.referencias_total ?? 0);
+                const badgeSistema = u.es_sistema
+                    ? ' <span class="badge erp-badge-info ms-1">Sistema</span>'
+                    : '';
+                const badgeDec = u.permite_decimales
+                    ? '<span class="badge erp-badge-info">Sí</span>'
+                    : '<span class="badge bg-light text-secondary border">No</span>';
+                const badgeEstado = activo
+                    ? `<span class="badge erp-badge-success">${renderIcon('activo', 'me-1')}ACTIVO</span>`
+                    : `<span class="badge erp-badge-danger">${renderIcon('inactivo', 'me-1')}INACTIVO</span>`;
+
+                const btns = [];
+                if (undPerms.editar) {
+                    btns.push(`<button type="button" class="btn btn-outline-primary erp-alm-action-btn" data-und-action="editar" data-id="${id}" title="Editar unidad">${renderIcon('editar')}</button>`);
+                }
+                if (undPerms.estado && !u.es_sistema) {
+                    if (activo) {
+                        btns.push(`<button type="button" class="btn btn-outline-danger erp-alm-action-btn" data-und-action="estado" data-id="${id}" data-next="INACTIVO" title="Desactivar unidad">${renderIcon('inactivo')}</button>`);
+                    } else {
+                        btns.push(`<button type="button" class="btn btn-outline-success erp-alm-action-btn" data-und-action="estado" data-id="${id}" data-next="ACTIVO" title="Activar unidad">${renderIcon('activo')}</button>`);
+                    }
+                }
+                if (undPerms.eliminar && !u.es_sistema && refs === 0) {
+                    btns.push(`<button type="button" class="btn btn-outline-danger erp-alm-action-btn" data-und-action="eliminar" data-id="${id}" title="Eliminar unidad sin referencias">${renderIcon('eliminar')}</button>`);
+                }
+
+                return `
+                    <tr>
+                        <td class="text-nowrap">
+                            <span class="erp-mono fw-semibold text-primary">${escapeHtml(u.codigo)}</span>
+                            <span class="badge bg-light text-dark border erp-mono ms-1">${escapeHtml(u.codigo_sunat)}</span>
+                            ${badgeSistema}
+                        </td>
+                        <td>
+                            <span class="fw-semibold text-dark small">${escapeHtml(u.nombre)}</span>
+                            <span class="small erp-mono text-muted">(${escapeHtml(u.abreviatura)})</span>
+                        </td>
+                        <td class="text-center">${badgeDec}</td>
+                        <td class="text-center erp-mono small">${refs}</td>
+                        <td class="text-center">${badgeEstado}</td>
+                        <td class="text-end"><div class="erp-alm-actions">${btns.join('')}</div></td>
+                    </tr>
+                `;
+            }).join('');
+        } catch {
+            undBody.innerHTML = '<tr><td colspan="6" class="text-center small text-danger py-3">Error al cargar unidades de medida.</td></tr>';
+        }
+    }
+
+    btnUnidades?.addEventListener('click', () => {
+        resetFormUnd();
+        if (undSearchInput) undSearchInput.value = '';
+        if (undFilterEstado) undFilterEstado.value = '';
+        modalUnd?.show();
+        cargarUnidadesModal();
+    });
+
+    btnCancelarEditUnd?.addEventListener('click', resetFormUnd);
+
+    undSearchInput?.addEventListener('input', () => {
+        clearTimeout(undSearchTimer);
+        undSearchTimer = setTimeout(() => cargarUnidadesModal(), 250);
+    });
+    undFilterEstado?.addEventListener('change', () => cargarUnidadesModal());
+
+    formUnd?.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        clearErrors(formUnd);
+        const id = Number(document.getElementById('und_id').value || 0);
+        const esEdicion = id > 0;
+        const payload = {
+            id,
+            codigo: document.getElementById('und_codigo').value.trim().toUpperCase(),
+            codigo_sunat: document.getElementById('und_codigo_sunat').value.trim().toUpperCase(),
+            nombre: document.getElementById('und_nombre').value.trim(),
+            abreviatura: document.getElementById('und_abreviatura').value.trim(),
+            permite_decimales: document.getElementById('und_permite_decimales').checked,
+        };
+
+        try {
+            const res = await apiFetch(`${baseUrl}/almacen/unidades/${esEdicion ? 'editar' : 'crear'}`, {
+                method: 'POST',
+                bodyJson: payload,
+            });
+            if (!res.ok) {
+                applyErrors(res.errors, formUnd);
+                mostrarToast({ mensaje: res.message || 'No se pudo guardar la unidad.', tipo: 'error' });
+                return;
+            }
+            mostrarToast({ mensaje: res.message, tipo: 'exito' });
+            resetFormUnd();
+            await cargarUnidadesModal({ syncCatalog: true });
+        } catch {
+            mostrarToast({ mensaje: 'Error de conexión al guardar la unidad.', tipo: 'error' });
+        }
+    });
+
+    undBody?.addEventListener('click', async (event) => {
+        const btn = event.target.closest('button[data-und-action]');
+        if (!btn) return;
+        const id = Number(btn.dataset.id);
+        const u = undCache.get(id);
+        if (!u) return;
+
+        if (btn.dataset.undAction === 'editar') {
+            if (!formUnd) return;
+            formUnd.classList.remove('d-none');
+            clearErrors(formUnd);
+            document.getElementById('und_id').value = String(u.id);
+            const codInp = document.getElementById('und_codigo');
+            codInp.value = u.codigo;
+            document.getElementById('und_codigo_sunat').value = u.codigo_sunat;
+            document.getElementById('und_nombre').value = u.nombre;
+            document.getElementById('und_abreviatura').value = u.abreviatura;
+            document.getElementById('und_permite_decimales').checked = Boolean(u.permite_decimales);
+
+            const bloqueado = Boolean(u.es_sistema) || Number(u.referencias_total ?? 0) > 0;
+            codInp.readOnly = bloqueado;
+            if (undCodigoHelp) {
+                undCodigoHelp.textContent = u.es_sistema
+                    ? 'Código bloqueado: unidad base del sistema.'
+                    : (Number(u.referencias_total ?? 0) > 0
+                        ? `Código bloqueado: tiene ${u.referencias_total} referencia(s).`
+                        : 'Editable solo sin referencias ni marca de sistema.');
+            }
+            if (undFormTitle) undFormTitle.textContent = `Editando unidad — ${u.codigo}`;
+            btnCancelarEditUnd?.classList.remove('d-none');
+            document.getElementById('und_nombre')?.focus();
+            return;
+        }
+
+        if (btn.dataset.undAction === 'estado') {
+            const next = btn.dataset.next;
+            const desactivar = next === 'INACTIVO';
+            const ok = await confirmarAccion({
+                titulo: desactivar ? '¿Desactivar unidad?' : '¿Activar unidad?',
+                texto: `${desactivar ? 'Se desactivará' : 'Se activará'} "${u.nombre}" (${u.codigo}).`,
+                textoConfirmar: desactivar ? 'Sí, desactivar' : 'Sí, activar',
+                icono: desactivar ? 'warning' : 'question',
+                peligro: desactivar,
+            });
+            if (!ok) return;
+
+            try {
+                const res = await apiFetch(`${baseUrl}/almacen/unidades/estado`, {
+                    method: 'POST',
+                    bodyJson: { id, estado: next },
+                });
+                if (!res.ok) {
+                    await mostrarAlerta({ titulo: 'Acción no permitida', texto: res.message, icono: 'warning' });
+                    return;
+                }
+                mostrarToast({ mensaje: res.message, tipo: 'exito' });
+                await cargarUnidadesModal({ syncCatalog: true });
+            } catch {
+                mostrarToast({ mensaje: 'Error de conexión.', tipo: 'error' });
+            }
+            return;
+        }
+
+        if (btn.dataset.undAction === 'eliminar') {
+            const ok = await confirmarAccion({
+                titulo: '¿Eliminar unidad de medida?',
+                texto: `Se retirará "${u.nombre}" (${u.codigo}) mediante borrado lógico auditable.`,
+                textoConfirmar: 'Sí, eliminar',
+                icono: 'warning',
+                peligro: true,
+            });
+            if (!ok) return;
+
+            try {
+                const res = await apiFetch(`${baseUrl}/almacen/unidades/eliminar`, {
+                    method: 'POST',
+                    bodyJson: { id },
+                });
+                if (!res.ok) {
+                    await mostrarAlerta({ titulo: 'Acción no permitida', texto: res.message, icono: 'warning' });
+                    return;
+                }
+                mostrarToast({ mensaje: res.message, tipo: 'exito' });
+                await cargarUnidadesModal({ syncCatalog: true });
+            } catch {
+                mostrarToast({ mensaje: 'Error de conexión al eliminar.', tipo: 'error' });
             }
         }
     });

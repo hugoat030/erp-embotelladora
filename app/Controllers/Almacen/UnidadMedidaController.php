@@ -14,16 +14,9 @@ class UnidadMedidaController
 {
     public function index(): void
     {
-        View::renderWithLayout('almacen/unidades', [
-            'pageTitle'      => 'Unidades de Medida',
-            'breadcrumbs'    => [
-                ['etiqueta' => 'Almacén'],
-                ['etiqueta' => 'Unidades de Medida'],
-            ],
-            'sunatSugeridos' => UnidadMedidaService::SUNAT_SUGERIDOS,
-            'pageStyles'     => ['/assets/css/almacen/almacen.css'],
-            'pageScripts'    => ['/assets/js/almacen/unidades.js'],
-        ]);
+        $baseUrl = defined('BASE_URL') ? (string) BASE_URL : '';
+        header('Location: ' . $baseUrl . '/almacen/items', true, 302);
+        exit;
     }
 
     public function listar(): void

@@ -257,21 +257,6 @@ class KardexService
             ];
         }
 
-        if ($tipo === 'SALIDA' && (string) ($data['subtipo'] ?? '') === 'VENTA_DESPACHO' && $almOrigenId !== null) {
-            $almOrigenFull = $this->almacenRepo->buscarPorId($almOrigenId, $empresaId);
-            if ($almOrigenFull === null || !(bool) ($almOrigenFull['permite_despacho'] ?? false)) {
-                return [
-                    'ok'      => false,
-                    'message' => sprintf(
-                        'El almacén origen "%s" no está habilitado para despacho comercial. Traslada primero a un almacén de despacho o activa "Permite despacho" en Configuración.',
-                        (string) ($mapaPermitidos[$almOrigenId]['nombre'] ?? '')
-                    ),
-                    'errors'  => ['almacen_origen_id' => 'Este almacén no tiene habilitado el despacho comercial.'],
-                    'data'    => [],
-                ];
-            }
-        }
-
         if ($data['tercero_id'] !== null) {
             $tercero = $this->terceroRepo->buscarPorId((int) $data['tercero_id'], $empresaId);
             if ($tercero === null || ($tercero['estado'] ?? '') !== 'ACTIVO') {
@@ -355,58 +340,26 @@ class KardexService
                     ));
                 }
 
-                // Resolver factor de conversión válido (precedencia: Base -> Proveedor -> Ítem)
-                $terceroDocId = $data['tercero_id'] !== null ? (int) $data['tercero_id'] : null;
-                $conv = $this->resolverConversion($item, $unidadId, $empresaId, $terceroDocId, $nLinea);
-                $factorTeorico = $conv['factor'];
-                $factor = $factorTeorico;
+                // Resolver factor de conversión exacto (Unidad base o presentación específica en item_unidades)
+                $itemUnidadId = isset($ln['item_unidad_id']) && (int) $ln['item_unidad_id'] > 0
+                    ? (int) $ln['item_unidad_id']
+                    : null;
+                $conv = $this->resolverConversion($item, $unidadId, $itemUnidadId, $empresaId, $nLinea);
+                $unidadId = $conv['unidad_id'];
+                $factor = $conv['factor'];
                 $conversionOrigen = $conv['origen'];
-                $factorTeoricoSnapshot = $conversionOrigen === 'BASE' ? null : $factorTeorico;
+                $factorTeoricoSnapshot = $conversionOrigen === 'BASE' ? null : $factor;
 
-                $cantidadBaseTeorica = round($cantIngresada * $factorTeorico, 4);
-                $cantidadBase = $cantidadBaseTeorica;
-
-                // En entradas con unidad alterna se permite registrar cantidad base real contada (factor variable/lote)
-                $cantBaseReal = $ln['cantidad_base_real'] ?? null;
-                if ($cantBaseReal !== null) {
-                    if ($unidadId === (int) $item['unidad_base_id']) {
-                        if (abs((float) $cantBaseReal - $cantIngresada) > 0.0001) {
-                            throw new DomainException(sprintf(
-                                'Línea %d (%s): la cantidad base real solo aplica cuando se usa una unidad alterna.',
-                                $nLinea,
-                                (string) $item['sku']
-                            ));
-                        }
-                    } elseif (in_array($tipo, ['ENTRADA', 'AJUSTE_POSITIVO'], true)) {
-                        $cantBaseRealVal = round((float) $cantBaseReal, 4);
-                        if ($cantBaseRealVal <= 0) {
-                            throw new DomainException(sprintf('Línea %d (%s): la cantidad base real debe ser mayor a 0.', $nLinea, (string) $item['sku']));
-                        }
-                        if (abs($cantBaseRealVal - $cantidadBaseTeorica) > 0.0001) {
-                            $cantidadBase = $cantBaseRealVal;
-                            $factor = round($cantidadBase / $cantIngresada, 4);
-                            if ($factor <= 0) {
-                                throw new DomainException(sprintf('Línea %d (%s): el factor real resultante debe ser mayor a 0.', $nLinea, (string) $item['sku']));
-                            }
-                            $conversionOrigen = 'MANUAL_VARIABLE';
-                            $variacionesConversion[] = [
-                                'sku'            => (string) $item['sku'],
-                                'factor_teorico' => $factorTeorico,
-                                'factor_real'    => $factor,
-                                'base_teorica'   => $cantidadBaseTeorica,
-                                'base_real'      => $cantidadBase,
-                            ];
-                        }
-                    }
-                }
+                $cantidadBase = round($cantIngresada * $factor, 4);
 
                 if ($cantidadBase <= 0) {
                     throw new DomainException(sprintf('Línea %d (%s): la cantidad convertida debe ser mayor a 0.', $nLinea, (string) $item['sku']));
                 }
 
-                $costoIngresadoUnidad = (float) ($ln['costo_unitario'] ?? 0);
-                if ($costoIngresadoUnidad > 0) {
-                    $costoUnitarioBaseEntrada = round(($cantIngresada * $costoIngresadoUnidad) / $cantidadBase, 4);
+                // Costo unitario expresado directamente en unidad base (Subtotal = Cantidad Base * Costo Unitario Base)
+                $costoIngresadoBase = (float) ($ln['costo_unitario'] ?? 0);
+                if ($costoIngresadoBase > 0) {
+                    $costoUnitarioBaseEntrada = round($costoIngresadoBase, 4);
                 } elseif ($tipo === 'AJUSTE_POSITIVO') {
                     // En ajuste positivo sin costo manual: heredar costo promedio vigente del almacén (evita distorsión)
                     $costoUnitarioBaseEntrada = -1.0;
@@ -725,29 +678,36 @@ class KardexService
     }
 
     /**
-     * Resuelve el factor de conversión activo con precedencia: Base -> Proveedor -> Ítem general.
+     * Resuelve el factor de conversión activo: presentación específica (`item_unidad_id`),
+     * unidad base del ítem o primera conversión activa coincidente por `unidad_id`.
      *
      * @param array<string, mixed> $item
-     * @return array{factor: float, origen: string, es_variable: bool}
+     * @return array{unidad_id: int, factor: float, origen: string}
      */
-    private function resolverConversion(array $item, int $unidadId, int $empresaId, ?int $terceroId, int $nLinea): array
+    private function resolverConversion(array $item, int $unidadId, ?int $itemUnidadId, int $empresaId, int $nLinea): array
     {
-        if ($unidadId === (int) $item['unidad_base_id']) {
-            return ['factor' => 1.0, 'origen' => 'BASE', 'es_variable' => false];
-        }
-
-        if ($terceroId !== null && $terceroId > 0) {
-            $convProv = $this->itemRepo->buscarConversionProveedorActiva((int) $item['id'], $terceroId, $unidadId, $empresaId);
-            if ($convProv !== null) {
-                $factorProv = (float) $convProv['factor_conversion'];
-                if ($factorProv > 0) {
+        if ($itemUnidadId !== null && $itemUnidadId > 0) {
+            $convExacta = $this->itemRepo->buscarConversionPorId($itemUnidadId, (int) $item['id'], $empresaId);
+            if ($convExacta !== null) {
+                $factor = (float) $convExacta['factor_conversion'];
+                if ($factor > 0) {
                     return [
-                        'factor'      => $factorProv,
-                        'origen'      => 'PROVEEDOR',
-                        'es_variable' => (bool) ($convProv['es_factor_variable'] ?? false),
+                        'unidad_id' => (int) $convExacta['unidad_id'],
+                        'factor'    => $factor,
+                        'origen'    => 'ITEM',
                     ];
                 }
             }
+
+            throw new DomainException(sprintf(
+                'Línea %d (%s): la presentación/conversión seleccionada ya no está activa para este ítem.',
+                $nLinea,
+                (string) $item['sku']
+            ));
+        }
+
+        if ($unidadId === (int) $item['unidad_base_id']) {
+            return ['unidad_id' => $unidadId, 'factor' => 1.0, 'origen' => 'BASE'];
         }
 
         $conversiones = $this->itemRepo->listarConversiones((int) $item['id'], $empresaId);
@@ -756,16 +716,16 @@ class KardexService
                 $factor = (float) $conv['factor_conversion'];
                 if ($factor > 0) {
                     return [
-                        'factor'      => $factor,
-                        'origen'      => 'ITEM',
-                        'es_variable' => (bool) ($conv['es_factor_variable'] ?? false),
+                        'unidad_id' => $unidadId,
+                        'factor'    => $factor,
+                        'origen'    => 'ITEM',
                     ];
                 }
             }
         }
 
         throw new DomainException(sprintf(
-            'Línea %d (%s): la unidad seleccionada no corresponde a la unidad base ni a una conversión activa del ítem o proveedor.',
+            'Línea %d (%s): la unidad seleccionada no corresponde a la unidad base ni a una conversión activa del ítem.',
             $nLinea,
             (string) $item['sku']
         ));

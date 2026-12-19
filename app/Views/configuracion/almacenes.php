@@ -71,16 +71,6 @@ $permisosUi = [
 
         <div class="erp-org-kpi">
             <div>
-                <div class="erp-org-kpi-label">Habilitados despacho</div>
-                <div class="erp-org-kpi-value" id="kpiAlmacenesDespacho">—</div>
-            </div>
-            <span class="erp-org-kpi-icon is-info" aria-hidden="true">
-                <i class="<?= htmlspecialchars($icons['salida'] ?? '', ENT_QUOTES, 'UTF-8') ?>"></i>
-            </span>
-        </div>
-
-        <div class="erp-org-kpi">
-            <div>
                 <div class="erp-org-kpi-label">Inactivos</div>
                 <div class="erp-org-kpi-value" id="kpiAlmacenesInactivos">—</div>
             </div>
@@ -158,7 +148,6 @@ $permisosUi = [
                         <th>Sucursal</th>
                         <th>Tipo industrial</th>
                         <th>Responsable</th>
-                        <th class="text-center">Despacho</th>
                         <th class="text-center">Estado</th>
                         <th class="text-end">Acciones</th>
                     </tr>

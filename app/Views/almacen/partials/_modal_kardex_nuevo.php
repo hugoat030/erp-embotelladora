@@ -122,7 +122,7 @@ $puedeAjustar = isset($puedeAjustar) ? (bool) $puedeAjustar : false;
                     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
                         <div>
                             <div class="erp-alm-section-title mb-0">Detalle de ítems del documento</div>
-                            <div class="small text-muted">Si seleccionas proveedor se priorizan sus presentaciones configuradas. En entradas con unidad alterna puedes ver la conversión en vivo y ajustar la cantidad base real contada.</div>
+                            <div class="small text-muted">Cálculo directo: <strong>Cant. Base</strong> = Cantidad × Equivalencia · <strong>Subtotal</strong> = Cant. Base × Costo unit. base (S/).</div>
                         </div>
                         <button type="button" class="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1" id="btnAgregarLineaKardex">
                             <i class="<?= htmlspecialchars($icons['crear'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
@@ -135,12 +135,13 @@ $puedeAjustar = isset($puedeAjustar) ? (bool) $puedeAjustar : false;
                             <table class="table table-sm align-middle mb-0">
                                 <thead class="table-light small">
                                     <tr>
-                                        <th style="min-width: 230px;">Ítem (SKU / Nombre)</th>
-                                        <th style="min-width: 165px;">Unidad</th>
-                                        <th style="min-width: 145px;" class="text-end">Cantidad / Base</th>
-                                        <th style="min-width: 130px;" class="text-end">Costo unit. (S/)</th>
+                                        <th style="min-width: 225px;">Ítem (SKU / Nombre)</th>
+                                        <th style="min-width: 170px;">Unidad</th>
+                                        <th style="min-width: 95px;" class="text-end">Cantidad</th>
+                                        <th style="min-width: 110px;" class="text-end">Cant. Base</th>
+                                        <th style="min-width: 130px;" class="text-end">Costo unit. base (S/)</th>
+                                        <th style="min-width: 105px;" class="text-end">Subtotal</th>
                                         <th style="min-width: 120px;">Lote / Venc.</th>
-                                        <th style="min-width: 110px;" class="text-end">Subtotal</th>
                                         <th style="width: 44px;"></th>
                                     </tr>
                                 </thead>
