@@ -60,7 +60,9 @@ class ItemService
         foreach ($res['items'] as $row) {
             $tipo = (string) $row['tipo_item'];
             $metaTipo = self::TIPO_ITEM_META[$tipo] ?? ['etiqueta' => $tipo, 'badge' => 'info'];
-            $movs = (int) ($row['movimientos_count'] ?? 0) + (int) ($row['envases_movs_count'] ?? 0);
+            $movs = (int) ($row['movimientos_count'] ?? 0)
+                + (int) ($row['envases_movs_count'] ?? 0)
+                + (int) ($row['compras_det_count'] ?? 0);
 
             $items[] = [
                 'id'                   => (int) $row['id'],
@@ -189,9 +191,10 @@ class ItemService
         int $limit = 20,
         bool $soloControlaStock = false,
         bool $soloRetornables = false,
-        int $terceroId = 0
+        int $terceroId = 0,
+        bool $soloComprables = false
     ): array {
-        $filas = $this->repository->buscarParaSelector($empresaId, $q, $limit, $soloControlaStock, $soloRetornables);
+        $filas = $this->repository->buscarParaSelector($empresaId, $q, $limit, $soloControlaStock, $soloRetornables, $soloComprables);
         $itemIds = array_map(static fn (array $r): int => (int) $r['id'], $filas);
         $convBatch = $this->repository->listarConversionesBatch($itemIds, $empresaId);
         $items = [];

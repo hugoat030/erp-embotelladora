@@ -85,7 +85,15 @@ class AlmacenRepository extends BaseRepository
                     a.estado,
                     s.codigo AS sucursal_codigo,
                     s.nombre AS sucursal_nombre,
-                    COALESCE(ua_cnt.usuarios_asignados, 0) AS usuarios_asignados
+                    COALESCE(ua_cnt.usuarios_asignados, 0) AS usuarios_asignados,
+                    (
+                        COALESCE(ua_cnt.usuarios_asignados, 0)
+                        + COALESCE(st_cnt.total_stock, 0)
+                        + COALESCE(km_cnt.total_kardex, 0)
+                        + COALESCE(env_s_cnt.total_env_saldos, 0)
+                        + COALESCE(env_m_cnt.total_env_movs, 0)
+                        + COALESCE(cmp_cnt.total_compras, 0)
+                    ) AS referencias_total
                 FROM almacenes a
                 INNER JOIN sucursales s ON s.id = a.sucursal_id
                 LEFT JOIN (
@@ -95,6 +103,32 @@ class AlmacenRepository extends BaseRepository
                     WHERE u.deleted_at IS NULL
                     GROUP BY ua.almacen_id
                 ) ua_cnt ON ua_cnt.almacen_id = a.id
+                LEFT JOIN (
+                    SELECT almacen_id, COUNT(*) AS total_stock
+                    FROM stock_almacen
+                    GROUP BY almacen_id
+                ) st_cnt ON st_cnt.almacen_id = a.id
+                LEFT JOIN (
+                    SELECT almacen_id, COUNT(*) AS total_kardex
+                    FROM kardex_movimientos
+                    GROUP BY almacen_id
+                ) km_cnt ON km_cnt.almacen_id = a.id
+                LEFT JOIN (
+                    SELECT almacen_id, COUNT(*) AS total_env_saldos
+                    FROM envases_retornables_saldos
+                    GROUP BY almacen_id
+                ) env_s_cnt ON env_s_cnt.almacen_id = a.id
+                LEFT JOIN (
+                    SELECT almacen_id, COUNT(*) AS total_env_movs
+                    FROM envases_retornables_movimientos
+                    GROUP BY almacen_id
+                ) env_m_cnt ON env_m_cnt.almacen_id = a.id
+                LEFT JOIN (
+                    SELECT almacen_destino_id AS almacen_id, COUNT(*) AS total_compras
+                    FROM compras
+                    WHERE almacen_destino_id IS NOT NULL AND deleted_at IS NULL
+                    GROUP BY almacen_destino_id
+                ) cmp_cnt ON cmp_cnt.almacen_id = a.id
                 WHERE {$whereSql}
                 ORDER BY a.estado ASC, s.es_principal DESC, s.nombre ASC, a.codigo ASC
                 LIMIT :limit OFFSET :offset";
@@ -347,12 +381,17 @@ class AlmacenRepository extends BaseRepository
         $stmtEnv->execute(['id1' => $almacenId, 'id2' => $almacenId]);
         $envases = (int) $stmtEnv->fetchColumn();
 
+        $stmtCmp = $this->pdo->prepare('SELECT COUNT(*) FROM compras WHERE almacen_destino_id = :id AND deleted_at IS NULL');
+        $stmtCmp->execute(['id' => $almacenId]);
+        $compras = (int) $stmtCmp->fetchColumn();
+
         return [
             'usuarios' => $usuarios,
             'stock'    => $stock,
             'kardex'   => $kardex,
             'envases'  => $envases,
-            'total'    => $usuarios + $stock + $kardex + $envases,
+            'compras'  => $compras,
+            'total'    => $usuarios + $stock + $kardex + $envases + $compras,
         ];
     }
 

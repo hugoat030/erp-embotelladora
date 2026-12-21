@@ -145,7 +145,7 @@ if (rootEl) {
             if (perms.editar) {
                 btns.push(`<button type="button" class="btn btn-outline-primary erp-org-action-btn" data-action="editar" data-id="${id}" title="Editar almacén">${renderIcon('editar')}</button>`);
             }
-            const usuariosAsignados = Number(item.usuarios_asignados ?? 0);
+            const refsTotal = Number(item.referencias_total ?? item.usuarios_asignados ?? 0);
             if (perms.estado) {
                 if (activo) {
                     btns.push(`<button type="button" class="btn btn-outline-danger erp-org-action-btn" data-action="estado" data-id="${id}" data-next="INACTIVO" title="Desactivar almacén">${renderIcon('inactivo')}</button>`);
@@ -153,8 +153,8 @@ if (rootEl) {
                     btns.push(`<button type="button" class="btn btn-outline-success erp-org-action-btn" data-action="estado" data-id="${id}" data-next="ACTIVO" title="Activar almacén">${renderIcon('activo')}</button>`);
                 }
             }
-            if (perms.eliminar && usuariosAsignados === 0) {
-                btns.push(`<button type="button" class="btn btn-outline-danger erp-org-action-btn" data-action="eliminar" data-id="${id}" title="Eliminar almacén sin usuarios asignados">${renderIcon('eliminar')}</button>`);
+            if (perms.eliminar && refsTotal === 0) {
+                btns.push(`<button type="button" class="btn btn-outline-danger erp-org-action-btn" data-action="eliminar" data-id="${id}" title="Eliminar almacén sin usuarios ni movimientos">${renderIcon('eliminar')}</button>`);
             }
 
             return `
@@ -240,11 +240,11 @@ if (rootEl) {
             document.getElementById('alm_id').value = String(item.id);
             document.getElementById('alm_sucursal_id').value = String(item.sucursal_id);
             document.getElementById('alm_codigo').value = item.codigo;
-            const usuariosAsignados = Number(item.usuarios_asignados ?? 0);
-            if (inputAlmCodigo) inputAlmCodigo.readOnly = usuariosAsignados > 0;
+            const refsTotal = Number(item.referencias_total ?? item.usuarios_asignados ?? 0);
+            if (inputAlmCodigo) inputAlmCodigo.readOnly = refsTotal > 0;
             if (almCodigoHelp) {
-                if (usuariosAsignados > 0) {
-                    almCodigoHelp.textContent = `Código bloqueado: este almacén tiene ${usuariosAsignados} usuario(s) asignado(s). Solo puedes editar sus demás datos.`;
+                if (refsTotal > 0) {
+                    almCodigoHelp.textContent = `Código bloqueado: este almacén tiene ${refsTotal} referencia(s) operativa(s) (usuarios, stock, Kardex o envases). Solo puedes editar sus demás datos.`;
                 } else {
                     almCodigoHelp.textContent = 'Editable mientras el almacén tenga 0 usuarios asignados ni movimientos operativos.';
                 }

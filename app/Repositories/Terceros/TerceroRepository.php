@@ -129,14 +129,14 @@ class TerceroRepository extends BaseRepository
 
         $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-        // Carga en lote de roles y referencias de usuarios por tercero (evita consultas N+1)
+        // Carga en lote de roles y referencias operativas por tercero (evita consultas N+1)
         $ids = array_map(static fn (array $r): int => (int) $r['id'], $items);
         $rolesPorTercero = $this->obtenerRolesPorTerceros($ids);
-        $usuariosPorTercero = $this->contarUsuariosVinculadosPorTerceros($ids);
+        $refsPorTercero = $this->contarReferenciasPorTerceros($ids);
         foreach ($items as &$item) {
             $tid = (int) $item['id'];
             $item['roles_detalle'] = $rolesPorTercero[$tid] ?? [];
-            $item['referencias_total'] = $usuariosPorTercero[$tid] ?? 0;
+            $item['referencias_total'] = $refsPorTercero[$tid] ?? 0;
         }
         unset($item);
 
@@ -487,8 +487,47 @@ class TerceroRepository extends BaseRepository
     }
 
     /**
+     * Cuenta en lote las referencias operativas totales (usuarios, Kardex y envases) por tercero sin N+1.
+     *
+     * @param array<int, int> $terceroIds
+     * @return array<int, int>
+     */
+    public function contarReferenciasPorTerceros(array $terceroIds): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $terceroIds), static fn (int $id): bool => $id > 0)));
+        if (empty($ids)) {
+            return [];
+        }
+
+        $map = array_fill_keys($ids, 0);
+        $placeholders = implode(', ', array_fill(0, count($ids), '?'));
+
+        $queries = [
+            "SELECT tercero_id, COUNT(*) AS total FROM usuarios WHERE tercero_id IN ({$placeholders}) AND deleted_at IS NULL GROUP BY tercero_id",
+            "SELECT tercero_id, COUNT(*) AS total FROM kardex_documentos WHERE tercero_id IN ({$placeholders}) GROUP BY tercero_id",
+            "SELECT tercero_id, COUNT(*) AS total FROM kardex_movimientos WHERE tercero_id IN ({$placeholders}) GROUP BY tercero_id",
+            "SELECT tercero_id, COUNT(*) AS total FROM envases_retornables_terceros WHERE tercero_id IN ({$placeholders}) GROUP BY tercero_id",
+            "SELECT tercero_id, COUNT(*) AS total FROM envases_retornables_movimientos WHERE tercero_id IN ({$placeholders}) GROUP BY tercero_id",
+            "SELECT tercero_id, COUNT(*) AS total FROM compras WHERE tercero_id IN ({$placeholders}) AND deleted_at IS NULL GROUP BY tercero_id",
+        ];
+
+        foreach ($queries as $sql) {
+            $stmt = $this->pdo->prepare($sql);
+            $stmt->execute($ids);
+            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                $tid = (int) $row['tercero_id'];
+                if (isset($map[$tid])) {
+                    $map[$tid] += (int) $row['total'];
+                }
+            }
+        }
+
+        return $map;
+    }
+
+    /**
      * Punto centralizado de conteo de referencias operativas del tercero.
-     * Suma usuarios vinculados, documentos de Kardex y movimientos/saldos de envases retornables.
+     * Suma usuarios vinculados, documentos/movimientos de Kardex y movimientos/saldos de envases retornables.
      *
      * @return array{total: int, usuarios: int, kardex: int, envases: int}
      */
@@ -507,8 +546,13 @@ class TerceroRepository extends BaseRepository
         $stmt->execute(['tercero_id' => $terceroId]);
         $usuarios = (int) $stmt->fetchColumn();
 
-        $stmtKx = $this->pdo->prepare('SELECT COUNT(*) FROM kardex_documentos WHERE tercero_id = :tid');
-        $stmtKx->execute(['tid' => $terceroId]);
+        $stmtKx = $this->pdo->prepare(
+            'SELECT (
+                (SELECT COUNT(*) FROM kardex_documentos WHERE tercero_id = :t1)
+                + (SELECT COUNT(*) FROM kardex_movimientos WHERE tercero_id = :t2)
+            )'
+        );
+        $stmtKx->execute(['t1' => $terceroId, 't2' => $terceroId]);
         $kardex = (int) $stmtKx->fetchColumn();
 
         $stmtEnv = $this->pdo->prepare(
@@ -520,11 +564,16 @@ class TerceroRepository extends BaseRepository
         $stmtEnv->execute(['t1' => $terceroId, 't2' => $terceroId]);
         $envases = (int) $stmtEnv->fetchColumn();
 
+        $stmtCmp = $this->pdo->prepare('SELECT COUNT(*) FROM compras WHERE tercero_id = :tid AND deleted_at IS NULL');
+        $stmtCmp->execute(['tid' => $terceroId]);
+        $compras = (int) $stmtCmp->fetchColumn();
+
         return [
-            'total'    => $usuarios + $kardex + $envases,
+            'total'    => $usuarios + $kardex + $envases + $compras,
             'usuarios' => $usuarios,
             'kardex'   => $kardex,
             'envases'  => $envases,
+            'compras'  => $compras,
         ];
     }
 

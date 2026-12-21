@@ -29,6 +29,7 @@ class AuditService
         'kardex'            => 'Kardex',
         'envases_retornables' => 'Envases Retornables',
         'reportes_almacen'  => 'Reportes de Almacén',
+        'compras'           => 'Compras a Proveedores',
     ];
 
     private const ACCION_META = [
@@ -91,6 +92,12 @@ class AuditService
         'ANULAR_KARDEX'             => ['etiqueta' => 'Anulación de Kardex', 'nivel' => 'danger'],
         'MOVIMIENTO_ENVASE_RETORNABLE' => ['etiqueta' => 'Movimiento de envase retornable', 'nivel' => 'info'],
         'EXPORTAR_REPORTE_ALMACEN'  => ['etiqueta' => 'Exportación de reporte de Almacén', 'nivel' => 'info'],
+        'CREAR_COMPRA'              => ['etiqueta' => 'Creación de borrador de compra', 'nivel' => 'info'],
+        'EDITAR_COMPRA'             => ['etiqueta' => 'Edición de borrador de compra', 'nivel' => 'info'],
+        'CONFIRMAR_COMPRA'          => ['etiqueta' => 'Confirmación de compra (+Kardex)', 'nivel' => 'success'],
+        'ANULAR_COMPRA'             => ['etiqueta' => 'Anulación de compra (-Kardex)', 'nivel' => 'danger'],
+        'ELIMINAR_COMPRA'           => ['etiqueta' => 'Eliminación de borrador de compra', 'nivel' => 'danger'],
+        'EXPORTAR_COMPRAS'          => ['etiqueta' => 'Exportación de compras', 'nivel' => 'info'],
     ];
 
     private AuditLogRepository $repository;

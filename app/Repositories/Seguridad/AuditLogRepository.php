@@ -159,6 +159,8 @@ class AuditLogRepository extends BaseRepository
                                      'ELIMINAR_CATEGORIA_ITEM',
                                      'ELIMINAR_ITEM',
                                      'ANULAR_KARDEX',
+                                     'ANULAR_COMPRA',
+                                     'ELIMINAR_COMPRA',
                                      'RESETEAR_CLAVE_USUARIO',
                                      'GENERAR_ENLACE_RECUPERACION',
                                      'REVOCAR_SESIONES_USUARIO',

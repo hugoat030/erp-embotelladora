@@ -44,6 +44,15 @@ class RbacPermisosSeeder extends AbstractSeed
             ['ALMACEN', 'Almacén', 'reportes', 'Reportes de Almacén', 'ver', 'Ver módulo', 'almacen.reportes.ver', 'Acceder al centro de reportes de inventario', 150],
             ['ALMACEN', 'Almacén', 'reportes', 'Reportes de Almacén', 'exportar', 'Exportar', 'almacen.reportes.exportar', 'Descargar reportes gerenciales PDF y Excel', 151],
 
+            // --- COMPRAS ---
+            ['COMPRAS', 'Compras', 'ordenes', 'Compras a Proveedores', 'ver', 'Ver módulo', 'compras.ordenes.ver', 'Visualizar listado y detalle de compras a proveedores', 160],
+            ['COMPRAS', 'Compras', 'ordenes', 'Compras a Proveedores', 'crear', 'Crear borrador', 'compras.ordenes.crear', 'Registrar nuevas compras en borrador', 161],
+            ['COMPRAS', 'Compras', 'ordenes', 'Compras a Proveedores', 'editar', 'Editar borrador', 'compras.ordenes.editar', 'Modificar compras en estado borrador', 162],
+            ['COMPRAS', 'Compras', 'ordenes', 'Compras a Proveedores', 'confirmar', 'Confirmar e ingresar a Kardex', 'compras.ordenes.confirmar', 'Confirmar compras generando el ingreso automático en Kardex', 163],
+            ['COMPRAS', 'Compras', 'ordenes', 'Compras a Proveedores', 'anular', 'Anular compra', 'compras.ordenes.anular', 'Anular compras confirmadas revirtiendo su movimiento en Kardex', 164],
+            ['COMPRAS', 'Compras', 'ordenes', 'Compras a Proveedores', 'eliminar', 'Eliminar borrador', 'compras.ordenes.eliminar', 'Eliminar lógicamente compras en estado borrador', 165],
+            ['COMPRAS', 'Compras', 'ordenes', 'Compras a Proveedores', 'exportar', 'Exportar', 'compras.ordenes.exportar', 'Exportar listado de compras a Excel', 166],
+
             // --- DIRECTORIO ---
             ['DIRECTORIO', 'Directorio', 'terceros', 'Terceros', 'ver', 'Ver módulo', 'directorio.terceros.ver', 'Visualizar directorio unificado de clientes, proveedores, distribuidores y empleados', 180],
             ['DIRECTORIO', 'Directorio', 'terceros', 'Terceros', 'crear', 'Crear', 'directorio.terceros.crear', 'Registrar nuevos terceros con roles múltiples y consultar padrón DNI/RUC', 181],

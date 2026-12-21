@@ -85,7 +85,8 @@ class ItemRepository extends BaseRepository
                     COALESCE(conv.total_conv, 0) AS conversiones_count,
                     COALESCE(conv_p.total_conv_prov, 0) AS conversiones_proveedor_count,
                     COALESCE(km.total_movs, 0) AS movimientos_count,
-                    COALESCE(env_m.total_env_movs, 0) AS envases_movs_count
+                    COALESCE(env_m.total_env_movs, 0) AS envases_movs_count,
+                    COALESCE(cmp_d.total_cmp_det, 0) AS compras_det_count
                 FROM items i
                 INNER JOIN unidades_medida u ON u.id = i.unidad_base_id
                 LEFT JOIN item_categorias c ON c.id = i.categoria_id AND c.deleted_at IS NULL
@@ -119,6 +120,13 @@ class ItemRepository extends BaseRepository
                     WHERE empresa_id = :emp_env
                     GROUP BY item_id
                 ) env_m ON env_m.item_id = i.id
+                LEFT JOIN (
+                    SELECT cd.item_id, COUNT(*) AS total_cmp_det
+                    FROM compra_detalles cd
+                    INNER JOIN compras cmp ON cmp.id = cd.compra_id AND cmp.deleted_at IS NULL
+                    WHERE cd.empresa_id = :emp_cmp
+                    GROUP BY cd.item_id
+                ) cmp_d ON cmp_d.item_id = i.id
                 WHERE {$whereSql}
                 ORDER BY i.estado ASC, i.sku ASC
                 LIMIT :limit OFFSET :offset";
@@ -132,6 +140,7 @@ class ItemRepository extends BaseRepository
         $stmt->bindValue(':emp_conv_p', $empresaId, PDO::PARAM_INT);
         $stmt->bindValue(':emp_km', $empresaId, PDO::PARAM_INT);
         $stmt->bindValue(':emp_env', $empresaId, PDO::PARAM_INT);
+        $stmt->bindValue(':emp_cmp', $empresaId, PDO::PARAM_INT);
         $stmt->bindValue(':limit', $meta['per_page'], PDO::PARAM_INT);
         $stmt->bindValue(':offset', $offset, PDO::PARAM_INT);
         $stmt->execute();
@@ -175,7 +184,8 @@ class ItemRepository extends BaseRepository
         string $q = '',
         int $limit = 20,
         bool $soloControlaStock = false,
-        bool $soloRetornables = false
+        bool $soloRetornables = false,
+        bool $soloComprables = false
     ): array {
         $limiteSeguro = max(1, min(50, $limit));
         $where = [
@@ -190,6 +200,9 @@ class ItemRepository extends BaseRepository
         }
         if ($soloRetornables) {
             $where[] = 'i.es_envase_retornable = 1';
+        }
+        if ($soloComprables) {
+            $where[] = 'i.es_comprable = 1';
         }
 
         $busq = trim($q);
@@ -640,11 +653,21 @@ class ItemRepository extends BaseRepository
         ]);
         $envases = (int) $stmtEnv->fetchColumn();
 
+        $stmtCmp = $this->pdo->prepare(
+            'SELECT COUNT(*)
+             FROM compra_detalles cd
+             INNER JOIN compras c ON c.id = cd.compra_id
+             WHERE cd.empresa_id = :e AND cd.item_id = :id AND c.deleted_at IS NULL'
+        );
+        $stmtCmp->execute(['e' => $empresaId, 'id' => $itemId]);
+        $compras = (int) $stmtCmp->fetchColumn();
+
         return [
             'stock'   => $stock,
             'kardex'  => $kardex,
             'envases' => $envases,
-            'total'   => $stock + $kardex + $envases,
+            'compras' => $compras,
+            'total'   => $stock + $kardex + $envases + $compras,
         ];
     }
 

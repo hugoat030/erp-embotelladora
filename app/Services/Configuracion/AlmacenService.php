@@ -67,6 +67,7 @@ class AlmacenService
                 'permite_despacho'   => (bool) $row['permite_despacho'],
                 'estado'             => (string) $row['estado'],
                 'usuarios_asignados' => (int) $row['usuarios_asignados'],
+                'referencias_total'  => (int) ($row['referencias_total'] ?? $row['usuarios_asignados'] ?? 0),
             ];
         }
 

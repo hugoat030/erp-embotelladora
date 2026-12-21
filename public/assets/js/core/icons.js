@@ -23,6 +23,7 @@ export const ICONS = Object.freeze({
     kardex: 'bi bi-arrow-left-right',
     envases: 'bi bi-droplet',
     reportes: 'bi bi-file-earmark-bar-graph',
+    compras: 'bi bi-bag-check',
     terceros: 'bi bi-person-lines-fill',
     mi_cuenta: 'bi bi-person-circle',
 

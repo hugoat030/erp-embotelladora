@@ -150,6 +150,18 @@ class SidebarService
                 ],
             ],
             [
+                'titulo' => 'COMPRAS',
+                'items'  => [
+                    [
+                        'etiqueta'       => 'Compras',
+                        'ruta'           => '/compras',
+                        'icono'          => 'compras',
+                        'permiso'        => 'compras.ordenes.ver',
+                        'cargos_defecto' => ['ADMIN'],
+                    ],
+                ],
+            ],
+            [
                 'titulo' => 'DIRECTORIO',
                 'items'  => [
                     [

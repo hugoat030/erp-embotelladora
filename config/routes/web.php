@@ -11,6 +11,7 @@ $seguridadRoutes = require __DIR__ . '/seguridad.php';
 $configuracionRoutes = require __DIR__ . '/configuracion.php';
 $tercerosRoutes = require __DIR__ . '/terceros.php';
 $almacenRoutes = require __DIR__ . '/almacen.php';
+$comprasRoutes = require __DIR__ . '/compras.php';
 
 $webRoutes = [
     'GET' => [
@@ -32,6 +33,7 @@ return [
         $configuracionRoutes['GET'] ?? [],
         $tercerosRoutes['GET'] ?? [],
         $almacenRoutes['GET'] ?? [],
+        $comprasRoutes['GET'] ?? [],
         $webRoutes['GET']
     ),
     'POST' => array_merge(
@@ -39,6 +41,7 @@ return [
         $configuracionRoutes['POST'] ?? [],
         $tercerosRoutes['POST'] ?? [],
         $almacenRoutes['POST'] ?? [],
+        $comprasRoutes['POST'] ?? [],
         $webRoutes['POST']
     ),
 ];
