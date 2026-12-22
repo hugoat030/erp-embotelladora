@@ -45,8 +45,8 @@ class CompraValidator
         $almacenDestinoRaw = (int) ($input['almacen_destino_id'] ?? 0);
         $almacenDestinoId = $almacenDestinoRaw > 0 ? $almacenDestinoRaw : null;
 
-        $tipoComp = strtoupper(trim((string) ($input['tipo_comprobante'] ?? 'FACTURA')));
-        if (!in_array($tipoComp, self::TIPOS_COMPROBANTE, true)) {
+        $tipoComp = strtoupper(trim((string) ($input['tipo_comprobante'] ?? '')));
+        if ($tipoComp !== '' && !in_array($tipoComp, self::TIPOS_COMPROBANTE, true)) {
             $errors['tipo_comprobante'] = 'Selecciona un tipo de comprobante válido.';
         }
 
@@ -58,6 +58,11 @@ class CompraValidator
         $numero = strtoupper(trim((string) ($input['numero_comprobante'] ?? '')));
         if ($numero !== '' && mb_strlen($numero) > 20) {
             $errors['numero_comprobante'] = 'El número de comprobante no puede superar 20 caracteres.';
+        }
+
+        $nroGuia = strtoupper(trim((string) ($input['nro_guia_referencia'] ?? '')));
+        if ($nroGuia !== '' && mb_strlen($nroGuia) > 40) {
+            $errors['nro_guia_referencia'] = 'La referencia de guía no puede superar 40 caracteres.';
         }
 
         $fechaEmision = trim((string) ($input['fecha_emision'] ?? ''));
@@ -161,12 +166,14 @@ class CompraValidator
                 'id'                 => $id,
                 'tercero_id'         => $terceroId,
                 'almacen_destino_id' => $almacenDestinoId,
-                'tipo_comprobante'   => $tipoComp,
-                'serie_comprobante'  => $serie !== '' ? $serie : null,
-                'numero_comprobante' => $numero !== '' ? $numero : null,
-                'fecha_emision'      => $fechaEmision,
+                'tipo_comprobante'    => $tipoComp !== '' ? $tipoComp : null,
+                'serie_comprobante'   => $serie !== '' ? $serie : null,
+                'numero_comprobante'  => $numero !== '' ? $numero : null,
+                'nro_guia_referencia' => $nroGuia !== '' ? $nroGuia : null,
+                'fecha_emision'       => $fechaEmision,
                 'condicion_pago'     => $condicion,
                 'fecha_vencimiento'  => $fechaVenc !== '' ? $fechaVenc : null,
+                'marcar_pagado'      => filter_var($input['marcar_pagado'] ?? false, FILTER_VALIDATE_BOOLEAN),
                 'modo_igv'           => $modoIgv,
                 'observaciones'      => $observaciones !== '' ? $observaciones : null,
                 'lineas'             => $lineas,
@@ -225,6 +232,60 @@ class CompraValidator
             'valid'  => true,
             'errors' => [],
             'data'   => ['id' => $id, 'motivo' => $motivo],
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $input
+     * @return array{valid: bool, message?: string, errors: array<string, string>, data: array<string, mixed>}
+     */
+    public function validateCompletarComprobante(array $input): array
+    {
+        $id = (int) ($input['id'] ?? 0);
+        $tipoComp = strtoupper(trim((string) ($input['tipo_comprobante'] ?? '')));
+        $serie = strtoupper(trim((string) ($input['serie_comprobante'] ?? '')));
+        $numero = strtoupper(trim((string) ($input['numero_comprobante'] ?? '')));
+        $nroGuia = strtoupper(trim((string) ($input['nro_guia_referencia'] ?? '')));
+        $errors = [];
+
+        if ($id <= 0) {
+            $errors['id'] = 'Compra inválida.';
+        }
+        if ($tipoComp !== '' && !in_array($tipoComp, self::TIPOS_COMPROBANTE, true)) {
+            $errors['tipo_comprobante'] = 'Selecciona un tipo de comprobante válido.';
+        }
+        if ($serie !== '' && mb_strlen($serie) > 10) {
+            $errors['serie_comprobante'] = 'La serie no puede superar 10 caracteres.';
+        }
+        if ($numero !== '' && mb_strlen($numero) > 20) {
+            $errors['numero_comprobante'] = 'El número no puede superar 20 caracteres.';
+        }
+        if ($nroGuia !== '' && mb_strlen($nroGuia) > 40) {
+            $errors['nro_guia_referencia'] = 'La guía de referencia no puede superar 40 caracteres.';
+        }
+        if ($tipoComp === '' && ($serie !== '' || $numero !== '')) {
+            $errors['tipo_comprobante'] = 'Selecciona el tipo de comprobante para registrar serie/número.';
+        }
+
+        if (!empty($errors)) {
+            return [
+                'valid'   => false,
+                'message' => reset($errors) ?: 'Revisa los datos del comprobante.',
+                'errors'  => $errors,
+                'data'    => [],
+            ];
+        }
+
+        return [
+            'valid'  => true,
+            'errors' => [],
+            'data'   => [
+                'id'                  => $id,
+                'tipo_comprobante'    => $tipoComp !== '' ? $tipoComp : null,
+                'serie_comprobante'   => $serie !== '' ? $serie : null,
+                'numero_comprobante'  => $numero !== '' ? $numero : null,
+                'nro_guia_referencia' => $nroGuia !== '' ? $nroGuia : null,
+            ],
         ];
     }
 }

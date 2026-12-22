@@ -51,6 +51,7 @@ class VentaRepository extends BaseRepository
                     a.nombre AS almacen_nombre,
                     kd.codigo_documento AS kardex_codigo,
                     COALESCE(det.lineas_count, 0) AS total_items,
+                    COALESCE(adj.adjuntos_count, 0) AS adjuntos_count,
                     u.usuario AS actor_usuario,
                     CONCAT(COALESCE(ut.nombres, u.nombres), ' ', COALESCE(ut.apellido_paterno, u.apellidos)) AS actor_nombre
                 FROM ventas v
@@ -62,16 +63,25 @@ class VentaRepository extends BaseRepository
                     FROM venta_detalles
                     GROUP BY venta_id
                 ) det ON det.venta_id = v.id
+                LEFT JOIN (
+                    SELECT entidad_id, COUNT(*) AS adjuntos_count
+                    FROM documento_adjuntos
+                    WHERE empresa_id = :adj_emp
+                      AND entidad_tipo = 'VENTA'
+                      AND deleted_at IS NULL
+                    GROUP BY entidad_id
+                ) adj ON adj.entidad_id = v.id
                 LEFT JOIN usuarios u ON u.id = v.created_by
                 LEFT JOIN terceros ut ON ut.id = u.tercero_id AND ut.deleted_at IS NULL
                 WHERE {$whereSql}
                 ORDER BY
-                    CASE v.estado WHEN 'BORRADOR' THEN 0 WHEN 'CONFIRMADO' THEN 1 ELSE 2 END ASC,
+                    CASE v.estado WHEN 'BORRADOR' THEN 0 WHEN 'PROFORMA' THEN 0 WHEN 'CONFIRMADO' THEN 1 ELSE 2 END ASC,
                     v.fecha_emision DESC,
                     v.id DESC
                 LIMIT :limit OFFSET :offset";
 
         $stmt = $this->pdo->prepare($sql);
+        $stmt->bindValue(':adj_emp', $empresaId, PDO::PARAM_INT);
         foreach ($params as $k => $v) {
             $stmt->bindValue(':' . $k, $v);
         }
@@ -85,6 +95,7 @@ class VentaRepository extends BaseRepository
             "SELECT
                 COUNT(*) AS total_docs,
                 SUM(CASE WHEN v.estado = 'BORRADOR' THEN 1 ELSE 0 END) AS borradores,
+                SUM(CASE WHEN v.estado = 'PROFORMA' THEN 1 ELSE 0 END) AS proformas,
                 SUM(CASE WHEN v.estado = 'CONFIRMADO' AND v.fecha_emision >= :inicio_mes1 THEN 1 ELSE 0 END) AS confirmadas_mes,
                 COALESCE(SUM(CASE WHEN v.estado = 'CONFIRMADO' AND v.fecha_emision >= :inicio_mes2 THEN v.total_pen ELSE 0 END), 0) AS monto_mes
              FROM ventas v
@@ -105,6 +116,7 @@ class VentaRepository extends BaseRepository
             'resumen' => [
                 'total_docs'      => (int) ($r['total_docs'] ?? 0),
                 'borradores'      => (int) ($r['borradores'] ?? 0),
+                'proformas'       => (int) ($r['proformas'] ?? 0),
                 'confirmadas_mes' => (int) ($r['confirmadas_mes'] ?? 0),
                 'monto_mes'       => (float) ($r['monto_mes'] ?? 0),
             ],
@@ -141,6 +153,7 @@ class VentaRepository extends BaseRepository
                 LIMIT :limit";
 
         $stmt = $this->pdo->prepare($sql);
+        $stmt->bindValue(':adj_emp', $empresaId, PDO::PARAM_INT);
         foreach ($params as $k => $v) {
             $stmt->bindValue(':' . $k, $v);
         }
@@ -201,6 +214,9 @@ class VentaRepository extends BaseRepository
                     i.sku,
                     i.nombre AS item_nombre,
                     i.controla_lote,
+                    i.es_envase_retornable,
+                    COALESCE(i.peso_unitario_kg, 0) AS peso_unitario_kg,
+                    COALESCE(i.precio_referencial, 0) AS precio_referencial,
                     u.codigo AS unidad_codigo,
                     u.nombre AS unidad_nombre,
                     u.abreviatura AS unidad_abrev,
@@ -252,17 +268,17 @@ class VentaRepository extends BaseRepository
         $sql = "INSERT INTO ventas (
                     empresa_id, sucursal_id, almacen_origen_id, tercero_id, codigo_venta,
                     tipo_comprobante, serie_comprobante, numero_comprobante,
-                    fecha_emision, fecha_vencimiento, condicion_pago,
+                    fecha_emision, fecha_vencimiento, condicion_pago, estado_pago, monto_pagado,
                     moneda, tipo_cambio_snapshot,
-                    modo_igv, igv_porcentaje, subtotal_neto, igv_monto, total, total_pen,
+                    modo_igv, igv_porcentaje, subtotal_neto, igv_monto, total, total_pen, peso_total_kg,
                     observaciones, origen, estado, created_by, updated_by
                 ) VALUES (
                     :empresa_id, :sucursal_id, :almacen_origen_id, :tercero_id, :codigo_venta,
                     :tipo_comprobante, :serie_comprobante, :numero_comprobante,
-                    :fecha_emision, :fecha_vencimiento, :condicion_pago,
+                    :fecha_emision, :fecha_vencimiento, :condicion_pago, :estado_pago, :monto_pagado,
                     :moneda, :tipo_cambio_snapshot,
-                    :modo_igv, :igv_porcentaje, :subtotal_neto, :igv_monto, :total, :total_pen,
-                    :observaciones, :origen, 'BORRADOR', :created_by, :updated_by
+                    :modo_igv, :igv_porcentaje, :subtotal_neto, :igv_monto, :total, :total_pen, :peso_total_kg,
+                    :observaciones, :origen, :estado, :created_by, :updated_by
                 )";
 
         $stmt = $this->pdo->prepare($sql);
@@ -278,6 +294,8 @@ class VentaRepository extends BaseRepository
             'fecha_emision'        => $data['fecha_emision'],
             'fecha_vencimiento'    => $data['fecha_vencimiento'],
             'condicion_pago'       => $data['condicion_pago'],
+            'estado_pago'          => $data['estado_pago'] ?? 'PENDIENTE',
+            'monto_pagado'         => $data['monto_pagado'] ?? '0.00',
             'moneda'               => $data['moneda'] ?? 'PEN',
             'tipo_cambio_snapshot' => $data['tipo_cambio_snapshot'] ?? '1.0000',
             'modo_igv'             => $data['modo_igv'],
@@ -286,8 +304,10 @@ class VentaRepository extends BaseRepository
             'igv_monto'            => $data['igv_monto'],
             'total'                => $data['total'],
             'total_pen'            => $data['total_pen'],
+            'peso_total_kg'        => $data['peso_total_kg'] ?? '0.0000',
             'observaciones'        => $data['observaciones'],
             'origen'               => $data['origen'] ?? 'MANUAL',
+            'estado'               => $data['estado'] ?? 'BORRADOR',
             'created_by'           => $data['created_by'],
             'updated_by'           => $data['created_by'],
         ]);
@@ -310,6 +330,8 @@ class VentaRepository extends BaseRepository
                     fecha_emision = :fecha_emision,
                     fecha_vencimiento = :fecha_vencimiento,
                     condicion_pago = :condicion_pago,
+                    estado_pago = :estado_pago,
+                    monto_pagado = :monto_pagado,
                     moneda = :moneda,
                     tipo_cambio_snapshot = :tipo_cambio_snapshot,
                     modo_igv = :modo_igv,
@@ -318,9 +340,11 @@ class VentaRepository extends BaseRepository
                     igv_monto = :igv_monto,
                     total = :total,
                     total_pen = :total_pen,
+                    peso_total_kg = :peso_total_kg,
                     observaciones = :observaciones,
+                    estado = :estado,
                     updated_by = :updated_by
-                WHERE id = :id AND empresa_id = :empresa_id AND estado = 'BORRADOR' AND deleted_at IS NULL";
+                WHERE id = :id AND empresa_id = :empresa_id AND estado IN ('BORRADOR', 'PROFORMA') AND deleted_at IS NULL";
 
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute([
@@ -333,6 +357,8 @@ class VentaRepository extends BaseRepository
             'fecha_emision'        => $data['fecha_emision'],
             'fecha_vencimiento'    => $data['fecha_vencimiento'],
             'condicion_pago'       => $data['condicion_pago'],
+            'estado_pago'          => $data['estado_pago'] ?? 'PENDIENTE',
+            'monto_pagado'         => $data['monto_pagado'] ?? '0.00',
             'moneda'               => $data['moneda'] ?? 'PEN',
             'tipo_cambio_snapshot' => $data['tipo_cambio_snapshot'] ?? '1.0000',
             'modo_igv'             => $data['modo_igv'],
@@ -341,7 +367,9 @@ class VentaRepository extends BaseRepository
             'igv_monto'            => $data['igv_monto'],
             'total'                => $data['total'],
             'total_pen'            => $data['total_pen'],
+            'peso_total_kg'        => $data['peso_total_kg'] ?? '0.0000',
             'observaciones'        => $data['observaciones'],
+            'estado'               => $data['estado'] ?? 'BORRADOR',
             'updated_by'           => $data['updated_by'],
             'id'                   => $id,
             'empresa_id'           => $empresaId,
@@ -359,15 +387,15 @@ class VentaRepository extends BaseRepository
         $stmtIns = $this->pdo->prepare(
             'INSERT INTO venta_detalles (
                 empresa_id, venta_id, item_id, unidad_id, item_unidad_id,
-                factor_conversion, cantidad, cantidad_base,
+                factor_conversion, cantidad, cantidad_bonificada, cantidad_base,
                 precio_unitario_ingresado, precio_unitario_base,
-                subtotal_neto, igv_monto, total_linea,
+                subtotal_neto, igv_monto, total_linea, peso_subtotal_kg,
                 lote_codigo, controla_stock
             ) VALUES (
                 :empresa_id, :venta_id, :item_id, :unidad_id, :item_unidad_id,
-                :factor_conversion, :cantidad, :cantidad_base,
+                :factor_conversion, :cantidad, :cantidad_bonificada, :cantidad_base,
                 :precio_unitario_ingresado, :precio_unitario_base,
-                :subtotal_neto, :igv_monto, :total_linea,
+                :subtotal_neto, :igv_monto, :total_linea, :peso_subtotal_kg,
                 :lote_codigo, :controla_stock
             )'
         );
@@ -381,12 +409,14 @@ class VentaRepository extends BaseRepository
                 'item_unidad_id'              => $ln['item_unidad_id'],
                 'factor_conversion'           => $ln['factor_conversion'],
                 'cantidad'                    => $ln['cantidad'],
+                'cantidad_bonificada'         => $ln['cantidad_bonificada'] ?? '0.0000',
                 'cantidad_base'               => $ln['cantidad_base'],
                 'precio_unitario_ingresado' => $ln['precio_unitario_ingresado'],
                 'precio_unitario_base'        => $ln['precio_unitario_base'],
                 'subtotal_neto'               => $ln['subtotal_neto'],
                 'igv_monto'                   => $ln['igv_monto'],
                 'total_linea'                 => $ln['total_linea'],
+                'peso_subtotal_kg'            => $ln['peso_subtotal_kg'] ?? '0.0000',
                 'lote_codigo'                 => $ln['lote_codigo'],
                 'controla_stock'              => $ln['controla_stock'] ? 1 : 0,
             ]);
@@ -440,13 +470,64 @@ class VentaRepository extends BaseRepository
                 codigo_venta = :codigo_arch,
                 deleted_at = NOW(),
                 updated_by = :actor_id
-             WHERE id = :id AND empresa_id = :empresa_id AND estado = 'BORRADOR' AND deleted_at IS NULL"
+             WHERE id = :id AND empresa_id = :empresa_id AND estado IN ('BORRADOR', 'PROFORMA') AND deleted_at IS NULL"
         );
         $stmt->execute([
             'codigo_arch' => $codigoArchivado,
             'actor_id'    => $actorId,
             'id'          => $id,
             'empresa_id'  => $empresaId,
+        ]);
+    }
+
+    public function marcarRechazada(int $id, int $empresaId, int $actorId, string $motivo): void
+    {
+        $stmt = $this->pdo->prepare(
+            "UPDATE ventas SET
+                estado = 'RECHAZADA',
+                anulado_by = :actor_id,
+                anulado_at = NOW(),
+                motivo_anulacion = :motivo,
+                updated_by = :updated_by
+             WHERE id = :id AND empresa_id = :empresa_id AND estado = 'PROFORMA' AND deleted_at IS NULL"
+        );
+        $stmt->execute([
+            'actor_id'   => $actorId,
+            'motivo'     => $motivo !== '' ? $motivo : 'Proforma rechazada / abandonada',
+            'updated_by' => $actorId,
+            'id'         => $id,
+            'empresa_id' => $empresaId,
+        ]);
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     */
+    public function actualizarRevalidacionProforma(int $id, int $empresaId, array $data): void
+    {
+        $stmt = $this->pdo->prepare(
+            "UPDATE ventas SET
+                fecha_emision = :fecha_emision,
+                fecha_vencimiento = :fecha_vencimiento,
+                subtotal_neto = :subtotal_neto,
+                igv_monto = :igv_monto,
+                total = :total,
+                total_pen = :total_pen,
+                peso_total_kg = :peso_total_kg,
+                updated_by = :updated_by
+             WHERE id = :id AND empresa_id = :empresa_id AND estado = 'PROFORMA' AND deleted_at IS NULL"
+        );
+        $stmt->execute([
+            'fecha_emision'     => $data['fecha_emision'],
+            'fecha_vencimiento' => $data['fecha_vencimiento'],
+            'subtotal_neto'     => $data['subtotal_neto'],
+            'igv_monto'         => $data['igv_monto'],
+            'total'             => $data['total'],
+            'total_pen'         => $data['total_pen'],
+            'peso_total_kg'     => $data['peso_total_kg'],
+            'updated_by'        => $data['updated_by'],
+            'id'                => $id,
+            'empresa_id'        => $empresaId,
         ]);
     }
 
@@ -479,7 +560,7 @@ class VentaRepository extends BaseRepository
         }
 
         $estado = strtoupper(trim((string) ($filtros['estado'] ?? '')));
-        if (in_array($estado, ['BORRADOR', 'CONFIRMADO', 'ANULADO'], true)) {
+        if (in_array($estado, ['BORRADOR', 'PROFORMA', 'CONFIRMADO', 'ANULADO', 'RECHAZADA'], true)) {
             $where[] = 'v.estado = :estado';
             $params['estado'] = $estado;
         }

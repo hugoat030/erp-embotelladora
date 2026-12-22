@@ -52,6 +52,24 @@ class RbacPermisosSeeder extends AbstractSeed
             ['COMPRAS', 'Compras', 'ordenes', 'Compras a Proveedores', 'anular', 'Anular compra', 'compras.ordenes.anular', 'Anular compras confirmadas revirtiendo su movimiento en Kardex', 164],
             ['COMPRAS', 'Compras', 'ordenes', 'Compras a Proveedores', 'eliminar', 'Eliminar borrador', 'compras.ordenes.eliminar', 'Eliminar lógicamente compras en estado borrador', 165],
             ['COMPRAS', 'Compras', 'ordenes', 'Compras a Proveedores', 'exportar', 'Exportar', 'compras.ordenes.exportar', 'Exportar listado de compras a Excel', 166],
+            ['COMPRAS', 'Compras', 'ordenes', 'Compras a Proveedores', 'completar_comprobante', 'Completar comprobante', 'compras.ordenes.completar_comprobante', 'Completar o actualizar datos de comprobante y guía en compras registradas sin alterar stock', 167],
+
+            // --- VENTAS ---
+            ['VENTAS', 'Ventas', 'ordenes', 'Ventas a Clientes', 'ver', 'Ver módulo', 'ventas.ordenes.ver', 'Visualizar listado y detalle de ventas a clientes', 170],
+            ['VENTAS', 'Ventas', 'ordenes', 'Ventas a Clientes', 'crear', 'Crear borrador', 'ventas.ordenes.crear', 'Registrar nuevas ventas en borrador', 171],
+            ['VENTAS', 'Ventas', 'ordenes', 'Ventas a Clientes', 'editar', 'Editar borrador', 'ventas.ordenes.editar', 'Modificar ventas en estado borrador', 172],
+            ['VENTAS', 'Ventas', 'ordenes', 'Ventas a Clientes', 'confirmar', 'Confirmar y emitir salida', 'ventas.ordenes.confirmar', 'Confirmar ventas generando salida automática en Kardex', 173],
+            ['VENTAS', 'Ventas', 'ordenes', 'Ventas a Clientes', 'anular', 'Anular venta', 'ventas.ordenes.anular', 'Anular ventas confirmadas revirtiendo su movimiento en Kardex', 174],
+            ['VENTAS', 'Ventas', 'ordenes', 'Ventas a Clientes', 'eliminar', 'Eliminar borrador', 'ventas.ordenes.eliminar', 'Eliminar lógicamente ventas en estado borrador', 174],
+            ['VENTAS', 'Ventas', 'ordenes', 'Ventas a Clientes', 'exportar', 'Exportar', 'ventas.ordenes.exportar', 'Exportar listado de ventas a Excel', 174],
+
+            // --- DOCUMENTOS / ADJUNTOS ---
+            ['DOCUMENTOS', 'Documentos', 'adjuntos', 'Evidencia y Adjuntos', 'ver', 'Ver adjuntos', 'adjuntos.documentos.ver', 'Visualizar y descargar archivos adjuntos de compras y ventas', 175],
+            ['DOCUMENTOS', 'Documentos', 'adjuntos', 'Evidencia y Adjuntos', 'subir', 'Subir adjuntos', 'adjuntos.documentos.subir', 'Adjuntar evidencia documental (PDF/imágenes) en compras y ventas', 176],
+            ['DOCUMENTOS', 'Documentos', 'adjuntos', 'Evidencia y Adjuntos', 'eliminar', 'Eliminar adjuntos', 'adjuntos.documentos.eliminar', 'Eliminar archivos adjuntos de compras y ventas', 177],
+            ['TESORERIA', 'Tesorería', 'pagos', 'Caja y Pagos', 'rapido', 'Marcar como pagado ahora', 'tesoreria.pagos.rapido', 'Marcar compras o ventas al contado como pagadas al momento de registrar', 178],
+            ['VENTAS', 'Ventas', 'proformas', 'Proformas / Cotizaciones', 'gestionar', 'Gestionar proformas', 'ventas.proformas.gestionar', 'Crear, revalidar, rechazar y convertir proformas a venta', 179],
+            ['VENTAS', 'Ventas', 'ordenes', 'Ventas a Clientes', 'bonificar', 'Otorgar bonificaciones', 'ventas.ordenes.bonificar', 'Incluir unidades bonificadas (promociones 10+1) sin costo en ventas', 180],
 
             // --- DIRECTORIO ---
             ['DIRECTORIO', 'Directorio', 'terceros', 'Terceros', 'ver', 'Ver módulo', 'directorio.terceros.ver', 'Visualizar directorio unificado de clientes, proveedores, distribuidores y empleados', 180],

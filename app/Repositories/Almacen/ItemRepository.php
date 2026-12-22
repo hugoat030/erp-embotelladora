@@ -229,6 +229,8 @@ class ItemRepository extends BaseRepository
                     i.controla_stock,
                     i.es_envase_retornable,
                     i.costo_referencial,
+                    i.precio_referencial,
+                    i.peso_unitario_kg,
                     u.codigo AS unidad_codigo,
                     u.abreviatura AS unidad_abrev,
                     u.nombre AS unidad_nombre,

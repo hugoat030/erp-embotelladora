@@ -213,6 +213,101 @@ class VentaController
         }
     }
 
+    public function revalidarProforma(): void
+    {
+        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+        $actorId = (int) ($_SESSION['user_id'] ?? 0);
+        $input = $this->obtenerPayload();
+        $val = (new VentaValidator())->validateId($input);
+        if (!$val['valid']) {
+            Response::json(false, $val['message'] ?? 'Proforma inválida.', [], $val['errors'], null, 422);
+        }
+
+        try {
+            $res = (new VentaService())->revalidarProforma($empresaId, $actorId, $val['data']['id']);
+            if (!$res['ok']) {
+                Response::json(false, $res['message'], [], [], null, 422);
+            }
+            Response::json(true, $res['message'], $res['data']);
+        } catch (Throwable $e) {
+            $this->logError('Error al revalidar proforma: ' . $e->getMessage());
+            Response::json(false, 'No se pudo revalidar la proforma.', [], [], null, 500);
+        }
+    }
+
+    public function rechazarProforma(): void
+    {
+        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+        $actorId = (int) ($_SESSION['user_id'] ?? 0);
+        $input = $this->obtenerPayload();
+        $val = (new VentaValidator())->validateId($input);
+        if (!$val['valid']) {
+            Response::json(false, $val['message'] ?? 'Proforma inválida.', [], $val['errors'], null, 422);
+        }
+        $motivo = mb_substr(trim((string) ($input['motivo'] ?? '')), 0, 255);
+
+        try {
+            $res = (new VentaService())->rechazarProforma($empresaId, $actorId, $val['data']['id'], $motivo);
+            if (!$res['ok']) {
+                Response::json(false, $res['message'], [], [], null, 422);
+            }
+            Response::json(true, $res['message'], $res['data']);
+        } catch (Throwable $e) {
+            $this->logError('Error al rechazar proforma: ' . $e->getMessage());
+            Response::json(false, 'No se pudo rechazar la proforma.', [], [], null, 500);
+        }
+    }
+
+    public function convertirProforma(): void
+    {
+        $this->confirmar();
+    }
+
+    public function imprimir(): void
+    {
+        $this->renderImpresion('ventas/imprimir');
+    }
+
+    public function despacho(): void
+    {
+        $this->renderImpresion('ventas/despacho');
+    }
+
+    private function renderImpresion(string $vista): void
+    {
+        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+        $usuarioId = (int) ($_SESSION['user_id'] ?? 0);
+        $id = (int) ($_GET['id'] ?? 0);
+        $formato = in_array((string) ($_GET['formato'] ?? 'a4'), ['80mm', 'a4'], true)
+            ? (string) ($_GET['formato'] ?? 'a4')
+            : 'a4';
+
+        if ($id <= 0) {
+            http_response_code(422);
+            echo 'Identificador de venta inválido.';
+            return;
+        }
+
+        try {
+            $res = (new VentaService())->obtenerDetalle($id, $empresaId, $usuarioId);
+            if (!$res['ok']) {
+                http_response_code(404);
+                echo htmlspecialchars((string) ($res['message'] ?? 'No encontrado.'), ENT_QUOTES, 'UTF-8');
+                return;
+            }
+
+            View::render($vista, [
+                'venta'    => $res['data']['venta'],
+                'detalles' => $res['data']['detalles'],
+                'formato'  => $formato,
+            ]);
+        } catch (Throwable $e) {
+            $this->logError('Error al imprimir venta/despacho: ' . $e->getMessage());
+            http_response_code(500);
+            echo 'No se pudo cargar la vista de impresión.';
+        }
+    }
+
     private function guardar(bool $esEdicion): void
     {
         $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
@@ -225,7 +320,13 @@ class VentaController
         }
 
         try {
-            $res = (new VentaService())->guardarBorrador($empresaId, $actorId, $val['data'], $esEdicion);
+            $perms = is_array($_SESSION['user_permissions'] ?? null) ? $_SESSION['user_permissions'] : [];
+            $dataGuardar = array_merge($val['data'], [
+                'puede_pago_rapido'        => in_array('tesoreria.pagos.rapido', $perms, true),
+                'puede_gestionar_proforma' => in_array('ventas.proformas.gestionar', $perms, true),
+                'puede_bonificar'          => in_array('ventas.ordenes.bonificar', $perms, true),
+            ]);
+            $res = (new VentaService())->guardarBorrador($empresaId, $actorId, $dataGuardar, $esEdicion);
             if (!$res['ok']) {
                 Response::json(false, $res['message'], [], $res['errors'], null, 422);
             }

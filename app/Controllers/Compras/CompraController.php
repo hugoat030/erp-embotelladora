@@ -159,6 +159,29 @@ class CompraController
         }
     }
 
+    public function completarComprobante(): void
+    {
+        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+        $actorId = (int) ($_SESSION['user_id'] ?? 0);
+        $input = $this->obtenerEntradaJsonOForm();
+
+        $val = (new CompraValidator())->validateCompletarComprobante($input);
+        if (!$val['valid']) {
+            Response::json(false, $val['message'] ?? 'Datos de comprobante inválidos.', [], $val['errors'], null, 422);
+        }
+
+        try {
+            $res = (new CompraService())->completarComprobante($empresaId, $actorId, $val['data']);
+            if (!$res['ok']) {
+                Response::json(false, $res['message'], [], $res['errors'] ?? [], null, 422);
+            }
+            Response::json(true, $res['message'], $res['data']);
+        } catch (Throwable $e) {
+            $this->logError('Error al completar comprobante de compra: ' . $e->getMessage());
+            Response::json(false, 'No se pudo actualizar el comprobante de la compra.', [], [], null, 500);
+        }
+    }
+
     public function pdf(): void
     {
         $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
@@ -213,6 +236,41 @@ class CompraController
         }
     }
 
+    public function imprimir(): void
+    {
+        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+        $usuarioId = (int) ($_SESSION['user_id'] ?? 0);
+        $id = (int) ($_GET['id'] ?? 0);
+        $formato = in_array((string) ($_GET['formato'] ?? 'a4'), ['80mm', 'a4'], true)
+            ? (string) ($_GET['formato'] ?? 'a4')
+            : 'a4';
+
+        if ($id <= 0) {
+            http_response_code(422);
+            echo 'Identificador de compra inválido.';
+            return;
+        }
+
+        try {
+            $res = (new CompraService())->obtenerDetalle($id, $empresaId, $usuarioId);
+            if (!$res['ok']) {
+                http_response_code(404);
+                echo htmlspecialchars((string) ($res['message'] ?? 'No encontrado.'), ENT_QUOTES, 'UTF-8');
+                return;
+            }
+
+            View::render('compras/imprimir', [
+                'compra'   => $res['data']['compra'],
+                'detalles' => $res['data']['detalles'],
+                'formato'  => $formato,
+            ]);
+        } catch (Throwable $e) {
+            $this->logError('Error al imprimir compra: ' . $e->getMessage());
+            http_response_code(500);
+            echo 'No se pudo cargar la vista de impresión.';
+        }
+    }
+
     private function guardar(bool $esEdicion): void
     {
         $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
@@ -225,7 +283,11 @@ class CompraController
         }
 
         try {
-            $res = (new CompraService())->guardarBorrador($empresaId, $actorId, $val['data'], $esEdicion);
+            $perms = is_array($_SESSION['user_permissions'] ?? null) ? $_SESSION['user_permissions'] : [];
+            $dataGuardar = array_merge($val['data'], [
+                'puede_pago_rapido' => in_array('tesoreria.pagos.rapido', $perms, true),
+            ]);
+            $res = (new CompraService())->guardarBorrador($empresaId, $actorId, $dataGuardar, $esEdicion);
             if (!$res['ok']) {
                 Response::json(false, $res['message'], [], $res['errors'], null, 422);
             }

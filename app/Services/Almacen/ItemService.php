@@ -242,6 +242,8 @@ class ItemService
                 'controla_lote'        => (bool) $row['controla_lote'],
                 'es_envase_retornable' => (bool) $row['es_envase_retornable'],
                 'costo_referencial'    => (float) $row['costo_referencial'],
+                'precio_referencial'   => (float) ($row['precio_referencial'] ?? 0),
+                'peso_unitario_kg'     => $row['peso_unitario_kg'] !== null ? (float) $row['peso_unitario_kg'] : 0.0,
                 'unidades'             => $unidadesList,
             ];
         }

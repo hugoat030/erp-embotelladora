@@ -18,14 +18,22 @@ $puedeConfirmar = isset($tienePermiso) ? (bool) $tienePermiso('ventas.ordenes.co
 $puedeAnular = isset($tienePermiso) ? (bool) $tienePermiso('ventas.ordenes.anular') : false;
 $puedeEliminar = isset($tienePermiso) ? (bool) $tienePermiso('ventas.ordenes.eliminar') : false;
 $puedeExportar = isset($tienePermiso) ? (bool) $tienePermiso('ventas.ordenes.exportar') : false;
+$puedeVerAdj = isset($tienePermiso) ? (bool) $tienePermiso('adjuntos.documentos.ver') : false;
+$puedePagoRapido = isset($tienePermiso) ? (bool) $tienePermiso('tesoreria.pagos.rapido') : false;
+$puedeProformas = isset($tienePermiso) ? (bool) $tienePermiso('ventas.proformas.gestionar') : false;
+$puedeBonificar = isset($tienePermiso) ? (bool) $tienePermiso('ventas.ordenes.bonificar') : false;
 
 $permisosUi = [
-    'crear'     => $puedeCrear,
-    'editar'    => $puedeEditar,
-    'confirmar' => $puedeConfirmar,
-    'anular'    => $puedeAnular,
-    'eliminar'  => $puedeEliminar,
-    'exportar'  => $puedeExportar,
+    'crear'        => $puedeCrear,
+    'editar'       => $puedeEditar,
+    'confirmar'    => $puedeConfirmar,
+    'anular'       => $puedeAnular,
+    'eliminar'     => $puedeEliminar,
+    'exportar'     => $puedeExportar,
+    'adjuntos_ver' => $puedeVerAdj,
+    'pago_rapido'  => $puedePagoRapido,
+    'proformas'    => $puedeProformas,
+    'bonificar'    => $puedeBonificar,
 ];
 ?>
 
@@ -123,8 +131,10 @@ $permisosUi = [
                 <select class="form-select form-select-sm w-auto" id="ventasFilterEstado" aria-label="Estado">
                     <option value="">Todos los estados</option>
                     <option value="BORRADOR">Borradores</option>
+                    <option value="PROFORMA">Proformas</option>
                     <option value="CONFIRMADO">Confirmadas</option>
                     <option value="ANULADO">Anuladas</option>
+                    <option value="RECHAZADA">Rechazadas</option>
                 </select>
 
                 <input type="date" class="form-control form-control-sm w-auto" id="ventasFilterDesde" aria-label="Fecha desde" title="Desde">
@@ -179,3 +189,4 @@ $permisosUi = [
 
 <?php require __DIR__ . '/partials/_modal_venta.php'; ?>
 <?php require __DIR__ . '/partials/_modal_venta_detalle.php'; ?>
+<?php require dirname(__DIR__) . '/components/_modal_adjuntos.php'; ?>

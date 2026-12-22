@@ -18,14 +18,20 @@ $puedeConfirmar = isset($tienePermiso) ? (bool) $tienePermiso('compras.ordenes.c
 $puedeAnular = isset($tienePermiso) ? (bool) $tienePermiso('compras.ordenes.anular') : false;
 $puedeEliminar = isset($tienePermiso) ? (bool) $tienePermiso('compras.ordenes.eliminar') : false;
 $puedeExportar = isset($tienePermiso) ? (bool) $tienePermiso('compras.ordenes.exportar') : false;
+$puedeCompletarComp = isset($tienePermiso) ? (bool) $tienePermiso('compras.ordenes.completar_comprobante') : false;
+$puedeVerAdj = isset($tienePermiso) ? (bool) $tienePermiso('adjuntos.documentos.ver') : false;
+$puedePagoRapido = isset($tienePermiso) ? (bool) $tienePermiso('tesoreria.pagos.rapido') : false;
 
 $permisosUi = [
-    'crear'     => $puedeCrear,
-    'editar'    => $puedeEditar,
-    'confirmar' => $puedeConfirmar,
-    'anular'    => $puedeAnular,
-    'eliminar'  => $puedeEliminar,
-    'exportar'  => $puedeExportar,
+    'crear'                 => $puedeCrear,
+    'editar'                => $puedeEditar,
+    'confirmar'             => $puedeConfirmar,
+    'anular'                => $puedeAnular,
+    'eliminar'              => $puedeEliminar,
+    'exportar'              => $puedeExportar,
+    'completar_comprobante' => $puedeCompletarComp,
+    'adjuntos_ver'          => $puedeVerAdj,
+    'pago_rapido'           => $puedePagoRapido,
 ];
 ?>
 
@@ -179,3 +185,5 @@ $permisosUi = [
 
 <?php require __DIR__ . '/partials/_modal_compra.php'; ?>
 <?php require __DIR__ . '/partials/_modal_compra_detalle.php'; ?>
+<?php require __DIR__ . '/partials/_modal_completar_comprobante.php'; ?>
+<?php require dirname(__DIR__) . '/components/_modal_adjuntos.php'; ?>

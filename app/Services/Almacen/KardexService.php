@@ -276,7 +276,10 @@ class KardexService
         $prefijo = self::TIPO_OPERACION_META[$tipo]['prefijo'] ?? 'MOV';
         $anio = substr((string) $data['fecha_movimiento'], 0, 4);
 
-        $this->pdo->beginTransaction();
+        $manejaTx = !$this->pdo->inTransaction();
+        if ($manejaTx) {
+            $this->pdo->beginTransaction();
+        }
         try {
             $codigoDoc = $this->kardexRepo->generarSiguienteCodigo($empresaId, $prefijo, $anio);
 
@@ -475,9 +478,11 @@ class KardexService
             }
 
             $this->kardexRepo->actualizarTotalesDocumento($docId, count($data['lineas']), round($costoTotalDocumento, 2));
-            $this->pdo->commit();
+            if ($manejaTx) {
+                $this->pdo->commit();
+            }
         } catch (DomainException $e) {
-            if ($this->pdo->inTransaction()) {
+            if ($manejaTx && $this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
             }
             return [
@@ -487,7 +492,7 @@ class KardexService
                 'data'    => [],
             ];
         } catch (Throwable $e) {
-            if ($this->pdo->inTransaction()) {
+            if ($manejaTx && $this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
             }
             throw $e;
@@ -544,7 +549,10 @@ class KardexService
         $permitidos = $this->obtenerAlmacenesPermitidos($usuarioId, $empresaId);
         $idsPermitidos = array_map(static fn (array $a): int => (int) $a['id'], $permitidos);
 
-        $this->pdo->beginTransaction();
+        $manejaTxAnu = !$this->pdo->inTransaction();
+        if ($manejaTxAnu) {
+            $this->pdo->beginTransaction();
+        }
         try {
             $doc = $this->kardexRepo->buscarDocumentoPorId($documentoId, $empresaId, true);
             if ($doc === null) {
@@ -635,14 +643,16 @@ class KardexService
             $this->kardexRepo->actualizarTotalesDocumento($docAnuId, count($lineasOriginales), round($costoTotalReversion, 2));
             $this->kardexRepo->marcarDocumentoAnulado($documentoId, $usuarioId, $motivo);
 
-            $this->pdo->commit();
+            if ($manejaTxAnu) {
+                $this->pdo->commit();
+            }
         } catch (DomainException $e) {
-            if ($this->pdo->inTransaction()) {
+            if ($manejaTxAnu && $this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
             }
             return ['ok' => false, 'message' => $e->getMessage(), 'data' => []];
         } catch (Throwable $e) {
-            if ($this->pdo->inTransaction()) {
+            if ($manejaTxAnu && $this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
             }
             throw $e;

@@ -211,7 +211,10 @@ class EnvaseRetornableService
         $cantidad = (float) $data['cantidad'];
         $ahora = date('Y-m-d H:i:s');
 
-        $this->pdo->beginTransaction();
+        $manejaTx = !$this->pdo->inTransaction();
+        if ($manejaTx) {
+            $this->pdo->beginTransaction();
+        }
         try {
             $saldoAlm = $this->repository->bloquearOInicializarSaldoAlmacen($empresaId, $almacenId, (int) $item['id'], $usuarioId);
             $estadoOrigen = 'EXTERNO';
@@ -298,9 +301,11 @@ class EnvaseRetornableService
                 'created_by'           => $usuarioId,
             ]);
 
-            $this->pdo->commit();
+            if ($manejaTx) {
+                $this->pdo->commit();
+            }
         } catch (DomainException $e) {
-            if ($this->pdo->inTransaction()) {
+            if ($manejaTx && $this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
             }
             return [
@@ -310,7 +315,7 @@ class EnvaseRetornableService
                 'data'    => [],
             ];
         } catch (Throwable $e) {
-            if ($this->pdo->inTransaction()) {
+            if ($manejaTx && $this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
             }
             throw $e;

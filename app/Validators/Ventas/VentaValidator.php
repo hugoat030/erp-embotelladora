@@ -52,11 +52,21 @@ class VentaValidator
             $errors['fecha_emision'] = 'La fecha de emisión es obligatoria (YYYY-MM-DD).';
         }
 
+        $estadoObj = strtoupper(trim((string) ($input['estado_objetivo'] ?? 'BORRADOR')));
+        if (!in_array($estadoObj, ['BORRADOR', 'PROFORMA'], true)) {
+            $estadoObj = 'BORRADOR';
+        }
+
         $fechaVenc = trim((string) ($input['fecha_vencimiento'] ?? ''));
         if ($fechaVenc !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $fechaVenc)) {
             $errors['fecha_vencimiento'] = 'Fecha de vencimiento inválida.';
         } elseif ($fechaVenc !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $fechaEmision) && $fechaVenc < $fechaEmision) {
             $errors['fecha_vencimiento'] = 'La fecha de vencimiento no puede ser anterior a la emisión.';
+        } elseif ($estadoObj === 'PROFORMA' && $fechaVenc === '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $fechaEmision)) {
+            $dt = \DateTimeImmutable::createFromFormat('Y-m-d', $fechaEmision);
+            if ($dt !== false) {
+                $fechaVenc = $dt->modify('+7 days')->format('Y-m-d');
+            }
         }
 
         $condicionPago = strtoupper(trim((string) ($input['condicion_pago'] ?? 'CONTADO')));
@@ -116,6 +126,7 @@ class VentaValidator
                     : (int) $itemUnidadIdRaw;
 
                 $cantidad = is_numeric($ln['cantidad'] ?? null) ? (float) $ln['cantidad'] : 0.0;
+                $cantBonif = is_numeric($ln['cantidad_bonificada'] ?? 0) ? (float) $ln['cantidad_bonificada'] : 0.0;
                 $precioUnit = is_numeric($ln['precio_unitario'] ?? null) ? (float) $ln['precio_unitario'] : -1.0;
 
                 if ($itemId <= 0) {
@@ -130,6 +141,10 @@ class VentaValidator
                     $errors['lineas'] = sprintf('Línea %d: la cantidad debe ser mayor a 0.', $i + 1);
                     break;
                 }
+                if ($cantBonif < 0) {
+                    $errors['lineas'] = sprintf('Línea %d: la cantidad bonificada no puede ser negativa.', $i + 1);
+                    break;
+                }
                 if ($precioUnit < 0) {
                     $errors['lineas'] = sprintf('Línea %d: el precio unitario no puede ser negativo.', $i + 1);
                     break;
@@ -141,12 +156,13 @@ class VentaValidator
                     break;
                 }
                 $lineas[] = [
-                    'item_id'         => $itemId,
-                    'unidad_id'       => $unidadId,
-                    'item_unidad_id'  => $itemUnidadId,
-                    'cantidad'        => $cantidad,
-                    'precio_unitario' => $precioUnit,
-                    'lote_codigo'     => $lote !== '' ? $lote : null,
+                    'item_id'             => $itemId,
+                    'unidad_id'           => $unidadId,
+                    'item_unidad_id'      => $itemUnidadId,
+                    'cantidad'            => round($cantidad, 4),
+                    'cantidad_bonificada' => round($cantBonif, 4),
+                    'precio_unitario'     => round($precioUnit, 4),
+                    'lote_codigo'         => $lote !== '' ? $lote : null,
                 ];
             }
         }
@@ -164,6 +180,8 @@ class VentaValidator
                 'fecha_emision'        => $fechaEmision,
                 'fecha_vencimiento'    => $fechaVenc !== '' ? $fechaVenc : null,
                 'condicion_pago'       => $condicionPago,
+                'marcar_pagado'        => filter_var($input['marcar_pagado'] ?? false, FILTER_VALIDATE_BOOLEAN),
+                'estado_objetivo'      => $estadoObj,
                 'moneda'               => $moneda,
                 'tipo_cambio_snapshot' => $tc,
                 'modo_igv'             => $modoIgv,

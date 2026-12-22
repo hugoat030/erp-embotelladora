@@ -88,6 +88,12 @@ $modosIgv = isset($modosIgv) && is_array($modosIgv) ? $modosIgv : [];
                             <option value="CREDITO">Crédito</option>
                         </select>
                         <div class="invalid-feedback" data-error-for="condicion_pago"></div>
+                        <?php if (isset($tienePermiso) && (bool) $tienePermiso('tesoreria.pagos.rapido')): ?>
+                            <div class="form-check form-switch mt-1" id="vntMarcarPagadoWrap">
+                                <input class="form-check-input" type="checkbox" id="vnt_marcar_pagado" name="marcar_pagado" value="1">
+                                <label class="form-check-label small" for="vnt_marcar_pagado">Marcar pagado ahora</label>
+                            </div>
+                        <?php endif; ?>
                     </div>
 
                     <div class="col-6 col-md-3">
@@ -128,6 +134,16 @@ $modosIgv = isset($modosIgv) && is_array($modosIgv) ? $modosIgv : [];
                         <input type="text" class="form-control" id="vnt_observaciones" name="observaciones" maxlength="1000" placeholder="Notas de despacho o condiciones (opcional)">
                         <div class="invalid-feedback" data-error-for="observaciones"></div>
                     </div>
+
+                    <?php if (isset($tienePermiso) && (bool) $tienePermiso('ventas.proformas.gestionar')): ?>
+                        <div class="col-12 col-md-4">
+                            <label for="vnt_estado_objetivo" class="form-label small fw-semibold">Guardar documento como</label>
+                            <select class="form-select" id="vnt_estado_objetivo" name="estado_objetivo">
+                                <option value="BORRADOR" selected>Borrador de Venta</option>
+                                <option value="PROFORMA">Proforma / Cotización (+7 días vigencia)</option>
+                            </select>
+                        </div>
+                    <?php endif; ?>
                 </div>
 
                 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
@@ -149,9 +165,13 @@ $modosIgv = isset($modosIgv) && is_array($modosIgv) ? $modosIgv : [];
                                     <th style="min-width: 225px;">Ítem (SKU / Nombre)</th>
                                     <th style="min-width: 170px;">Unidad</th>
                                     <th style="min-width: 90px;" class="text-end">Cantidad</th>
+                                    <?php if (isset($tienePermiso) && (bool) $tienePermiso('ventas.ordenes.bonificar')): ?>
+                                        <th style="min-width: 80px;" class="text-end" title="Bonificación promocional sin costo (ej. 10+1)">Bonif.</th>
+                                    <?php endif; ?>
                                     <th style="min-width: 105px;" class="text-end">Cant. Base</th>
                                     <th style="min-width: 130px;" class="text-end" id="vntColPrecioLabel">Precio unit. base</th>
                                     <th style="min-width: 105px;" class="text-end">Total línea</th>
+                                    <th style="min-width: 90px;" class="text-end">Peso (kg)</th>
                                     <th style="min-width: 115px;">Lote (opc.)</th>
                                     <th style="width: 44px;"></th>
                                 </tr>
@@ -163,6 +183,8 @@ $modosIgv = isset($modosIgv) && is_array($modosIgv) ? $modosIgv : [];
                         <div class="small text-secondary" id="vntLineasErrorBox"></div>
                         <div class="d-flex flex-wrap align-items-center gap-3">
                             <span class="badge bg-light text-secondary border erp-mono" id="vntTotalLineas">1 línea</span>
+                            <span class="badge bg-info-subtle text-info-emphasis border erp-mono" id="vntPesoTotal">Peso: 0.00 kg</span>
+                            <span class="small text-warning-emphasis d-none" id="vntPesoAlerta">⚠ Hay ítems sin peso configurado</span>
                             <span class="small text-secondary">Subtotal neto: <strong class="erp-mono text-dark" id="vntSubtotalNeto">S/ 0.00</strong></span>
                             <span class="small text-secondary">IGV: <strong class="erp-mono text-dark" id="vntIgvMonto">S/ 0.00</strong></span>
                             <span class="small text-secondary">Total: <span class="h6 fw-bold erp-mono mb-0 text-primary" id="vntTotalDoc">S/ 0.00</span></span>

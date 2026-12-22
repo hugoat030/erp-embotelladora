@@ -58,8 +58,9 @@ $modosIgv = isset($modosIgv) && is_array($modosIgv) ? $modosIgv : [];
                     </div>
 
                     <div class="col-6 col-md-3">
-                        <label for="cmp_tipo_comprobante" class="form-label small fw-semibold">Comprobante</label>
+                        <label for="cmp_tipo_comprobante" class="form-label small fw-semibold">Comprobante (opc.)</label>
                         <select class="form-select" id="cmp_tipo_comprobante" name="tipo_comprobante">
+                            <option value="">Sin comprobante aún (Pendiente)</option>
                             <?php foreach ($tiposComprobante as $cod => $etq): ?>
                                 <option value="<?= htmlspecialchars($cod, ENT_QUOTES, 'UTF-8') ?>">
                                     <?= htmlspecialchars($etq, ENT_QUOTES, 'UTF-8') ?>
@@ -88,6 +89,12 @@ $modosIgv = isset($modosIgv) && is_array($modosIgv) ? $modosIgv : [];
                             <option value="CREDITO">Crédito</option>
                         </select>
                         <div class="invalid-feedback" data-error-for="condicion_pago"></div>
+                        <?php if (isset($tienePermiso) && (bool) $tienePermiso('tesoreria.pagos.rapido')): ?>
+                            <div class="form-check form-switch mt-1" id="cmpMarcarPagadoWrap">
+                                <input class="form-check-input" type="checkbox" id="cmp_marcar_pagado" name="marcar_pagado" value="1">
+                                <label class="form-check-label small" for="cmp_marcar_pagado">Marcar pagado ahora</label>
+                            </div>
+                        <?php endif; ?>
                     </div>
 
                     <div class="col-6 col-md-3">
@@ -109,9 +116,15 @@ $modosIgv = isset($modosIgv) && is_array($modosIgv) ? $modosIgv : [];
                         <div class="invalid-feedback" data-error-for="modo_igv"></div>
                     </div>
 
-                    <div class="col-12 col-md-8">
+                    <div class="col-12 col-md-4">
+                        <label for="cmp_nro_guia_referencia" class="form-label small fw-semibold">Nro. Guía de Remisión (ref. SUNAT)</label>
+                        <input type="text" class="form-control erp-mono text-uppercase" id="cmp_nro_guia_referencia" name="nro_guia_referencia" maxlength="40" placeholder="Ej. T001-000245 (opcional)">
+                        <div class="invalid-feedback" data-error-for="nro_guia_referencia"></div>
+                    </div>
+
+                    <div class="col-12 col-md-4">
                         <label for="cmp_observaciones" class="form-label small fw-semibold">Observaciones</label>
-                        <input type="text" class="form-control" id="cmp_observaciones" name="observaciones" maxlength="1000" placeholder="Notas de recepción, guía o condiciones acordadas (opcional)">
+                        <input type="text" class="form-control" id="cmp_observaciones" name="observaciones" maxlength="1000" placeholder="Notas de recepción o condiciones acordadas (opcional)">
                         <div class="invalid-feedback" data-error-for="observaciones"></div>
                     </div>
                 </div>

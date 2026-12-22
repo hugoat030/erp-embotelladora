@@ -42,6 +42,10 @@ return [
             'handler'    => [CompraController::class, 'pdf'],
             'middleware' => $guardGet('compras.ordenes.ver'),
         ],
+        '/compras/imprimir' => [
+            'handler'    => [CompraController::class, 'imprimir'],
+            'middleware' => $guardGet('compras.ordenes.ver'),
+        ],
         '/compras/excel' => [
             'handler'    => [CompraController::class, 'excel'],
             'middleware' => $guardGet('compras.ordenes.exportar'),
@@ -67,6 +71,10 @@ return [
         '/compras/eliminar' => [
             'handler'    => [CompraController::class, 'eliminar'],
             'middleware' => $guardPost('compras.ordenes.eliminar'),
+        ],
+        '/compras/completar-comprobante' => [
+            'handler'    => [CompraController::class, 'completarComprobante'],
+            'middleware' => $guardPost('compras.ordenes.completar_comprobante'),
         ],
     ],
 ];

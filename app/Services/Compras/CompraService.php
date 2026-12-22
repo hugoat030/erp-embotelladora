@@ -97,7 +97,7 @@ class CompraService
         $items = [];
 
         foreach ($res['items'] as $row) {
-            $tipo = (string) $row['tipo_comprobante'];
+            $tipo = $row['tipo_comprobante'] !== null ? (string) $row['tipo_comprobante'] : '';
             $serieNum = trim(implode('-', array_filter([
                 (string) ($row['serie_comprobante'] ?? ''),
                 (string) ($row['numero_comprobante'] ?? ''),
@@ -107,11 +107,16 @@ class CompraService
                 'id'                  => (int) $row['id'],
                 'codigo_compra'       => (string) $row['codigo_compra'],
                 'tipo_comprobante'    => $tipo,
-                'tipo_etiqueta'       => self::TIPO_COMPROBANTE_META[$tipo] ?? $tipo,
+                'tipo_etiqueta'       => $tipo !== '' ? (self::TIPO_COMPROBANTE_META[$tipo] ?? $tipo) : 'Pendiente comprobante',
                 'comprobante_texto'   => $serieNum !== '' ? $serieNum : '—',
+                'nro_guia_referencia' => (string) ($row['nro_guia_referencia'] ?? ''),
+                'estado_documental'   => (string) ($row['estado_documental'] ?? 'COMPLETO'),
+                'adjuntos_count'      => (int) ($row['adjuntos_count'] ?? 0),
                 'fecha_emision'       => (string) $row['fecha_emision'],
                 'fecha_vencimiento'   => $row['fecha_vencimiento'] !== null ? (string) $row['fecha_vencimiento'] : null,
                 'condicion_pago'      => (string) $row['condicion_pago'],
+                'estado_pago'         => (string) ($row['estado_pago'] ?? 'PENDIENTE'),
+                'monto_pagado'        => (float) ($row['monto_pagado'] ?? 0),
                 'modo_igv'            => (string) $row['modo_igv'],
                 'proveedor_nombre'    => (string) $row['proveedor_nombre'],
                 'proveedor_documento' => trim((string) ($row['proveedor_tipo_doc'] ?? '') . ' ' . (string) ($row['proveedor_documento'] ?? '')),
@@ -170,13 +175,17 @@ class CompraService
                     'almacen_codigo'      => (string) ($row['almacen_codigo'] ?? ''),
                     'almacen_nombre'      => (string) ($row['almacen_nombre'] ?? ''),
                     'sucursal_nombre'     => (string) ($row['sucursal_nombre'] ?? ''),
-                    'tipo_comprobante'    => (string) $row['tipo_comprobante'],
-                    'tipo_etiqueta'       => self::TIPO_COMPROBANTE_META[(string) $row['tipo_comprobante']] ?? (string) $row['tipo_comprobante'],
+                    'tipo_comprobante'    => (string) ($row['tipo_comprobante'] ?? ''),
+                    'tipo_etiqueta'       => ($row['tipo_comprobante'] ?? null) !== null ? (self::TIPO_COMPROBANTE_META[(string) $row['tipo_comprobante']] ?? (string) $row['tipo_comprobante']) : 'Pendiente comprobante',
                     'serie_comprobante'   => (string) ($row['serie_comprobante'] ?? ''),
                     'numero_comprobante'  => (string) ($row['numero_comprobante'] ?? ''),
+                    'nro_guia_referencia' => (string) ($row['nro_guia_referencia'] ?? ''),
+                    'estado_documental'   => (string) ($row['estado_documental'] ?? 'COMPLETO'),
                     'fecha_emision'       => (string) $row['fecha_emision'],
                     'fecha_vencimiento'   => $row['fecha_vencimiento'] !== null ? (string) $row['fecha_vencimiento'] : '',
                     'condicion_pago'      => (string) $row['condicion_pago'],
+                    'estado_pago'         => (string) ($row['estado_pago'] ?? 'PENDIENTE'),
+                    'monto_pagado'        => (float) ($row['monto_pagado'] ?? 0),
                     'modo_igv'            => (string) $row['modo_igv'],
                     'modo_igv_etiqueta'   => self::MODO_IGV_META[(string) $row['modo_igv']] ?? (string) $row['modo_igv'],
                     'subtotal_neto'       => (float) $row['subtotal_neto'],
@@ -293,6 +302,16 @@ class CompraService
         }
 
         $igvPct = (string) $data['modo_igv'] === 'EXONERADO' ? '0.00' : '18.00';
+        $estadoDoc = $this->resolverEstadoDocumental(
+            $data['tipo_comprobante'] ?? null,
+            $data['serie_comprobante'] ?? null,
+            $data['numero_comprobante'] ?? null
+        );
+        $pagadoRapido = ((string) $data['condicion_pago']) === 'CONTADO'
+            && !empty($data['marcar_pagado'])
+            && !empty($data['puede_pago_rapido']);
+        $estadoPago = $pagadoRapido ? 'PAGADO' : 'PENDIENTE';
+        $montoPagado = $pagadoRapido ? number_format($preparado['total'], 2, '.', '') : '0.00';
 
         $this->pdo->beginTransaction();
         try {
@@ -307,12 +326,15 @@ class CompraService
                 }
 
                 $this->repository->actualizarBorrador($id, $empresaId, array_merge($data, [
-                    'sucursal_id'    => $sucursalId,
-                    'igv_porcentaje' => $igvPct,
-                    'subtotal_neto'  => number_format($preparado['subtotal_neto'], 2, '.', ''),
-                    'igv_monto'      => number_format($preparado['igv_monto'], 2, '.', ''),
-                    'total'          => number_format($preparado['total'], 2, '.', ''),
-                    'updated_by'     => $usuarioId,
+                    'sucursal_id'       => $sucursalId,
+                    'estado_documental' => $estadoDoc,
+                    'estado_pago'       => $estadoPago,
+                    'monto_pagado'      => $montoPagado,
+                    'igv_porcentaje'    => $igvPct,
+                    'subtotal_neto'     => number_format($preparado['subtotal_neto'], 2, '.', ''),
+                    'igv_monto'         => number_format($preparado['igv_monto'], 2, '.', ''),
+                    'total'             => number_format($preparado['total'], 2, '.', ''),
+                    'updated_by'        => $usuarioId,
                 ]));
                 $this->repository->reemplazarDetalles($id, $empresaId, $preparado['lineas']);
                 $codigoCompra = (string) $actual['codigo_compra'];
@@ -320,15 +342,18 @@ class CompraService
                 $anio = substr((string) $data['fecha_emision'], 0, 4);
                 $codigoCompra = $this->repository->generarSiguienteCodigo($empresaId, $anio);
                 $id = $this->repository->crear(array_merge($data, [
-                    'empresa_id'     => $empresaId,
-                    'sucursal_id'    => $sucursalId,
-                    'codigo_compra'  => $codigoCompra,
-                    'igv_porcentaje' => $igvPct,
-                    'subtotal_neto'  => number_format($preparado['subtotal_neto'], 2, '.', ''),
-                    'igv_monto'      => number_format($preparado['igv_monto'], 2, '.', ''),
-                    'total'          => number_format($preparado['total'], 2, '.', ''),
-                    'origen'         => $data['origen'] ?? 'MANUAL',
-                    'created_by'     => $usuarioId,
+                    'empresa_id'        => $empresaId,
+                    'sucursal_id'       => $sucursalId,
+                    'codigo_compra'     => $codigoCompra,
+                    'estado_documental' => $estadoDoc,
+                    'estado_pago'       => $estadoPago,
+                    'monto_pagado'      => $montoPagado,
+                    'igv_porcentaje'    => $igvPct,
+                    'subtotal_neto'     => number_format($preparado['subtotal_neto'], 2, '.', ''),
+                    'igv_monto'         => number_format($preparado['igv_monto'], 2, '.', ''),
+                    'total'             => number_format($preparado['total'], 2, '.', ''),
+                    'origen'            => $data['origen'] ?? 'MANUAL',
+                    'created_by'        => $usuarioId,
                 ]));
                 $this->repository->reemplazarDetalles($id, $empresaId, $preparado['lineas']);
             }
@@ -1004,6 +1029,74 @@ class CompraService
             return "'" . $valor;
         }
         return $valor;
+    }
+
+    /**
+     * Completa o actualiza datos documentales (tipo, serie, número, guía) sin alterar montos ni Kardex.
+     *
+     * @param array<string, mixed> $data
+     * @return array{ok: bool, message: string, errors?: array<string, string>, data: array<string, mixed>}
+     */
+    public function completarComprobante(int $empresaId, int $usuarioId, array $data): array
+    {
+        $id = (int) $data['id'];
+        $actual = $this->repository->buscarPorId($id, $empresaId);
+        if ($actual === null) {
+            return ['ok' => false, 'message' => 'La compra solicitada no existe.', 'data' => []];
+        }
+        if ((string) $actual['estado'] === 'ANULADO') {
+            return ['ok' => false, 'message' => 'No se puede modificar el comprobante de una compra anulada.', 'data' => []];
+        }
+
+        $estadoDoc = $this->resolverEstadoDocumental(
+            $data['tipo_comprobante'] ?? null,
+            $data['serie_comprobante'] ?? null,
+            $data['numero_comprobante'] ?? null
+        );
+
+        $this->repository->actualizarComprobante($id, $empresaId, [
+            'tipo_comprobante'    => $data['tipo_comprobante'],
+            'serie_comprobante'   => $data['serie_comprobante'],
+            'numero_comprobante'  => $data['numero_comprobante'],
+            'nro_guia_referencia' => $data['nro_guia_referencia'],
+            'estado_documental'   => $estadoDoc,
+            'updated_by'          => $usuarioId,
+        ]);
+
+        $this->auditLogger->registrar(
+            'COMPLETAR_COMPROBANTE_COMPRA',
+            'compras',
+            $id,
+            [
+                'tipo_comprobante'    => $actual['tipo_comprobante'],
+                'serie_comprobante'   => $actual['serie_comprobante'],
+                'numero_comprobante'  => $actual['numero_comprobante'],
+                'nro_guia_referencia' => $actual['nro_guia_referencia'] ?? null,
+                'estado_documental'   => $actual['estado_documental'] ?? 'COMPLETO',
+            ],
+            [
+                'tipo_comprobante'    => $data['tipo_comprobante'],
+                'serie_comprobante'   => $data['serie_comprobante'],
+                'numero_comprobante'  => $data['numero_comprobante'],
+                'nro_guia_referencia' => $data['nro_guia_referencia'],
+                'estado_documental'   => $estadoDoc,
+            ],
+            $usuarioId,
+            $empresaId
+        );
+
+        return [
+            'ok'      => true,
+            'message' => sprintf('Datos documentales de %s actualizados.', (string) $actual['codigo_compra']),
+            'data'    => ['id' => $id, 'estado_documental' => $estadoDoc],
+        ];
+    }
+
+    private function resolverEstadoDocumental(?string $tipo, ?string $serie, ?string $numero): string
+    {
+        $tieneTipo = $tipo !== null && trim($tipo) !== '';
+        $tieneNum = $numero !== null && trim($numero) !== '';
+        return ($tieneTipo && $tieneNum) ? 'COMPLETO' : 'PENDIENTE_COMPROBANTE';
     }
 
     private function esc(string $valor): string

@@ -2,6 +2,7 @@
  * Módulo Compras — Registro en Borrador, Confirmación con Ingreso a Kardex y Anulación.
  */
 import { apiFetch } from '../core/api.js';
+import { cargarAdjuntosEntidad, createAdjuntosController, renderListaAdjuntosHtml } from '../core/adjuntos.js';
 import { formatDateUi, formatMoneyPen, formatQty, formatUnitCostPen } from '../core/formatters.js';
 import { renderIcon } from '../core/icons.js';
 import { createRemoteSelect } from '../core/select.js';
@@ -58,6 +59,22 @@ if (rootEl) {
     const detTitulo = document.getElementById('cmpDetTitulo');
     const detBody = document.getElementById('cmpDetBody');
     const btnDetPdf = document.getElementById('btnCompraDetPdf');
+    const btnDetImprimir = document.getElementById('btnCompraDetImprimir');
+    const selectCondicionPago = document.getElementById('cmp_condicion_pago');
+    const chkMarcarPagado = document.getElementById('cmp_marcar_pagado');
+    const wrapMarcarPagado = document.getElementById('cmpMarcarPagadoWrap');
+
+    // Modal Completar Comprobante
+    const modalCompEl = document.getElementById('modalCompletarComprobante');
+    const modalComp = modalCompEl ? new window.bootstrap.Modal(modalCompEl) : null;
+    const formComp = document.getElementById('formCompletarComprobante');
+    const cmpCompTitulo = document.getElementById('cmpCompTitulo');
+    const btnGuardarComp = document.getElementById('btnGuardarCompletarComp');
+
+    const adjuntosCtrl = createAdjuntosController({
+        baseUrl,
+        onChanged: () => tabla.reload(),
+    });
 
     const ESTADO_BADGE = Object.freeze({
         BORRADOR: 'erp-badge-warning',
@@ -459,7 +476,16 @@ if (rootEl) {
 
             const btns = [
                 `<button type="button" class="btn btn-outline-primary erp-alm-action-btn" data-action="ver" data-id="${id}" title="Ver detalle">${renderIcon('ver')}</button>`,
+                `<a href="${baseUrl}/compras/imprimir?id=${id}" target="_blank" rel="noopener" class="btn btn-outline-secondary erp-alm-action-btn" title="Imprimir comprobante">${renderIcon('imprimir')}</a>`,
             ];
+            if (perms.adjuntos_ver) {
+                const adjCount = Number(item.adjuntos_count || 0);
+                const adjBadge = adjCount > 0 ? `<span class="badge bg-primary ms-1">${adjCount}</span>` : '';
+                btns.push(`<button type="button" class="btn btn-outline-info erp-alm-action-btn" data-action="adjuntos" data-id="${id}" title="Evidencia y adjuntos">${renderIcon('adjunto')}${adjBadge}</button>`);
+            }
+            if (item.estado !== 'ANULADO' && perms.completar_comprobante) {
+                btns.push(`<button type="button" class="btn btn-outline-secondary erp-alm-action-btn" data-action="completar_comp" data-id="${id}" title="Completar o actualizar comprobante/guía">${renderIcon('comprobante')}</button>`);
+            }
             if (esBorrador && perms.editar) {
                 btns.push(`<button type="button" class="btn btn-outline-secondary erp-alm-action-btn" data-action="editar" data-id="${id}" title="Editar borrador">${renderIcon('editar')}</button>`);
             }
@@ -473,11 +499,19 @@ if (rootEl) {
                 btns.push(`<button type="button" class="btn btn-outline-danger erp-alm-action-btn" data-action="eliminar" data-id="${id}" title="Eliminar borrador">${renderIcon('eliminar')}</button>`);
             }
 
+            const docPendiente = item.estado_documental === 'PENDIENTE_COMPROBANTE';
+            const docBadge = docPendiente
+                ? `<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle ms-1" title="Falta completar comprobante">${renderIcon('pendiente', 'me-1')}Pend.</span>`
+                : '';
+            const guiaTxt = item.nro_guia_referencia
+                ? `<div class="small text-muted erp-mono">Guía: ${escapeHtml(item.nro_guia_referencia)}</div>`
+                : '';
+
             return `
                 <tr class="${item.estado === 'ANULADO' ? 'opacity-75' : ''}">
                     <td>
                         <div class="erp-mono fw-semibold text-primary text-nowrap">${escapeHtml(item.codigo_compra)}</div>
-                        <div class="small text-muted">${escapeHtml(item.condicion_pago)}</div>
+                        <div class="small text-muted">${escapeHtml(item.condicion_pago)} · <span class="${item.estado_pago === 'PAGADO' ? 'text-success fw-semibold' : 'text-warning-emphasis'}">${escapeHtml(item.estado_pago || 'PENDIENTE')}</span></div>
                     </td>
                     <td class="small erp-mono text-nowrap text-secondary">${escapeHtml(formatDateUi(item.fecha_emision))}</td>
                     <td>
@@ -485,8 +519,9 @@ if (rootEl) {
                         <div class="small erp-mono text-muted">${escapeHtml(item.proveedor_documento)}</div>
                     </td>
                     <td>
-                        <div class="small">${escapeHtml(item.tipo_etiqueta)}</div>
+                        <div class="small">${escapeHtml(item.tipo_etiqueta)}${docBadge}</div>
                         <div class="small erp-mono text-secondary">${escapeHtml(item.comprobante_texto)}</div>
+                        ${guiaTxt}
                     </td>
                     <td>
                         <div class="small fw-medium">${item.almacen_nombre ? escapeHtml(item.almacen_nombre) : '<span class="text-muted">Solo servicios</span>'}</div>
@@ -534,8 +569,10 @@ if (rootEl) {
             tipo_comprobante: document.getElementById('cmp_tipo_comprobante').value,
             serie_comprobante: document.getElementById('cmp_serie').value.trim().toUpperCase(),
             numero_comprobante: document.getElementById('cmp_numero').value.trim().toUpperCase(),
+            nro_guia_referencia: document.getElementById('cmp_nro_guia_referencia').value.trim().toUpperCase(),
             condicion_pago: document.getElementById('cmp_condicion_pago').value,
             fecha_vencimiento: document.getElementById('cmp_fecha_vencimiento').value,
+            marcar_pagado: Boolean(chkMarcarPagado?.checked && selectCondicionPago?.value === 'CONTADO'),
             modo_igv: selectModoIgv.value,
             observaciones: document.getElementById('cmp_observaciones').value.trim(),
             lineas: leerLineasCompra(),
@@ -577,6 +614,10 @@ if (rootEl) {
                 btnDetPdf.href = `${baseUrl}/compras/pdf?id=${id}`;
                 btnDetPdf.classList.remove('d-none');
             }
+            if (btnDetImprimir) {
+                btnDetImprimir.href = `${baseUrl}/compras/imprimir?id=${id}`;
+                btnDetImprimir.classList.remove('d-none');
+            }
             modalDet?.show();
 
             try {
@@ -605,10 +646,11 @@ if (rootEl) {
                         <div class="col-6 col-md-3"><div class="text-muted">Fecha emisión</div><div class="erp-mono">${escapeHtml(formatDateUi(c.fecha_emision))}</div></div>
                         <div class="col-6 col-md-3"><div class="text-muted">Kardex vinculado</div><div class="erp-mono fw-semibold text-success">${escapeHtml(c.kardex_codigo || 'Pendiente (Borrador)')}</div></div>
                         <div class="col-12 col-md-6"><div class="text-muted">Proveedor</div><div class="fw-semibold">${escapeHtml(c.proveedor_nombre)} <span class="erp-mono text-secondary">(${escapeHtml(c.proveedor_documento)})</span></div></div>
-                        <div class="col-6 col-md-3"><div class="text-muted">Comprobante</div><div class="erp-mono">${escapeHtml(c.tipo_etiqueta)} · ${escapeHtml(compTxt)}</div></div>
+                        <div class="col-6 col-md-3"><div class="text-muted">Comprobante</div><div class="erp-mono">${escapeHtml(c.tipo_etiqueta)} · ${escapeHtml(compTxt)}${c.estado_documental === 'PENDIENTE_COMPROBANTE' ? ' <span class="badge bg-warning-subtle text-warning-emphasis border">Pendiente</span>' : ''}</div></div>
                         <div class="col-6 col-md-3"><div class="text-muted">Almacén destino</div><div>${c.almacen_nombre ? escapeHtml(`${c.almacen_codigo} — ${c.almacen_nombre}`) : 'Solo servicios'}</div></div>
-                        <div class="col-6 col-md-6"><div class="text-muted">Condición / IGV</div><div>${escapeHtml(c.condicion_pago)}${c.fecha_vencimiento ? ` (Vence: ${escapeHtml(formatDateUi(c.fecha_vencimiento))})` : ''} · ${escapeHtml(c.modo_igv_etiqueta)}</div></div>
-                        <div class="col-6 col-md-6"><div class="text-muted">Observaciones</div><div>${escapeHtml(c.observaciones || '—')}</div></div>
+                        <div class="col-6 col-md-3"><div class="text-muted">Guía remisión (ref.)</div><div class="erp-mono">${escapeHtml(c.nro_guia_referencia || '—')}</div></div>
+                        <div class="col-6 col-md-3"><div class="text-muted">Condición / IGV</div><div>${escapeHtml(c.condicion_pago)}${c.fecha_vencimiento ? ` (Vence: ${escapeHtml(formatDateUi(c.fecha_vencimiento))})` : ''} · ${escapeHtml(c.modo_igv_etiqueta)}</div></div>
+                        <div class="col-12 col-md-6"><div class="text-muted">Observaciones</div><div>${escapeHtml(c.observaciones || '—')}</div></div>
                     </div>
 
                     <div class="table-responsive">
@@ -661,10 +703,50 @@ if (rootEl) {
                             </tfoot>
                         </table>
                     </div>
+
+                    <div class="mt-3 pt-3 border-top">
+                        <div class="d-flex align-items-center justify-content-between mb-2">
+                            <h3 class="h6 fw-bold mb-0">${renderIcon('adjunto', 'me-1 text-primary')}Evidencia / Documentos Adjuntos</h3>
+                        </div>
+                        <div id="cmpDetAdjuntosBox" class="small text-secondary">Cargando adjuntos...</div>
+                    </div>
                 `;
+
+                const adjBox = document.getElementById('cmpDetAdjuntosBox');
+                if (adjBox && perms.adjuntos_ver) {
+                    cargarAdjuntosEntidad('COMPRA', c.id, baseUrl).then((rAdj) => {
+                        adjBox.innerHTML = rAdj.success
+                            ? renderListaAdjuntosHtml(rAdj.data?.items ?? [], baseUrl, { allowDelete: false })
+                            : escapeHtml(rAdj.message || 'No se pudieron cargar los adjuntos.');
+                    }).catch(() => {
+                        adjBox.textContent = 'No se pudieron cargar los adjuntos.';
+                    });
+                } else if (adjBox) {
+                    adjBox.textContent = 'Sin permiso para visualizar adjuntos.';
+                }
             } catch {
                 detBody.innerHTML = '<div class="alert alert-danger small mb-0">Error de conexión al cargar la compra.</div>';
             }
+            return;
+        }
+
+        if (btn.dataset.action === 'adjuntos') {
+            adjuntosCtrl?.open('COMPRA', id, row.codigo_compra);
+            return;
+        }
+
+        if (btn.dataset.action === 'completar_comp') {
+            formComp?.reset();
+            formComp?.querySelectorAll('.is-invalid').forEach((el) => el.classList.remove('is-invalid'));
+            formComp?.querySelectorAll('[data-error-for]').forEach((el) => { el.textContent = ''; });
+            document.getElementById('cmp_comp_id').value = String(id);
+            document.getElementById('cmp_comp_tipo').value = row.tipo_comprobante || '';
+            const compParts = (row.comprobante_texto && row.comprobante_texto !== '—') ? row.comprobante_texto.split('-') : [];
+            document.getElementById('cmp_comp_serie').value = compParts[0] || '';
+            document.getElementById('cmp_comp_numero').value = compParts.slice(1).join('-') || '';
+            document.getElementById('cmp_comp_guia').value = row.nro_guia_referencia || '';
+            if (cmpCompTitulo) cmpCompTitulo.textContent = `Completar Comprobante — ${row.codigo_compra}`;
+            modalComp?.show();
             return;
         }
 
@@ -683,10 +765,13 @@ if (rootEl) {
                 document.getElementById('cmp_id').value = String(c.id);
                 document.getElementById('cmp_almacen_destino_id').value = c.almacen_destino_id ? String(c.almacen_destino_id) : '';
                 document.getElementById('cmp_fecha_emision').value = c.fecha_emision;
-                document.getElementById('cmp_tipo_comprobante').value = c.tipo_comprobante;
+                document.getElementById('cmp_tipo_comprobante').value = c.tipo_comprobante || '';
                 document.getElementById('cmp_serie').value = c.serie_comprobante || '';
                 document.getElementById('cmp_numero').value = c.numero_comprobante || '';
+                document.getElementById('cmp_nro_guia_referencia').value = c.nro_guia_referencia || '';
                 document.getElementById('cmp_condicion_pago').value = c.condicion_pago;
+                if (chkMarcarPagado) chkMarcarPagado.checked = c.estado_pago === 'PAGADO';
+                syncPagoRapido();
                 document.getElementById('cmp_fecha_vencimiento').value = c.fecha_vencimiento || '';
                 if (selectModoIgv) selectModoIgv.value = c.modo_igv;
                 document.getElementById('cmp_observaciones').value = c.observaciones || '';
@@ -827,6 +912,57 @@ if (rootEl) {
         const qs = p.toString();
         window.location.href = `${baseUrl}/compras/excel${qs ? `?${qs}` : ''}`;
     });
+
+    formComp?.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        formComp.querySelectorAll('.is-invalid').forEach((el) => el.classList.remove('is-invalid'));
+        formComp.querySelectorAll('[data-error-for]').forEach((el) => { el.textContent = ''; });
+
+        const payload = {
+            id: Number(document.getElementById('cmp_comp_id')?.value || 0),
+            tipo_comprobante: document.getElementById('cmp_comp_tipo')?.value || '',
+            serie_comprobante: (document.getElementById('cmp_comp_serie')?.value || '').trim().toUpperCase(),
+            numero_comprobante: (document.getElementById('cmp_comp_numero')?.value || '').trim().toUpperCase(),
+            nro_guia_referencia: (document.getElementById('cmp_comp_guia')?.value || '').trim().toUpperCase(),
+        };
+
+        if (btnGuardarComp) btnGuardarComp.disabled = true;
+        try {
+            const res = await apiFetch(`${baseUrl}/compras/completar-comprobante`, {
+                method: 'POST',
+                bodyJson: payload,
+            });
+            if (!res.ok) {
+                if (res.errors && typeof res.errors === 'object') {
+                    for (const [k, msg] of Object.entries(res.errors)) {
+                        const inp = formComp.querySelector(`[name="${k}"]`);
+                        if (inp) inp.classList.add('is-invalid');
+                        const fb = formComp.querySelector(`[data-error-for="${k}"]`);
+                        if (fb) fb.textContent = String(msg);
+                    }
+                }
+                mostrarToast({ mensaje: res.message || 'No se pudo actualizar el comprobante.', tipo: 'error' });
+                return;
+            }
+            modalComp?.hide();
+            mostrarToast({ mensaje: res.message, tipo: 'exito' });
+            await tabla.reload();
+        } catch {
+            mostrarToast({ mensaje: 'Error de conexión al actualizar comprobante.', tipo: 'error' });
+        } finally {
+            if (btnGuardarComp) btnGuardarComp.disabled = false;
+        }
+    });
+
+    function syncPagoRapido() {
+        if (!wrapMarcarPagado || !chkMarcarPagado || !selectCondicionPago) return;
+        const esContado = selectCondicionPago.value === 'CONTADO';
+        wrapMarcarPagado.classList.toggle('d-none', !esContado);
+        if (!esContado) chkMarcarPagado.checked = false;
+    }
+
+    selectCondicionPago?.addEventListener('change', syncPagoRapido);
+    syncPagoRapido();
 
     tabla.load();
 }

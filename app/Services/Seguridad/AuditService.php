@@ -30,6 +30,8 @@ class AuditService
         'envases_retornables' => 'Envases Retornables',
         'reportes_almacen'  => 'Reportes de Almacén',
         'compras'           => 'Compras a Proveedores',
+        'ventas'            => 'Ventas a Clientes',
+        'documento_adjuntos' => 'Evidencia y Adjuntos',
     ];
 
     private const ACCION_META = [
@@ -98,6 +100,18 @@ class AuditService
         'ANULAR_COMPRA'             => ['etiqueta' => 'Anulación de compra (-Kardex)', 'nivel' => 'danger'],
         'ELIMINAR_COMPRA'           => ['etiqueta' => 'Eliminación de borrador de compra', 'nivel' => 'danger'],
         'EXPORTAR_COMPRAS'          => ['etiqueta' => 'Exportación de compras', 'nivel' => 'info'],
+        'COMPLETAR_COMPROBANTE_COMPRA' => ['etiqueta' => 'Actualización de comprobante de compra', 'nivel' => 'info'],
+        'CREAR_VENTA'               => ['etiqueta' => 'Creación de borrador de venta', 'nivel' => 'info'],
+        'EDITAR_VENTA'              => ['etiqueta' => 'Edición de borrador de venta', 'nivel' => 'info'],
+        'CONFIRMAR_VENTA'           => ['etiqueta' => 'Confirmación de venta (-Kardex)', 'nivel' => 'success'],
+        'ANULAR_VENTA'              => ['etiqueta' => 'Anulación de venta (+Kardex)', 'nivel' => 'danger'],
+        'ELIMINAR_VENTA'            => ['etiqueta' => 'Eliminación de borrador de venta', 'nivel' => 'danger'],
+        'EXPORTAR_VENTAS'           => ['etiqueta' => 'Exportación de ventas', 'nivel' => 'info'],
+        'REVALIDAR_PROFORMA'        => ['etiqueta' => 'Revalidación de proforma', 'nivel' => 'info'],
+        'RECHAZAR_PROFORMA'         => ['etiqueta' => 'Rechazo de proforma', 'nivel' => 'warning'],
+        'CONVERTIR_PROFORMA'        => ['etiqueta' => 'Conversión de proforma a venta', 'nivel' => 'success'],
+        'SUBIR_ADJUNTO'             => ['etiqueta' => 'Carga de documento adjunto', 'nivel' => 'info'],
+        'ELIMINAR_ADJUNTO'          => ['etiqueta' => 'Eliminación de documento adjunto', 'nivel' => 'warning'],
     ];
 
     private AuditLogRepository $repository;

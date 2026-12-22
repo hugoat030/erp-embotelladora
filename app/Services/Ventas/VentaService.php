@@ -10,6 +10,7 @@ use App\Repositories\Configuracion\AlmacenRepository;
 use App\Repositories\Configuracion\SucursalRepository;
 use App\Repositories\Terceros\TerceroRepository;
 use App\Repositories\Ventas\VentaRepository;
+use App\Services\Almacen\EnvaseRetornableService;
 use App\Services\Almacen\KardexService;
 use App\Services\Seguridad\AuditLogger;
 use DomainException;
@@ -48,6 +49,7 @@ class VentaService
     private SucursalRepository $sucursalRepo;
     private TerceroRepository $terceroRepo;
     private KardexService $kardexService;
+    private EnvaseRetornableService $envaseService;
     private AuditLogger $auditLogger;
 
     public function __construct(
@@ -57,6 +59,7 @@ class VentaService
         ?SucursalRepository $sucursalRepo = null,
         ?TerceroRepository $terceroRepo = null,
         ?KardexService $kardexService = null,
+        ?EnvaseRetornableService $envaseService = null,
         ?AuditLogger $auditLogger = null,
         ?PDO $pdo = null
     ) {
@@ -67,6 +70,7 @@ class VentaService
         $this->sucursalRepo = $sucursalRepo ?? new SucursalRepository($this->pdo);
         $this->terceroRepo = $terceroRepo ?? new TerceroRepository($this->pdo);
         $this->kardexService = $kardexService ?? new KardexService(null, null, $this->itemRepo, $this->almacenRepo, $this->terceroRepo, null, $this->pdo);
+        $this->envaseService = $envaseService ?? new EnvaseRetornableService(null, $this->almacenRepo, $this->itemRepo, $this->terceroRepo, null, $this->pdo);
         $this->auditLogger = $auditLogger ?? new AuditLogger();
     }
 
@@ -112,6 +116,8 @@ class VentaService
                 'fecha_emision'        => (string) $row['fecha_emision'],
                 'fecha_vencimiento'    => $row['fecha_vencimiento'] !== null ? (string) $row['fecha_vencimiento'] : null,
                 'condicion_pago'       => (string) $row['condicion_pago'],
+                'estado_pago'          => (string) ($row['estado_pago'] ?? 'PENDIENTE'),
+                'monto_pagado'         => (float) ($row['monto_pagado'] ?? 0),
                 'moneda'               => (string) ($row['moneda'] ?? 'PEN'),
                 'tipo_cambio_snapshot' => (float) ($row['tipo_cambio_snapshot'] ?? 1.0),
                 'modo_igv'             => (string) $row['modo_igv'],
@@ -121,11 +127,16 @@ class VentaService
                 'almacen_nombre'       => (string) ($row['almacen_nombre'] ?? ''),
                 'kardex_codigo'        => (string) ($row['kardex_codigo'] ?? ''),
                 'total_items'          => (int) ($row['total_items'] ?? 0),
+                'adjuntos_count'       => (int) ($row['adjuntos_count'] ?? 0),
                 'subtotal_neto'        => (float) $row['subtotal_neto'],
                 'igv_monto'            => (float) $row['igv_monto'],
                 'total'                => (float) $row['total'],
                 'total_pen'            => (float) $row['total_pen'],
+                'peso_total_kg'        => (float) ($row['peso_total_kg'] ?? 0),
                 'estado'               => (string) $row['estado'],
+                'proforma_vencida'     => ((string) $row['estado'] === 'PROFORMA'
+                    && $row['fecha_vencimiento'] !== null
+                    && (string) $row['fecha_vencimiento'] < date('Y-m-d')),
                 'origen'               => (string) $row['origen'],
                 'actor_nombre'         => trim((string) ($row['actor_nombre'] ?? $row['actor_usuario'] ?? '')),
             ];
@@ -180,6 +191,8 @@ class VentaService
                     'fecha_emision'        => (string) $row['fecha_emision'],
                     'fecha_vencimiento'    => $row['fecha_vencimiento'] !== null ? (string) $row['fecha_vencimiento'] : '',
                     'condicion_pago'       => (string) $row['condicion_pago'],
+                    'estado_pago'          => (string) ($row['estado_pago'] ?? 'PENDIENTE'),
+                    'monto_pagado'         => (float) ($row['monto_pagado'] ?? 0),
                     'moneda'               => (string) ($row['moneda'] ?? 'PEN'),
                     'tipo_cambio_snapshot' => (float) ($row['tipo_cambio_snapshot'] ?? 1.0),
                     'modo_igv'             => (string) $row['modo_igv'],
@@ -188,11 +201,15 @@ class VentaService
                     'igv_monto'            => (float) $row['igv_monto'],
                     'total'                => (float) $row['total'],
                     'total_pen'            => (float) $row['total_pen'],
+                    'peso_total_kg'        => (float) ($row['peso_total_kg'] ?? 0),
                     'kardex_documento_id'  => $row['kardex_documento_id'] !== null ? (int) $row['kardex_documento_id'] : null,
                     'kardex_codigo'        => (string) ($row['kardex_codigo'] ?? ''),
                     'observaciones'        => (string) ($row['observaciones'] ?? ''),
                     'origen'               => (string) $row['origen'],
                     'estado'               => (string) $row['estado'],
+                    'proforma_vencida'     => ((string) $row['estado'] === 'PROFORMA'
+                        && $row['fecha_vencimiento'] !== null
+                        && (string) $row['fecha_vencimiento'] < date('Y-m-d')),
                     'actor_nombre'         => trim((string) ($row['actor_nombre'] ?? $row['actor_usuario'] ?? '')),
                     'confirmado_usuario'   => (string) ($row['confirmado_usuario'] ?? ''),
                     'confirmado_at'        => $row['confirmado_at'] !== null ? (string) $row['confirmado_at'] : null,
@@ -207,6 +224,8 @@ class VentaService
                     'item_nombre'                 => (string) $d['item_nombre'],
                     'controla_lote'               => (bool) $d['controla_lote'],
                     'controla_stock'              => (bool) $d['controla_stock'],
+                    'es_envase_retornable'        => (bool) ($d['es_envase_retornable'] ?? false),
+                    'peso_unitario_kg'            => (float) ($d['peso_unitario_kg'] ?? 0),
                     'unidad_id'                   => (int) $d['unidad_id'],
                     'item_unidad_id'              => $d['item_unidad_id'] !== null ? (int) $d['item_unidad_id'] : null,
                     'unidad_nombre'               => (string) $d['unidad_nombre'],
@@ -215,12 +234,15 @@ class VentaService
                     'presentacion_etiqueta'       => (string) ($d['presentacion_etiqueta'] ?? ''),
                     'factor_conversion'           => (float) $d['factor_conversion'],
                     'cantidad'                    => (float) $d['cantidad'],
+                    'cantidad_bonificada'         => (float) ($d['cantidad_bonificada'] ?? 0),
+                    'cantidad_fisica_total'       => round((float) $d['cantidad'] + (float) ($d['cantidad_bonificada'] ?? 0), 4),
                     'cantidad_base'               => (float) $d['cantidad_base'],
                     'precio_unitario_ingresado' => (float) $d['precio_unitario_ingresado'],
                     'precio_unitario_base'        => (float) $d['precio_unitario_base'],
                     'subtotal_neto'               => (float) $d['subtotal_neto'],
                     'igv_monto'                   => (float) $d['igv_monto'],
                     'total_linea'                 => (float) $d['total_linea'],
+                    'peso_subtotal_kg'            => (float) ($d['peso_subtotal_kg'] ?? 0),
                     'lote_codigo'                 => (string) ($d['lote_codigo'] ?? ''),
                 ], $detalles),
             ],
@@ -233,6 +255,19 @@ class VentaService
      */
     public function guardarBorrador(int $empresaId, int $usuarioId, array $data, bool $esEdicion): array
     {
+        $estadoObjetivo = strtoupper(trim((string) ($data['estado_objetivo'] ?? 'BORRADOR')));
+        if (!in_array($estadoObjetivo, ['BORRADOR', 'PROFORMA'], true)) {
+            $estadoObjetivo = 'BORRADOR';
+        }
+        if ($estadoObjetivo === 'PROFORMA' && empty($data['puede_gestionar_proforma'])) {
+            return [
+                'ok'      => false,
+                'message' => 'No tienes permiso para gestionar proformas.',
+                'errors'  => ['estado_objetivo' => 'Sin permiso para proformas.'],
+                'data'    => [],
+            ];
+        }
+
         $tercero = $this->terceroRepo->buscarPorId((int) $data['tercero_id'], $empresaId);
         if ($tercero === null || ($tercero['estado'] ?? '') !== 'ACTIVO') {
             return [
@@ -291,7 +326,8 @@ class VentaService
                 $empresaId,
                 $data['lineas'],
                 (string) $data['modo_igv'],
-                $almOrigenId
+                $almOrigenId,
+                !empty($data['puede_bonificar'])
             );
         } catch (DomainException $e) {
             return [
@@ -304,6 +340,12 @@ class VentaService
 
         $igvPct = (string) $data['modo_igv'] === 'EXONERADO' ? '0.00' : '18.00';
         $totalPen = round($preparado['total'] * $tcSnapshot, 2);
+        $pagadoRapido = $estadoObjetivo !== 'PROFORMA'
+            && ((string) $data['condicion_pago']) === 'CONTADO'
+            && !empty($data['marcar_pagado'])
+            && !empty($data['puede_pago_rapido']);
+        $estadoPago = $pagadoRapido ? 'PAGADO' : 'PENDIENTE';
+        $montoPagado = $pagadoRapido ? number_format($preparado['total'], 2, '.', '') : '0.00';
 
         $this->pdo->beginTransaction();
         try {
@@ -313,12 +355,15 @@ class VentaService
                 if ($actual === null) {
                     throw new DomainException('La venta solicitada no existe.');
                 }
-                if ((string) $actual['estado'] !== 'BORRADOR') {
-                    throw new DomainException('Solo se pueden editar ventas en estado BORRADOR.');
+                if (!in_array((string) $actual['estado'], ['BORRADOR', 'PROFORMA'], true)) {
+                    throw new DomainException('Solo se pueden editar ventas en estado BORRADOR o PROFORMA.');
                 }
 
                 $this->repository->actualizarBorrador($id, $empresaId, array_merge($data, [
                     'sucursal_id'          => $sucursalId,
+                    'estado'               => $estadoObjetivo,
+                    'estado_pago'          => $estadoPago,
+                    'monto_pagado'         => $montoPagado,
                     'moneda'               => $moneda,
                     'tipo_cambio_snapshot' => number_format($tcSnapshot, 4, '.', ''),
                     'igv_porcentaje'       => $igvPct,
@@ -326,6 +371,7 @@ class VentaService
                     'igv_monto'            => number_format($preparado['igv_monto'], 2, '.', ''),
                     'total'                => number_format($preparado['total'], 2, '.', ''),
                     'total_pen'            => number_format($totalPen, 2, '.', ''),
+                    'peso_total_kg'        => number_format($preparado['peso_total_kg'], 4, '.', ''),
                     'updated_by'           => $usuarioId,
                 ]));
                 $this->repository->reemplazarDetalles($id, $empresaId, $preparado['lineas']);
@@ -337,6 +383,9 @@ class VentaService
                     'empresa_id'           => $empresaId,
                     'sucursal_id'          => $sucursalId,
                     'codigo_venta'         => $codigoVenta,
+                    'estado'               => $estadoObjetivo,
+                    'estado_pago'          => $estadoPago,
+                    'monto_pagado'         => $montoPagado,
                     'moneda'               => $moneda,
                     'tipo_cambio_snapshot' => number_format($tcSnapshot, 4, '.', ''),
                     'igv_porcentaje'       => $igvPct,
@@ -344,6 +393,7 @@ class VentaService
                     'igv_monto'            => number_format($preparado['igv_monto'], 2, '.', ''),
                     'total'                => number_format($preparado['total'], 2, '.', ''),
                     'total_pen'            => number_format($totalPen, 2, '.', ''),
+                    'peso_total_kg'        => number_format($preparado['peso_total_kg'], 4, '.', ''),
                     'origen'               => $data['origen'] ?? 'MANUAL',
                     'created_by'           => $usuarioId,
                 ]));
@@ -380,17 +430,19 @@ class VentaService
                 'tipo_cambio_snapshot' => $tcSnapshot,
                 'total'                => round($preparado['total'], 2),
                 'total_pen'            => $totalPen,
-                'estado'               => 'BORRADOR',
+                'peso_total_kg'        => $preparado['peso_total_kg'],
+                'estado'               => $estadoObjetivo,
             ],
             $usuarioId,
             $empresaId
         );
 
+        $etq = $estadoObjetivo === 'PROFORMA' ? 'Proforma' : 'Borrador de venta';
         return [
             'ok'      => true,
-            'message' => sprintf('Borrador de venta %s guardado correctamente.', $codigoVenta),
+            'message' => sprintf('%s %s guardado correctamente.', $etq, $codigoVenta),
             'errors'  => [],
-            'data'    => ['id' => $id, 'codigo_venta' => $codigoVenta],
+            'data'    => ['id' => $id, 'codigo_venta' => $codigoVenta, 'estado' => $estadoObjetivo],
         ];
     }
 
@@ -403,8 +455,16 @@ class VentaService
         if ($venta === null) {
             return ['ok' => false, 'message' => 'La venta solicitada no existe.', 'data' => []];
         }
-        if ((string) $venta['estado'] !== 'BORRADOR') {
-            return ['ok' => false, 'message' => 'Solo se pueden confirmar ventas en estado BORRADOR.', 'data' => []];
+        $estadoActual = (string) $venta['estado'];
+        if (!in_array($estadoActual, ['BORRADOR', 'PROFORMA'], true)) {
+            return ['ok' => false, 'message' => 'Solo se pueden confirmar ventas en estado BORRADOR o PROFORMA.', 'data' => []];
+        }
+        if ($estadoActual === 'PROFORMA' && $venta['fecha_vencimiento'] !== null && (string) $venta['fecha_vencimiento'] < date('Y-m-d')) {
+            return [
+                'ok'      => false,
+                'message' => 'Esta proforma está vencida. Usa "Revalidar / Actualizar" para renovar su vigencia y precios antes de convertirla a venta.',
+                'data'    => [],
+            ];
         }
 
         $detalles = $this->repository->listarDetalles($ventaId, $empresaId);
@@ -413,24 +473,34 @@ class VentaService
         }
 
         $lineasKardex = [];
+        $lineasEnvases = [];
         foreach ($detalles as $d) {
-            if (!(bool) $d['controla_stock']) {
-                continue;
+            $cantTotalFisica = round((float) $d['cantidad'] + (float) ($d['cantidad_bonificada'] ?? 0), 4);
+            $cantBaseTotal = round($cantTotalFisica * (float) $d['factor_conversion'], 4);
+
+            if ((bool) $d['controla_stock']) {
+                $lineasKardex[] = [
+                    'item_id'        => (int) $d['item_id'],
+                    'unidad_id'      => (int) $d['unidad_id'],
+                    'item_unidad_id' => $d['item_unidad_id'] !== null ? (int) $d['item_unidad_id'] : null,
+                    'cantidad'       => $cantTotalFisica,
+                    'costo_unitario' => (float) $d['precio_unitario_base'],
+                    'lote_codigo'    => $d['lote_codigo'] !== null && $d['lote_codigo'] !== '' ? (string) $d['lote_codigo'] : null,
+                ];
             }
-            $lineasKardex[] = [
-                'item_id'        => (int) $d['item_id'],
-                'unidad_id'      => (int) $d['unidad_id'],
-                'item_unidad_id' => $d['item_unidad_id'] !== null ? (int) $d['item_unidad_id'] : null,
-                'cantidad'       => (float) $d['cantidad'],
-                'costo_unitario' => (float) $d['precio_unitario_base'],
-                'lote_codigo'    => $d['lote_codigo'] !== null && $d['lote_codigo'] !== '' ? (string) $d['lote_codigo'] : null,
-            ];
+
+            if ((bool) ($d['es_envase_retornable'] ?? false) && $cantBaseTotal > 0) {
+                $lineasEnvases[] = [
+                    'item_id'  => (int) $d['item_id'],
+                    'cantidad' => $cantBaseTotal,
+                ];
+            }
         }
 
-        if (!empty($lineasKardex) && $venta['almacen_origen_id'] === null) {
+        if ((!empty($lineasKardex) || !empty($lineasEnvases)) && $venta['almacen_origen_id'] === null) {
             return [
                 'ok'      => false,
-                'message' => 'Debes asignar un almacén origen antes de confirmar una venta con ítems inventariables.',
+                'message' => 'Debes asignar un almacén origen antes de confirmar una venta con ítems inventariables o envases retornables.',
                 'data'    => [],
             ];
         }
@@ -438,48 +508,60 @@ class VentaService
         $kardexDocId = null;
         $kardexCodigo = '';
 
-        if (!empty($lineasKardex)) {
-            $serieNum = trim(implode('-', array_filter([
-                (string) ($venta['serie_comprobante'] ?? ''),
-                (string) ($venta['numero_comprobante'] ?? ''),
-            ])));
-            $docRef = $serieNum !== '' ? $serieNum : (string) $venta['codigo_venta'];
-            $fechaMov = (string) $venta['fecha_emision'] . ' ' . date('H:i:s');
-
-            $resKx = $this->kardexService->registrarMovimiento($empresaId, $usuarioId, [
-                'tipo_operacion'       => 'SALIDA',
-                'subtipo'              => 'VENTA',
-                'fecha_movimiento'     => $fechaMov,
-                'almacen_origen_id'    => (int) $venta['almacen_origen_id'],
-                'almacen_destino_id'   => null,
-                'tercero_id'           => (int) $venta['tercero_id'],
-                'documento_referencia' => $docRef,
-                'referencia_tipo'      => 'VENTA',
-                'referencia_id'        => $ventaId,
-                'motivo'               => sprintf('Salida por Venta %s (%s)', (string) $venta['codigo_venta'], (string) $venta['cliente_nombre']),
-                'observaciones'        => $venta['observaciones'],
-                'origen'               => (string) ($venta['origen'] ?? 'MANUAL'),
-                'lineas'               => $lineasKardex,
-            ]);
-
-            if (!$resKx['ok']) {
-                return [
-                    'ok'      => false,
-                    'message' => $resKx['message'] ?? 'No se pudo generar la salida en Kardex.',
-                    'data'    => [],
-                ];
-            }
-
-            $kardexDocId = (int) $resKx['data']['id'];
-            $kardexCodigo = (string) $resKx['data']['codigo_documento'];
-        }
-
         $this->pdo->beginTransaction();
         try {
             $locked = $this->repository->buscarPorId($ventaId, $empresaId, true);
-            if ($locked === null || (string) $locked['estado'] !== 'BORRADOR') {
+            if ($locked === null || !in_array((string) $locked['estado'], ['BORRADOR', 'PROFORMA'], true)) {
                 throw new DomainException('La venta ya fue procesada por otro usuario.');
             }
+
+            if (!empty($lineasKardex)) {
+                $serieNum = trim(implode('-', array_filter([
+                    (string) ($venta['serie_comprobante'] ?? ''),
+                    (string) ($venta['numero_comprobante'] ?? ''),
+                ])));
+                $docRef = $serieNum !== '' ? $serieNum : (string) $venta['codigo_venta'];
+                $fechaMov = (string) $venta['fecha_emision'] . ' ' . date('H:i:s');
+
+                $resKx = $this->kardexService->registrarMovimiento($empresaId, $usuarioId, [
+                    'tipo_operacion'       => 'SALIDA',
+                    'subtipo'              => 'VENTA',
+                    'fecha_movimiento'     => $fechaMov,
+                    'almacen_origen_id'    => (int) $venta['almacen_origen_id'],
+                    'almacen_destino_id'   => null,
+                    'tercero_id'           => (int) $venta['tercero_id'],
+                    'documento_referencia' => $docRef,
+                    'referencia_tipo'      => 'VENTA',
+                    'referencia_id'        => $ventaId,
+                    'motivo'               => sprintf('Salida por Venta %s (%s)', (string) $venta['codigo_venta'], (string) $venta['cliente_nombre']),
+                    'observaciones'        => $venta['observaciones'],
+                    'origen'               => (string) ($venta['origen'] ?? 'MANUAL'),
+                    'lineas'               => $lineasKardex,
+                ]);
+
+                if (!$resKx['ok']) {
+                    throw new DomainException($resKx['message'] ?? 'No se pudo generar la salida en Kardex.');
+                }
+
+                $kardexDocId = (int) $resKx['data']['id'];
+                $kardexCodigo = (string) $resKx['data']['codigo_documento'];
+            }
+
+            foreach ($lineasEnvases as $env) {
+                $resEnv = $this->envaseService->registrarEvento($empresaId, $usuarioId, [
+                    'tipo_evento'          => 'ENTREGA_TERCERO',
+                    'almacen_id'           => (int) $venta['almacen_origen_id'],
+                    'item_id'              => $env['item_id'],
+                    'tercero_id'           => (int) $venta['tercero_id'],
+                    'cantidad'             => $env['cantidad'],
+                    'documento_referencia' => (string) $venta['codigo_venta'],
+                    'motivo'               => sprintf('Entrega por Venta %s (incluye bonificación)', (string) $venta['codigo_venta']),
+                ]);
+                if (!$resEnv['ok']) {
+                    throw new DomainException($resEnv['message'] ?? 'No se pudo registrar la entrega de envases retornables.');
+                }
+            }
+
             $this->repository->marcarConfirmada($ventaId, $empresaId, $kardexDocId, $usuarioId);
             $this->pdo->commit();
         } catch (DomainException $e) {
@@ -494,11 +576,12 @@ class VentaService
             throw $e;
         }
 
+        $accionAudit = $estadoActual === 'PROFORMA' ? 'CONVERTIR_PROFORMA' : 'CONFIRMAR_VENTA';
         $this->auditLogger->registrar(
-            'CONFIRMAR_VENTA',
+            $accionAudit,
             'ventas',
             $ventaId,
-            ['estado' => 'BORRADOR'],
+            ['estado' => $estadoActual],
             [
                 'estado'              => 'CONFIRMADO',
                 'codigo_venta'        => $venta['codigo_venta'],
@@ -537,30 +620,57 @@ class VentaService
             return ['ok' => false, 'message' => 'Solo se pueden anular ventas en estado CONFIRMADO.', 'data' => []];
         }
 
+        $detalles = $this->repository->listarDetalles($ventaId, $empresaId);
         $kardexDocId = $venta['kardex_documento_id'] !== null ? (int) $venta['kardex_documento_id'] : null;
         $contraCodigo = '';
 
-        if ($kardexDocId !== null) {
-            $resAnu = $this->kardexService->anularDocumento(
-                $empresaId,
-                $usuarioId,
-                $kardexDocId,
-                sprintf('Anulación de Venta %s: %s', (string) $venta['codigo_venta'], $motivo)
-            );
-            if (!$resAnu['ok']) {
-                return [
-                    'ok'      => false,
-                    'message' => $resAnu['message'] ?? 'No se pudo revertir la salida en Kardex.',
-                    'data'    => [],
-                ];
-            }
-            $contraCodigo = (string) ($resAnu['data']['contra_codigo'] ?? '');
-        }
-
         $this->pdo->beginTransaction();
         try {
+            if ($kardexDocId !== null) {
+                $resAnu = $this->kardexService->anularDocumento(
+                    $empresaId,
+                    $usuarioId,
+                    $kardexDocId,
+                    sprintf('Anulación de Venta %s: %s', (string) $venta['codigo_venta'], $motivo)
+                );
+                if (!$resAnu['ok']) {
+                    throw new DomainException($resAnu['message'] ?? 'No se pudo revertir la salida en Kardex.');
+                }
+                $contraCodigo = (string) ($resAnu['data']['contra_codigo'] ?? '');
+            }
+
+            if ($venta['almacen_origen_id'] !== null) {
+                foreach ($detalles as $d) {
+                    if (!(bool) ($d['es_envase_retornable'] ?? false)) {
+                        continue;
+                    }
+                    $cantTotalFisica = round((float) $d['cantidad'] + (float) ($d['cantidad_bonificada'] ?? 0), 4);
+                    $cantBaseTotal = round($cantTotalFisica * (float) $d['factor_conversion'], 4);
+                    if ($cantBaseTotal <= 0) {
+                        continue;
+                    }
+                    $resEnv = $this->envaseService->registrarEvento($empresaId, $usuarioId, [
+                        'tipo_evento'          => 'DEVOLUCION_TERCERO',
+                        'almacen_id'           => (int) $venta['almacen_origen_id'],
+                        'item_id'              => (int) $d['item_id'],
+                        'tercero_id'           => (int) $venta['tercero_id'],
+                        'cantidad'             => $cantBaseTotal,
+                        'documento_referencia' => (string) $venta['codigo_venta'],
+                        'motivo'               => sprintf('Reversión por anulación de Venta %s: %s', (string) $venta['codigo_venta'], $motivo),
+                    ]);
+                    if (!$resEnv['ok']) {
+                        throw new DomainException($resEnv['message'] ?? 'No se pudo revertir el movimiento de envases retornables.');
+                    }
+                }
+            }
+
             $this->repository->marcarAnulada($ventaId, $empresaId, $usuarioId, $motivo);
             $this->pdo->commit();
+        } catch (DomainException $e) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            return ['ok' => false, 'message' => $e->getMessage(), 'data' => []];
         } catch (Throwable $e) {
             if ($this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
@@ -594,8 +704,8 @@ class VentaService
         if ($venta === null) {
             return ['ok' => false, 'message' => 'La venta no existe o ya fue eliminada.', 'data' => []];
         }
-        if ((string) $venta['estado'] !== 'BORRADOR') {
-            return ['ok' => false, 'message' => 'Solo se pueden eliminar borradores. Una venta confirmada debe anularse.', 'data' => []];
+        if (!in_array((string) $venta['estado'], ['BORRADOR', 'PROFORMA'], true)) {
+            return ['ok' => false, 'message' => 'Solo se pueden eliminar borradores o proformas. Una venta confirmada debe anularse.', 'data' => []];
         }
 
         $codOrig = (string) $venta['codigo_venta'];
@@ -631,19 +741,145 @@ class VentaService
     }
 
     /**
+     * Revalida una PROFORMA sobre el mismo registro: consulta precios referenciales vigentes,
+     * renueva emisión/vigencia (+7 días) y audita cambios.
+     *
+     * @return array{ok: bool, message: string, data: array<string, mixed>}
+     */
+    public function revalidarProforma(int $empresaId, int $usuarioId, int $ventaId): array
+    {
+        $venta = $this->repository->buscarPorId($ventaId, $empresaId);
+        if ($venta === null) {
+            return ['ok' => false, 'message' => 'La proforma solicitada no existe.', 'data' => []];
+        }
+        if ((string) $venta['estado'] !== 'PROFORMA') {
+            return ['ok' => false, 'message' => 'Solo se pueden revalidar documentos en estado PROFORMA.', 'data' => []];
+        }
+
+        $detalles = $this->repository->listarDetalles($ventaId, $empresaId);
+        if (empty($detalles)) {
+            return ['ok' => false, 'message' => 'La proforma no tiene líneas de detalle.', 'data' => []];
+        }
+
+        $cambiosPrecio = [];
+        $lineasReval = [];
+        foreach ($detalles as $d) {
+            $precioAnterior = (float) $d['precio_unitario_ingresado'];
+            $precioCatalogo = (float) ($d['precio_referencial'] ?? 0);
+            $precioNuevo = $precioCatalogo > 0 ? $precioCatalogo : $precioAnterior;
+            if (abs($precioNuevo - $precioAnterior) > 0.0001) {
+                $cambiosPrecio[] = sprintf('%s: %s → %s', (string) $d['sku'], number_format($precioAnterior, 2), number_format($precioNuevo, 2));
+            }
+            $lineasReval[] = [
+                'item_id'             => (int) $d['item_id'],
+                'unidad_id'           => (int) $d['unidad_id'],
+                'item_unidad_id'      => $d['item_unidad_id'] !== null ? (int) $d['item_unidad_id'] : null,
+                'cantidad'            => (float) $d['cantidad'],
+                'cantidad_bonificada' => (float) ($d['cantidad_bonificada'] ?? 0),
+                'precio_unitario'     => $precioNuevo,
+                'lote_codigo'         => $d['lote_codigo'] !== '' ? (string) $d['lote_codigo'] : null,
+            ];
+        }
+
+        $preparado = $this->prepararLineasYTotales(
+            $empresaId,
+            $lineasReval,
+            (string) $venta['modo_igv'],
+            $venta['almacen_origen_id'] !== null ? (int) $venta['almacen_origen_id'] : null,
+            true
+        );
+
+        $hoy = date('Y-m-d');
+        $nuevaVigencia = (new \DateTimeImmutable($hoy))->modify('+7 days')->format('Y-m-d');
+        $tcSnapshot = (float) ($venta['tipo_cambio_snapshot'] ?? 1.0);
+        $totalPen = round($preparado['total'] * $tcSnapshot, 2);
+
+        $this->pdo->beginTransaction();
+        try {
+            $this->repository->actualizarRevalidacionProforma($ventaId, $empresaId, [
+                'fecha_emision'     => $hoy,
+                'fecha_vencimiento' => $nuevaVigencia,
+                'subtotal_neto'     => number_format($preparado['subtotal_neto'], 2, '.', ''),
+                'igv_monto'         => number_format($preparado['igv_monto'], 2, '.', ''),
+                'total'             => number_format($preparado['total'], 2, '.', ''),
+                'total_pen'         => number_format($totalPen, 2, '.', ''),
+                'peso_total_kg'     => number_format($preparado['peso_total_kg'], 4, '.', ''),
+                'updated_by'        => $usuarioId,
+            ]);
+            $this->repository->reemplazarDetalles($ventaId, $empresaId, $preparado['lineas']);
+            $this->pdo->commit();
+        } catch (Throwable $e) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $e;
+        }
+
+        $this->auditLogger->registrar(
+            'REVALIDAR_PROFORMA',
+            'ventas',
+            $ventaId,
+            ['fecha_vencimiento' => $venta['fecha_vencimiento'], 'total' => (float) $venta['total']],
+            ['fecha_emision' => $hoy, 'fecha_vencimiento' => $nuevaVigencia, 'total' => $preparado['total'], 'cambios_precio' => $cambiosPrecio],
+            $usuarioId,
+            $empresaId
+        );
+
+        $extra = !empty($cambiosPrecio) ? ' Precios actualizados: ' . implode('; ', $cambiosPrecio) : ' Sin variaciones de precio.';
+        return [
+            'ok'      => true,
+            'message' => sprintf('Proforma %s revalidada hasta %s.%s', (string) $venta['codigo_venta'], date('d/m/Y', strtotime($nuevaVigencia)), $extra),
+            'data'    => ['id' => $ventaId, 'cambios_precio' => $cambiosPrecio],
+        ];
+    }
+
+    /**
+     * @return array{ok: bool, message: string, data: array<string, mixed>}
+     */
+    public function rechazarProforma(int $empresaId, int $usuarioId, int $ventaId, string $motivo): array
+    {
+        $venta = $this->repository->buscarPorId($ventaId, $empresaId);
+        if ($venta === null) {
+            return ['ok' => false, 'message' => 'La proforma solicitada no existe.', 'data' => []];
+        }
+        if ((string) $venta['estado'] !== 'PROFORMA') {
+            return ['ok' => false, 'message' => 'Solo se pueden rechazar documentos en estado PROFORMA.', 'data' => []];
+        }
+
+        $this->repository->marcarRechazada($ventaId, $empresaId, $usuarioId, $motivo);
+        $this->auditLogger->registrar(
+            'RECHAZAR_PROFORMA',
+            'ventas',
+            $ventaId,
+            ['estado' => 'PROFORMA'],
+            ['estado' => 'RECHAZADA', 'motivo' => $motivo],
+            $usuarioId,
+            $empresaId
+        );
+
+        return [
+            'ok'      => true,
+            'message' => sprintf('Proforma %s marcada como rechazada.', (string) $venta['codigo_venta']),
+            'data'    => ['id' => $ventaId],
+        ];
+    }
+
+    /**
      * @param array<int, array<string, mixed>> $lineasInput
-     * @return array{subtotal_neto: float, igv_monto: float, total: float, lineas: array<int, array<string, mixed>>}
+     * @return array{subtotal_neto: float, igv_monto: float, total: float, peso_total_kg: float, lineas: array<int, array<string, mixed>>}
      */
     private function prepararLineasYTotales(
         int $empresaId,
         array $lineasInput,
         string $modoIgv,
-        ?int $almacenOrigenId
+        ?int $almacenOrigenId,
+        bool $puedeBonificar = false
     ): array {
         $lineasPreparadas = [];
         $subtotalDoc = 0.0;
         $igvDoc = 0.0;
         $totalDoc = 0.0;
+        $pesoTotalDoc = 0.0;
         $tieneStock = false;
 
         foreach ($lineasInput as $idx => $ln) {
@@ -659,11 +895,16 @@ class VentaService
             }
 
             $controlaStock = (bool) $item['controla_stock'];
-            if ($controlaStock) {
+            if ($controlaStock || (bool) ($item['es_envase_retornable'] ?? false)) {
                 $tieneStock = true;
             }
             if ((bool) $item['controla_lote'] && ($ln['lote_codigo'] === null || trim((string) $ln['lote_codigo']) === '')) {
                 throw new DomainException(sprintf('Línea %d (%s): este ítem controla lote; indica el código de lote.', $nLinea, (string) $item['sku']));
+            }
+
+            $cantBonif = (float) ($ln['cantidad_bonificada'] ?? 0);
+            if ($cantBonif > 0 && !$puedeBonificar) {
+                throw new DomainException(sprintf('Línea %d: no tienes permiso para otorgar unidades bonificadas.', $nLinea));
             }
 
             $conv = $this->resolverConversionLinea(
@@ -676,6 +917,9 @@ class VentaService
 
             $cant = (float) $ln['cantidad'];
             $cantBase = round($cant * $conv['factor'], 4);
+            $cantFisicaBase = round(($cant + $cantBonif) * $conv['factor'], 4);
+            $pesoUnitKg = $item['peso_unitario_kg'] !== null ? (float) $item['peso_unitario_kg'] : 0.0;
+            $pesoLineaKg = round($cantFisicaBase * $pesoUnitKg, 4);
             $precioIngresado = (float) $ln['precio_unitario'];
 
             if ($modoIgv === 'INCLUYE_IGV') {
@@ -698,6 +942,7 @@ class VentaService
             $subtotalDoc += $subtotalLinea;
             $igvDoc += $igvLinea;
             $totalDoc += $totalLinea;
+            $pesoTotalDoc += $pesoLineaKg;
 
             $lineasPreparadas[] = [
                 'item_id'                     => $itemId,
@@ -705,25 +950,28 @@ class VentaService
                 'item_unidad_id'              => $conv['item_unidad_id'],
                 'factor_conversion'           => number_format($conv['factor'], 4, '.', ''),
                 'cantidad'                    => number_format($cant, 4, '.', ''),
+                'cantidad_bonificada'         => number_format($cantBonif, 4, '.', ''),
                 'cantidad_base'               => number_format($cantBase, 4, '.', ''),
                 'precio_unitario_ingresado' => number_format($precioIngresado, 4, '.', ''),
                 'precio_unitario_base'        => number_format($precioBase, 4, '.', ''),
                 'subtotal_neto'               => number_format($subtotalLinea, 2, '.', ''),
                 'igv_monto'                   => number_format($igvLinea, 2, '.', ''),
                 'total_linea'                 => number_format($totalLinea, 2, '.', ''),
+                'peso_subtotal_kg'            => number_format($pesoLineaKg, 4, '.', ''),
                 'lote_codigo'                 => $ln['lote_codigo'],
                 'controla_stock'              => $controlaStock,
             ];
         }
 
         if ($tieneStock && $almacenOrigenId === null) {
-            throw new DomainException('Selecciona un almacén origen porque la venta incluye ítems con control de stock.');
+            throw new DomainException('Selecciona un almacén origen porque la venta incluye ítems con control de stock o envases retornables.');
         }
 
         return [
             'subtotal_neto' => round($subtotalDoc, 2),
             'igv_monto'     => round($igvDoc, 2),
             'total'         => round($totalDoc, 2),
+            'peso_total_kg' => round($pesoTotalDoc, 4),
             'lineas'        => $lineasPreparadas,
         ];
     }

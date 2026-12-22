@@ -2,6 +2,7 @@
  * Módulo Ventas — Registro en Borrador, Confirmación con Salida en Kardex y Anulación.
  */
 import { apiFetch } from '../core/api.js';
+import { cargarAdjuntosEntidad, createAdjuntosController, renderListaAdjuntosHtml } from '../core/adjuntos.js';
 import { formatDateUi, formatMoneyPen, formatQty } from '../core/formatters.js';
 import { renderIcon } from '../core/icons.js';
 import { createRemoteSelect } from '../core/select.js';
@@ -60,11 +61,26 @@ if (rootEl) {
     const detTitulo = document.getElementById('vntDetTitulo');
     const detBody = document.getElementById('vntDetBody');
     const btnDetPdf = document.getElementById('btnVentaDetPdf');
+    const btnDetImprimir = document.getElementById('btnVentaDetImprimir');
+    const btnDetDespacho = document.getElementById('btnVentaDetDespacho');
+    const selectCondicionPago = document.getElementById('vnt_condicion_pago');
+    const chkMarcarPagado = document.getElementById('vnt_marcar_pagado');
+    const wrapMarcarPagado = document.getElementById('vntMarcarPagadoWrap');
+    const selectEstadoObjetivo = document.getElementById('vnt_estado_objetivo');
+    const pesoTotalEl = document.getElementById('vntPesoTotal');
+    const pesoAlertaEl = document.getElementById('vntPesoAlerta');
+
+    const adjuntosCtrl = createAdjuntosController({
+        baseUrl,
+        onChanged: () => tableCtrl?.reload(),
+    });
 
     const ESTADO_BADGE = Object.freeze({
         BORRADOR: 'erp-badge-warning',
+        PROFORMA: 'erp-badge-info',
         CONFIRMADO: 'erp-badge-success',
         ANULADO: 'erp-badge-danger',
+        RECHAZADA: 'erp-badge-danger',
     });
 
     let isDirty = false;
@@ -201,15 +217,26 @@ if (rootEl) {
         let subtotalDoc = 0;
         let igvDoc = 0;
         let totalDoc = 0;
+        let pesoTotalDoc = 0;
+        let haySinPeso = false;
         const rows = lineasBody?.querySelectorAll('tr[data-vnt-row]') ?? [];
 
         rows.forEach((tr) => {
             const und = obtenerOpcionUnidadActiva(tr);
             const abrev = tr.dataset.unidadBaseAbrev || 'und';
             const cant = Number(tr.querySelector('[data-vnt-field="cantidad"]')?.value || 0);
+            const cantBonif = Number(tr.querySelector('[data-vnt-field="cantidad_bonificada"]')?.value || 0);
             const precio = Number(tr.querySelector('[data-vnt-field="precio_unitario"]')?.value || 0);
+            const pesoUnitKg = Number(tr.dataset.pesoUnitKg || 0);
+            const hasItem = Boolean(tr.querySelector('[data-vnt-field="item_id"]')?.value);
             const factor = und?.factor || 1;
             const cantBase = cant > 0 ? cant * factor : 0;
+            const cantFisicaBase = (cant > 0 || cantBonif > 0) ? (Math.max(0, cant) + Math.max(0, cantBonif)) * factor : 0;
+            const pesoLineaKg = Math.round(cantFisicaBase * pesoUnitKg * 10000) / 10000;
+
+            if (hasItem && pesoUnitKg <= 0) {
+                haySinPeso = true;
+            }
 
             let subLinea = 0;
             let igvLinea = 0;
@@ -233,18 +260,25 @@ if (rootEl) {
             subtotalDoc += subLinea;
             igvDoc += igvLinea;
             totalDoc += totalLinea;
+            pesoTotalDoc += pesoLineaKg;
 
             const cantBaseEl = tr.querySelector('[data-vnt-calc="cant_base"]');
             const totalLineaEl = tr.querySelector('[data-vnt-calc="total_linea"]');
+            const pesoLineaEl = tr.querySelector('[data-vnt-calc="peso_linea"]');
             if (cantBaseEl) {
                 cantBaseEl.textContent = cantBase > 0 ? `${formatQty(cantBase)} ${abrev}` : '—';
             }
             if (totalLineaEl) {
                 totalLineaEl.textContent = formatMontoMoneda(totalLinea);
             }
+            if (pesoLineaEl) {
+                pesoLineaEl.textContent = pesoLineaKg > 0 ? `${pesoLineaKg.toFixed(2)} kg` : '0.00 kg';
+            }
         });
 
         if (totalLineasEl) totalLineasEl.textContent = `${rows.length} ${rows.length === 1 ? 'línea' : 'líneas'}`;
+        if (pesoTotalEl) pesoTotalEl.textContent = `Peso: ${pesoTotalDoc.toFixed(2)} kg`;
+        if (pesoAlertaEl) pesoAlertaEl.classList.toggle('d-none', !haySinPeso);
         if (subtotalNetoEl) subtotalNetoEl.textContent = formatMontoMoneda(subtotalDoc);
         if (igvMontoEl) igvMontoEl.textContent = formatMontoMoneda(igvDoc);
         if (totalDocEl) totalDocEl.textContent = formatMontoMoneda(totalDoc);
@@ -256,6 +290,11 @@ if (rootEl) {
         const rowId = `vnt-row-${lineaSeq}`;
         const tr = document.createElement('tr');
         tr.dataset.vntRow = rowId;
+        tr.dataset.pesoUnitKg = String(prefill?.peso_unitario_kg ?? 0);
+        const colBonifHtml = perms.bonificar
+            ? `<td><input type="number" step="0.0001" min="0" class="form-control form-control-sm text-end erp-mono" data-vnt-field="cantidad_bonificada" value="${prefill?.cantidad_bonificada ?? '0'}" placeholder="0"></td>`
+            : '';
+
         tr.innerHTML = `
             <td>
                 <select class="form-select form-select-sm" id="${rowId}-item" data-vnt-field="item_id" aria-label="Ítem"></select>
@@ -268,11 +307,13 @@ if (rootEl) {
             <td>
                 <input type="number" step="0.0001" min="0.0001" class="form-control form-control-sm text-end erp-mono" data-vnt-field="cantidad" value="${prefill?.cantidad ?? '1'}" placeholder="0.0000">
             </td>
+            ${colBonifHtml}
             <td class="text-end small erp-mono text-secondary" data-vnt-calc="cant_base">—</td>
             <td>
                 <input type="number" step="0.0001" min="0" class="form-control form-control-sm text-end erp-mono" data-vnt-field="precio_unitario" value="${prefill?.precio_unitario_ingresado ?? '0'}" placeholder="0.0000">
             </td>
             <td class="text-end small erp-mono fw-semibold" data-vnt-calc="total_linea">S/ 0.00</td>
+            <td class="text-end small erp-mono text-info-emphasis" data-vnt-calc="peso_linea">0.00 kg</td>
             <td>
                 <input type="text" class="form-control form-control-sm erp-mono text-uppercase" data-vnt-field="lote_codigo" value="${escapeHtml(prefill?.lote_codigo ?? '')}" placeholder="Opcional" maxlength="50">
             </td>
@@ -287,6 +328,7 @@ if (rootEl) {
         const selItem = tr.querySelector('[data-vnt-field="item_id"]');
         const selUnd = tr.querySelector('[data-vnt-field="unidad_id"]');
         const inpLote = tr.querySelector('[data-vnt-field="lote_codigo"]');
+        const inpPrecio = tr.querySelector('[data-vnt-field="precio_unitario"]');
 
         const itemSelect = createRemoteSelect(selItem, {
             endpoint: `${baseUrl}/almacen/items/buscar?solo_vendibles=1`,
@@ -301,12 +343,17 @@ if (rootEl) {
                 isDirty = true;
                 if (!val || !opt) {
                     tr.dataset.unidadBaseAbrev = 'und';
+                    tr.dataset.pesoUnitKg = '0';
                     poblarUnidadesLinea(tr, null);
                     recalcularTotales();
                     return;
                 }
                 tr.dataset.unidadBaseAbrev = opt.unidad_base_abrev || 'und';
+                tr.dataset.pesoUnitKg = String(opt.peso_unitario_kg ?? 0);
                 poblarUnidadesLinea(tr, opt);
+                if (inpPrecio && Number(inpPrecio.value || 0) === 0 && Number(opt.precio_referencial || 0) > 0) {
+                    inpPrecio.value = String(opt.precio_referencial);
+                }
                 if (inpLote) {
                     inpLote.placeholder = opt.controla_lote ? 'Requerido' : 'Opcional';
                 }
@@ -328,7 +375,7 @@ if (rootEl) {
         });
         tr.querySelector('[data-vnt-remove]')?.addEventListener('click', () => {
             if (lineasBody.querySelectorAll('tr[data-vnt-row]').length <= 1) {
-                mostrarToast('warning', 'La venta debe tener al menos una línea.');
+                mostrarToast({ mensaje: 'La venta debe tener al menos una línea.', tipo: 'advertencia' });
                 return;
             }
             isDirty = true;
@@ -346,6 +393,7 @@ if (rootEl) {
                     itemSelect.addOption(optObj);
                     itemSelect.setValue(String(found.id), true);
                     tr.dataset.unidadBaseAbrev = found.unidad_base_abrev || 'und';
+                    tr.dataset.pesoUnitKg = String(found.peso_unitario_kg ?? prefill.peso_unitario_kg ?? 0);
                     poblarUnidadesLinea(tr, found, {
                         selectedItemUnidadId: prefill.item_unidad_id ?? null,
                         selectedUnidadId: prefill.unidad_id ?? null,
@@ -377,7 +425,7 @@ if (rootEl) {
             value: String(t.id),
             text: `${t.numero_documento || ''} — ${t.nombre_completo}`,
         })),
-        onChange: () => tableCtrl?.reload(1),
+        onChange: () => tableCtrl?.reload(),
     });
 
     const clienteModalSelect = createRemoteSelect(selectCliente, {
@@ -395,8 +443,16 @@ if (rootEl) {
     function renderAcciones(v) {
         const btns = [
             `<button type="button" class="btn btn-outline-secondary" data-action="ver" data-id="${v.id}" title="Ver detalle">${renderIcon('ver')}</button>`,
-            `<a href="${baseUrl}/ventas/pdf?id=${v.id}" target="_blank" rel="noopener" class="btn btn-outline-danger" title="Imprimir PDF">${renderIcon('exportar_pdf')}</a>`,
+            `<a href="${baseUrl}/ventas/imprimir?id=${v.id}" target="_blank" rel="noopener" class="btn btn-outline-dark" title="Imprimir comprobante / proforma">${renderIcon('imprimir')}</a>`,
+            `<a href="${baseUrl}/ventas/despacho?id=${v.id}" target="_blank" rel="noopener" class="btn btn-outline-primary" title="Orden de Despacho">${renderIcon('despacho')}</a>`,
+            `<a href="${baseUrl}/ventas/pdf?id=${v.id}" target="_blank" rel="noopener" class="btn btn-outline-danger" title="PDF">${renderIcon('exportar_pdf')}</a>`,
         ];
+
+        if (perms.adjuntos_ver) {
+            const adjCount = Number(v.adjuntos_count || 0);
+            const adjBadge = adjCount > 0 ? `<span class="badge bg-primary ms-1">${adjCount}</span>` : '';
+            btns.push(`<button type="button" class="btn btn-outline-info" data-action="adjuntos" data-id="${v.id}" title="Evidencia y adjuntos">${renderIcon('adjunto')}${adjBadge}</button>`);
+        }
 
         if (v.estado === 'BORRADOR') {
             if (perms.editar) {
@@ -408,6 +464,20 @@ if (rootEl) {
             if (perms.eliminar) {
                 btns.push(`<button type="button" class="btn btn-outline-danger" data-action="eliminar" data-id="${v.id}" title="Eliminar borrador">${renderIcon('eliminar')}</button>`);
             }
+        } else if (v.estado === 'PROFORMA') {
+            if (perms.editar) {
+                btns.push(`<button type="button" class="btn btn-outline-primary" data-action="editar" data-id="${v.id}" title="Editar proforma">${renderIcon('editar')}</button>`);
+            }
+            if (perms.proformas) {
+                btns.push(`<button type="button" class="btn btn-outline-secondary" data-action="revalidar" data-id="${v.id}" title="Revalidar / Actualizar precios y vigencia">${renderIcon('recargar')}</button>`);
+                if (!v.proforma_vencida) {
+                    btns.push(`<button type="button" class="btn btn-outline-success" data-action="convertir" data-id="${v.id}" title="Convertir Proforma a Venta">${renderIcon('confirmar')}</button>`);
+                }
+                btns.push(`<button type="button" class="btn btn-outline-warning" data-action="rechazar" data-id="${v.id}" title="Marcar como Rechazada">${renderIcon('cancelar')}</button>`);
+            }
+            if (perms.eliminar) {
+                btns.push(`<button type="button" class="btn btn-outline-danger" data-action="eliminar" data-id="${v.id}" title="Eliminar proforma">${renderIcon('eliminar')}</button>`);
+            }
         } else if (v.estado === 'CONFIRMADO' && perms.anular) {
             btns.push(`<button type="button" class="btn btn-outline-warning" data-action="anular" data-id="${v.id}" title="Anular venta y revertir Kardex">${renderIcon('anular')}</button>`);
         }
@@ -418,6 +488,9 @@ if (rootEl) {
     function renderRow(v) {
         cache.set(Number(v.id), v);
         const badgeCls = ESTADO_BADGE[v.estado] ?? 'erp-badge-muted';
+        const vencBadge = v.proforma_vencida
+            ? '<div class="mt-1"><span class="badge bg-danger-subtle text-danger border">Vencida</span></div>'
+            : '';
         const almTxt = v.almacen_codigo
             ? `<div class="small fw-semibold erp-mono">${escapeHtml(v.almacen_codigo)}</div><div class="small text-secondary erp-mono">${escapeHtml(v.kardex_codigo || 'Pendiente Kardex')}</div>`
             : '<span class="small text-secondary">Solo servicios</span>';
@@ -426,7 +499,7 @@ if (rootEl) {
             <tr>
                 <td>
                     <div class="fw-semibold erp-mono">${escapeHtml(v.codigo_venta)}</div>
-                    <div class="small text-secondary">${escapeHtml(v.condicion_pago)} · ${escapeHtml(v.moneda)}</div>
+                    <div class="small text-secondary">${escapeHtml(v.condicion_pago)} · ${escapeHtml(v.estado_pago || 'PENDIENTE')} · ${escapeHtml(v.moneda)}</div>
                 </td>
                 <td class="erp-mono small">${escapeHtml(formatDateUi(v.fecha_emision))}</td>
                 <td>
@@ -438,9 +511,12 @@ if (rootEl) {
                     <div class="small text-secondary erp-mono">${escapeHtml(v.comprobante_texto)}</div>
                 </td>
                 <td>${almTxt}</td>
-                <td class="text-center"><span class="badge bg-light text-dark border erp-mono">${Number(v.total_items || 0)}</span></td>
+                <td class="text-center">
+                    <span class="badge bg-light text-dark border erp-mono">${Number(v.total_items || 0)}</span>
+                    ${Number(v.peso_total_kg || 0) > 0 ? `<div class="small text-muted erp-mono">${Number(v.peso_total_kg).toFixed(2)} kg</div>` : ''}
+                </td>
                 <td class="text-end erp-mono fw-semibold">${escapeHtml(formatMontoMoneda(v.total, v.moneda))}</td>
-                <td class="text-center"><span class="badge erp-badge ${badgeCls}">${escapeHtml(v.estado)}</span></td>
+                <td class="text-center"><span class="badge erp-badge ${badgeCls}">${escapeHtml(v.estado)}</span>${vencBadge}</td>
                 <td class="text-end">${renderAcciones(v)}</td>
             </tr>
         `;
@@ -455,36 +531,29 @@ if (rootEl) {
         paginationEl,
         perPageSelect,
         searchInput,
+        clearFiltersBtn: btnLimpiar,
+        extraFilters: [
+            { name: 'estado', element: filterEstado },
+            { name: 'tercero_id', element: filterCliente },
+            { name: 'fecha_desde', element: filterDesde },
+            { name: 'fecha_hasta', element: filterHasta },
+        ],
+        emptyTitle: 'Sin ventas registradas',
         emptyMessage: 'No hay ventas registradas para los filtros actuales.',
-        getFilters: () => ({
-            estado: filterEstado?.value ?? '',
-            tercero_id: filterCliente?.value ?? '',
-            fecha_desde: filterDesde?.value ?? '',
-            fecha_hasta: filterHasta?.value ?? '',
-        }),
-        onData: (data) => {
+        onLoaded: ({ items, data }) => {
             cache.clear();
+            (items ?? []).forEach((it) => cache.set(Number(it.id), it));
             const res = data?.resumen ?? {};
             if (kpiTotal) kpiTotal.textContent = String(res.total_docs ?? 0);
             if (kpiBorradores) kpiBorradores.textContent = String(res.borradores ?? 0);
             if (kpiConfirmadas) kpiConfirmadas.textContent = String(res.confirmadas_mes ?? 0);
             if (kpiMonto) kpiMonto.textContent = formatMoneyPen(res.monto_mes ?? 0);
-            return data?.items ?? [];
         },
         renderRow,
     });
 
-    [filterEstado, filterDesde, filterHasta].forEach((el) => {
-        el?.addEventListener('change', () => tableCtrl.reload(1));
-    });
-
     btnLimpiar?.addEventListener('click', () => {
-        if (searchInput) searchInput.value = '';
-        if (filterEstado) filterEstado.value = '';
-        if (filterDesde) filterDesde.value = '';
-        if (filterHasta) filterHasta.value = '';
         clienteFilterSelect?.clear(true);
-        tableCtrl.reload(1);
     });
 
     async function abrirNuevaVenta() {
@@ -500,6 +569,9 @@ if (rootEl) {
             inputTc.value = '1.0000';
             inputTc.readOnly = true;
         }
+        if (selectEstadoObjetivo) selectEstadoObjetivo.value = 'BORRADOR';
+        if (chkMarcarPagado) chkMarcarPagado.checked = false;
+        syncPagoRapido();
         if (modalTitleText) modalTitleText.textContent = 'Nueva Venta (Borrador)';
         await agregarFilaLinea();
         isDirty = false;
@@ -527,10 +599,12 @@ if (rootEl) {
         if (!isDirty) return;
         ev.preventDefault();
         const ok = await confirmarAccion({
-            title: 'Cambios sin guardar',
-            text: 'Tienes datos modificados en este borrador de venta. ¿Deseas salir y descartar los cambios?',
-            confirmButtonText: 'Descartar cambios',
-            confirmButtonColor: '#b42318',
+            titulo: 'Cambios sin guardar',
+            texto: 'Tienes datos modificados en este borrador de venta. ¿Deseas salir y descartar los cambios?',
+            textoConfirmar: 'Descartar cambios',
+            textoCancelar: 'Seguir editando',
+            icono: 'warning',
+            peligro: true,
         });
         if (ok) {
             isDirty = false;
@@ -554,11 +628,13 @@ if (rootEl) {
                 unidad_id: und?.unidadId ?? 0,
                 item_unidad_id: und?.itemUnidadId ?? null,
                 cantidad: tr.querySelector('[data-vnt-field="cantidad"]')?.value || 0,
+                cantidad_bonificada: tr.querySelector('[data-vnt-field="cantidad_bonificada"]')?.value || 0,
                 precio_unitario: tr.querySelector('[data-vnt-field="precio_unitario"]')?.value || 0,
                 lote_codigo: tr.querySelector('[data-vnt-field="lote_codigo"]')?.value || '',
             });
         });
 
+        const estadoObj = selectEstadoObjetivo?.value || 'BORRADOR';
         const payload = {
             id,
             tercero_id: Number(selectCliente?.value || 0),
@@ -569,6 +645,8 @@ if (rootEl) {
             serie_comprobante: document.getElementById('vnt_serie')?.value || '',
             numero_comprobante: document.getElementById('vnt_numero')?.value || '',
             condicion_pago: document.getElementById('vnt_condicion_pago')?.value || 'CONTADO',
+            marcar_pagado: Boolean(chkMarcarPagado?.checked && selectCondicionPago?.value === 'CONTADO' && estadoObj !== 'PROFORMA'),
+            estado_objetivo: estadoObj,
             moneda: selectMoneda?.value || 'PEN',
             tipo_cambio_snapshot: inputTc?.value || '1',
             modo_igv: selectModoIgv?.value || 'INCLUYE_IGV',
@@ -580,21 +658,21 @@ if (rootEl) {
         try {
             const res = await apiFetch(`${baseUrl}/ventas/${esEdicion ? 'editar' : 'crear'}`, {
                 method: 'POST',
-                body: payload,
+                bodyJson: payload,
             });
 
             if (!res.success) {
                 applyErrors(res.errors);
-                await mostrarAlerta('warning', 'Revisa el formulario', res.message || 'No se pudo guardar la venta.');
+                await mostrarAlerta({ titulo: 'Revisa el formulario', texto: res.message || 'No se pudo guardar la venta.', icono: 'warning' });
                 return;
             }
 
             isDirty = false;
             modal?.hide();
-            mostrarToast('success', res.message || 'Borrador guardado correctamente.');
-            tableCtrl.reload(esEdicion ? undefined : 1);
+            mostrarToast({ mensaje: res.message || 'Borrador guardado correctamente.', tipo: 'exito' });
+            tableCtrl.reload();
         } catch (err) {
-            await mostrarAlerta('error', 'Error', err.message || 'Ocurrió un problema al guardar la venta.');
+            await mostrarAlerta({ titulo: 'Error', texto: err.message || 'Ocurrió un problema al guardar la venta.', icono: 'error' });
         } finally {
             setBusy(false);
         }
@@ -604,6 +682,8 @@ if (rootEl) {
         if (!detBody) return;
         detBody.innerHTML = '<div class="text-center py-4 small text-secondary">Cargando detalle...</div>';
         btnDetPdf?.classList.add('d-none');
+        btnDetImprimir?.classList.add('d-none');
+        btnDetDespacho?.classList.add('d-none');
         modalDet?.show();
 
         try {
@@ -620,6 +700,14 @@ if (rootEl) {
                 btnDetPdf.href = `${baseUrl}/ventas/pdf?id=${v.id}`;
                 btnDetPdf.classList.remove('d-none');
             }
+            if (btnDetImprimir) {
+                btnDetImprimir.href = `${baseUrl}/ventas/imprimir?id=${v.id}`;
+                btnDetImprimir.classList.remove('d-none');
+            }
+            if (btnDetDespacho) {
+                btnDetDespacho.href = `${baseUrl}/ventas/despacho?id=${v.id}`;
+                btnDetDespacho.classList.remove('d-none');
+            }
 
             const comp = [v.serie_comprobante, v.numero_comprobante].filter(Boolean).join('-') || '—';
             const filas = dets.map((d, idx) => `
@@ -631,7 +719,7 @@ if (rootEl) {
                         ${d.lote_codigo ? `<div class="small text-secondary erp-mono">Lote: ${escapeHtml(d.lote_codigo)}</div>` : ''}
                     </td>
                     <td class="small">${escapeHtml(d.unidad_nombre)}${d.presentacion_etiqueta ? ` (${escapeHtml(d.presentacion_etiqueta)})` : ''}</td>
-                    <td class="text-end erp-mono">${escapeHtml(formatQty(d.cantidad))}</td>
+                    <td class="text-end erp-mono">${escapeHtml(formatQty(d.cantidad))}${Number(d.cantidad_bonificada || 0) > 0 ? `<div class="small text-success">+${escapeHtml(formatQty(d.cantidad_bonificada))} bonif.</div>` : ''}</td>
                     <td class="text-end erp-mono">${escapeHtml(formatQty(d.cantidad_base))} ${escapeHtml(d.unidad_base_abrev)}</td>
                     <td class="text-end erp-mono">${escapeHtml(formatMontoMoneda(d.precio_unitario_ingresado, v.moneda))}</td>
                     <td class="text-end erp-mono fw-semibold">${escapeHtml(formatMontoMoneda(d.total_linea, v.moneda))}</td>
@@ -643,8 +731,8 @@ if (rootEl) {
                     <div class="col-md-6"><strong>Cliente:</strong> ${escapeHtml(v.cliente_nombre)} (${escapeHtml(v.cliente_documento || '—')})</div>
                     <div class="col-md-6"><strong>Comprobante:</strong> ${escapeHtml(v.tipo_etiqueta)} · <span class="erp-mono">${escapeHtml(comp)}</span></div>
                     <div class="col-md-6"><strong>Almacén origen:</strong> ${v.almacen_nombre ? escapeHtml(`${v.almacen_codigo} — ${v.almacen_nombre}`) : 'Solo servicios'}</div>
-                    <div class="col-md-6"><strong>Fecha emisión:</strong> <span class="erp-mono">${escapeHtml(formatDateUi(v.fecha_emision))}</span> · <strong>Condición:</strong> ${escapeHtml(v.condicion_pago)} · <strong>Moneda:</strong> ${escapeHtml(v.moneda)}</div>
-                    <div class="col-md-6"><strong>Modo IGV:</strong> ${escapeHtml(v.modo_igv_etiqueta)}</div>
+                    <div class="col-md-6"><strong>Fecha emisión:</strong> <span class="erp-mono">${escapeHtml(formatDateUi(v.fecha_emision))}</span>${v.fecha_vencimiento ? ` · <strong>Vigencia/Venc.:</strong> <span class="erp-mono">${escapeHtml(formatDateUi(v.fecha_vencimiento))}</span>` : ''} · <strong>Condición:</strong> ${escapeHtml(v.condicion_pago)} (${escapeHtml(v.estado_pago || 'PENDIENTE')}) · <strong>Moneda:</strong> ${escapeHtml(v.moneda)}</div>
+                    <div class="col-md-6"><strong>Modo IGV:</strong> ${escapeHtml(v.modo_igv_etiqueta)} · <strong>Peso Total:</strong> <span class="erp-mono">${Number(v.peso_total_kg || 0).toFixed(2)} kg</span></div>
                     <div class="col-md-6"><strong>Kardex:</strong> <span class="erp-mono">${escapeHtml(v.kardex_codigo || 'Sin movimiento aún')}</span></div>
                     ${v.observaciones ? `<div class="col-12"><strong>Observaciones:</strong> ${escapeHtml(v.observaciones)}</div>` : ''}
                     ${v.motivo_anulacion ? `<div class="col-12 text-danger"><strong>Motivo anulación:</strong> ${escapeHtml(v.motivo_anulacion)}</div>` : ''}
@@ -666,7 +754,24 @@ if (rootEl) {
                     <span>IGV: <strong class="erp-mono">${escapeHtml(formatMontoMoneda(v.igv_monto, v.moneda))}</strong></span>
                     <span class="h6 mb-0">Total: <strong class="erp-mono text-primary">${escapeHtml(formatMontoMoneda(v.total, v.moneda))}</strong></span>
                 </div>
+                <div class="mt-3 pt-3 border-top">
+                    <h3 class="h6 fw-bold mb-2">${renderIcon('adjunto', 'me-1 text-primary')}Evidencia / Documentos Adjuntos</h3>
+                    <div id="vntDetAdjuntosBox" class="small text-secondary">Cargando adjuntos...</div>
+                </div>
             `;
+
+            const adjBox = document.getElementById('vntDetAdjuntosBox');
+            if (adjBox && perms.adjuntos_ver) {
+                cargarAdjuntosEntidad('VENTA', v.id, baseUrl).then((rAdj) => {
+                    adjBox.innerHTML = rAdj.success
+                        ? renderListaAdjuntosHtml(rAdj.data?.items ?? [], baseUrl, { allowDelete: false })
+                        : escapeHtml(rAdj.message || 'No se pudieron cargar los adjuntos.');
+                }).catch(() => {
+                    adjBox.textContent = 'No se pudieron cargar los adjuntos.';
+                });
+            } else if (adjBox) {
+                adjBox.textContent = 'Sin permiso para visualizar adjuntos.';
+            }
         } catch (err) {
             detBody.innerHTML = `<div class="alert alert-danger mb-0">${escapeHtml(err.message || 'No se pudo cargar el detalle.')}</div>`;
         }
@@ -681,7 +786,7 @@ if (rootEl) {
         try {
             const res = await apiFetch(`${baseUrl}/ventas/detalle?id=${id}`, { method: 'GET' });
             if (!res.success) {
-                await mostrarAlerta('error', 'No disponible', res.message || 'No se pudo cargar la venta.');
+                await mostrarAlerta({ titulo: 'No disponible', texto: res.message || 'No se pudo cargar la venta.', icono: 'error' });
                 return;
             }
             const v = res.data.venta;
@@ -695,6 +800,9 @@ if (rootEl) {
             document.getElementById('vnt_serie').value = v.serie_comprobante || '';
             document.getElementById('vnt_numero').value = v.numero_comprobante || '';
             document.getElementById('vnt_condicion_pago').value = v.condicion_pago || 'CONTADO';
+            if (selectEstadoObjetivo) selectEstadoObjetivo.value = v.estado === 'PROFORMA' ? 'PROFORMA' : 'BORRADOR';
+            if (chkMarcarPagado) chkMarcarPagado.checked = v.estado_pago === 'PAGADO';
+            syncPagoRapido();
             if (selectMoneda) selectMoneda.value = v.moneda || 'PEN';
             if (inputTc) {
                 inputTc.value = String(v.tipo_cambio_snapshot || 1);
@@ -721,7 +829,7 @@ if (rootEl) {
             isDirty = false;
             modal?.show();
         } catch (err) {
-            await mostrarAlerta('error', 'Error', err.message || 'No se pudo cargar el borrador.');
+            await mostrarAlerta({ titulo: 'Error', texto: err.message || 'No se pudo cargar el borrador.', icono: 'error' });
         }
     }
 
@@ -738,30 +846,105 @@ if (rootEl) {
             return;
         }
 
+        if (action === 'adjuntos') {
+            adjuntosCtrl?.open('VENTA', id, item.codigo_venta);
+            return;
+        }
+
         if (action === 'editar') {
             await abrirEdicion(id);
             return;
         }
 
-        if (action === 'confirmar') {
+        if (action === 'revalidar') {
             const ok = await confirmarAccion({
-                title: `Confirmar ${item.codigo_venta}`,
-                text: 'Al confirmar, la venta quedará inmutable y generará la salida automática de stock en Kardex. ¿Deseas continuar?',
-                confirmButtonText: 'Confirmar y emitir salida',
-                confirmButtonColor: '#027a48',
+                titulo: `Revalidar Proforma ${item.codigo_venta}`,
+                texto: 'Se consultarán los precios vigentes del catálogo, se renovará la fecha de emisión a hoy y se extenderá la vigencia +7 días.',
+                textoConfirmar: 'Revalidar / Actualizar',
+                icono: 'question',
             });
             if (!ok) return;
 
             try {
-                const res = await apiFetch(`${baseUrl}/ventas/confirmar`, { method: 'POST', body: { id } });
+                const res = await apiFetch(`${baseUrl}/ventas/revalidar-proforma`, { method: 'POST', bodyJson: { id } });
                 if (!res.success) {
-                    await mostrarAlerta('warning', 'No se pudo confirmar', res.message || 'Verifica el stock disponible en el almacén.');
+                    await mostrarAlerta({ titulo: 'No se pudo revalidar', texto: res.message || 'Error al revalidar proforma.', icono: 'warning' });
                     return;
                 }
-                mostrarToast('success', res.message || 'Venta confirmada.');
+                mostrarToast({ mensaje: res.message || 'Proforma revalidada.', tipo: 'exito' });
                 tableCtrl.reload();
             } catch (err) {
-                await mostrarAlerta('error', 'Error', err.message || 'No se pudo confirmar la venta.');
+                await mostrarAlerta({ titulo: 'Error', texto: err.message || 'Error al revalidar proforma.', icono: 'error' });
+            }
+            return;
+        }
+
+        if (action === 'convertir') {
+            const ok = await confirmarAccion({
+                titulo: `Convertir Proforma ${item.codigo_venta} a Venta`,
+                texto: 'Al convertirla se validará el stock, se descontará Kardex y se registrarán envases retornables si corresponde. ¿Continuar?',
+                textoConfirmar: 'Convertir a Venta',
+                icono: 'question',
+            });
+            if (!ok) return;
+
+            try {
+                const res = await apiFetch(`${baseUrl}/ventas/convertir-proforma`, { method: 'POST', bodyJson: { id } });
+                if (!res.success) {
+                    await mostrarAlerta({ titulo: 'No se pudo convertir', texto: res.message || 'Verifica la vigencia y el stock disponible.', icono: 'warning' });
+                    return;
+                }
+                mostrarToast({ mensaje: res.message || 'Proforma convertida a venta.', tipo: 'exito' });
+                tableCtrl.reload();
+            } catch (err) {
+                await mostrarAlerta({ titulo: 'Error', texto: err.message || 'Error al convertir proforma.', icono: 'error' });
+            }
+            return;
+        }
+
+        if (action === 'rechazar') {
+            const ok = await confirmarAccion({
+                titulo: `Rechazar Proforma ${item.codigo_venta}`,
+                texto: 'La proforma quedará marcada como RECHAZADA sin afectar inventario.',
+                textoConfirmar: 'Marcar rechazada',
+                icono: 'warning',
+                peligro: true,
+            });
+            if (!ok) return;
+
+            try {
+                const res = await apiFetch(`${baseUrl}/ventas/rechazar-proforma`, { method: 'POST', bodyJson: { id } });
+                if (!res.success) {
+                    await mostrarAlerta({ titulo: 'No se pudo rechazar', texto: res.message || 'Error al rechazar proforma.', icono: 'warning' });
+                    return;
+                }
+                mostrarToast({ mensaje: res.message || 'Proforma rechazada.', tipo: 'exito' });
+                tableCtrl.reload();
+            } catch (err) {
+                await mostrarAlerta({ titulo: 'Error', texto: err.message || 'Error al rechazar proforma.', icono: 'error' });
+            }
+            return;
+        }
+
+        if (action === 'confirmar') {
+            const ok = await confirmarAccion({
+                titulo: `Confirmar ${item.codigo_venta}`,
+                texto: 'Al confirmar, la venta quedará inmutable y generará la salida automática de stock en Kardex. ¿Deseas continuar?',
+                textoConfirmar: 'Confirmar y emitir salida',
+                icono: 'question',
+            });
+            if (!ok) return;
+
+            try {
+                const res = await apiFetch(`${baseUrl}/ventas/confirmar`, { method: 'POST', bodyJson: { id } });
+                if (!res.success) {
+                    await mostrarAlerta({ titulo: 'No se pudo confirmar', texto: res.message || 'Verifica el stock disponible en el almacén.', icono: 'warning' });
+                    return;
+                }
+                mostrarToast({ mensaje: res.message || 'Venta confirmada.', tipo: 'exito' });
+                tableCtrl.reload();
+            } catch (err) {
+                await mostrarAlerta({ titulo: 'Error', texto: err.message || 'No se pudo confirmar la venta.', icono: 'error' });
             }
             return;
         }
@@ -789,39 +972,40 @@ if (rootEl) {
             try {
                 const res = await apiFetch(`${baseUrl}/ventas/anular`, {
                     method: 'POST',
-                    body: { id, motivo: String(resSwal.value || '').trim() },
+                    bodyJson: { id, motivo: String(resSwal.value || '').trim() },
                 });
                 if (!res.success) {
-                    await mostrarAlerta('warning', 'No se pudo anular', res.message || 'No fue posible anular la venta.');
+                    await mostrarAlerta({ titulo: 'No se pudo anular', texto: res.message || 'No fue posible anular la venta.', icono: 'warning' });
                     return;
                 }
-                mostrarToast('success', res.message || 'Venta anulada.');
+                mostrarToast({ mensaje: res.message || 'Venta anulada.', tipo: 'exito' });
                 tableCtrl.reload();
             } catch (err) {
-                await mostrarAlerta('error', 'Error', err.message || 'Error al anular la venta.');
+                await mostrarAlerta({ titulo: 'Error', texto: err.message || 'Error al anular la venta.', icono: 'error' });
             }
             return;
         }
 
         if (action === 'eliminar') {
             const ok = await confirmarAccion({
-                title: `Eliminar borrador ${item.codigo_venta}`,
-                text: 'El borrador se eliminará lógicamente y no afectará Kardex.',
-                confirmButtonText: 'Eliminar borrador',
-                confirmButtonColor: '#b42318',
+                titulo: `Eliminar borrador ${item.codigo_venta}`,
+                texto: 'El borrador se eliminará lógicamente y no afectará Kardex.',
+                textoConfirmar: 'Eliminar borrador',
+                icono: 'warning',
+                peligro: true,
             });
             if (!ok) return;
 
             try {
-                const res = await apiFetch(`${baseUrl}/ventas/eliminar`, { method: 'POST', body: { id } });
+                const res = await apiFetch(`${baseUrl}/ventas/eliminar`, { method: 'POST', bodyJson: { id } });
                 if (!res.success) {
-                    await mostrarAlerta('warning', 'No se pudo eliminar', res.message || 'Error al eliminar borrador.');
+                    await mostrarAlerta({ titulo: 'No se pudo eliminar', texto: res.message || 'Error al eliminar borrador.', icono: 'warning' });
                     return;
                 }
-                mostrarToast('success', res.message || 'Borrador eliminado.');
+                mostrarToast({ mensaje: res.message || 'Borrador eliminado.', tipo: 'exito' });
                 tableCtrl.reload();
             } catch (err) {
-                await mostrarAlerta('error', 'Error', err.message || 'No se pudo eliminar el borrador.');
+                await mostrarAlerta({ titulo: 'Error', texto: err.message || 'No se pudo eliminar el borrador.', icono: 'error' });
             }
         }
     });
@@ -838,5 +1022,17 @@ if (rootEl) {
         window.location.href = `${baseUrl}/ventas/excel${qs ? `?${qs}` : ''}`;
     });
 
-    tableCtrl.reload(1);
+    function syncPagoRapido() {
+        if (!wrapMarcarPagado || !chkMarcarPagado || !selectCondicionPago) return;
+        const esContado = selectCondicionPago.value === 'CONTADO';
+        const esProforma = (selectEstadoObjetivo?.value || 'BORRADOR') === 'PROFORMA';
+        wrapMarcarPagado.classList.toggle('d-none', !esContado || esProforma);
+        if (!esContado || esProforma) chkMarcarPagado.checked = false;
+    }
+
+    selectCondicionPago?.addEventListener('change', syncPagoRapido);
+    selectEstadoObjetivo?.addEventListener('change', syncPagoRapido);
+    syncPagoRapido();
+
+    tableCtrl.load();
 }
