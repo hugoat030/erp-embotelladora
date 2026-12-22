@@ -90,10 +90,11 @@ class ItemController
         $soloStock = filter_var($_GET['solo_stock'] ?? false, FILTER_VALIDATE_BOOLEAN);
         $soloRetornables = filter_var($_GET['solo_retornables'] ?? false, FILTER_VALIDATE_BOOLEAN);
         $soloComprables = filter_var($_GET['solo_comprables'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        $soloVendibles = filter_var($_GET['solo_vendibles'] ?? false, FILTER_VALIDATE_BOOLEAN);
         $terceroId = (int) ($_GET['tercero_id'] ?? 0);
 
         try {
-            $items = (new ItemService())->buscarParaSelector($empresaId, $q, $limit, $soloStock, $soloRetornables, $terceroId, $soloComprables);
+            $items = (new ItemService())->buscarParaSelector($empresaId, $q, $limit, $soloStock, $soloRetornables, $terceroId, $soloComprables, $soloVendibles);
             Response::json(true, 'Resultados obtenidos.', ['items' => $items]);
         } catch (Throwable $e) {
             $this->logError('Error en búsqueda remota de ítems: ' . $e->getMessage());

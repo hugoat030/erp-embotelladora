@@ -13,7 +13,15 @@ use App\Repositories\Ventas\VentaRepository;
 use App\Services\Almacen\KardexService;
 use App\Services\Seguridad\AuditLogger;
 use DomainException;
+use Dompdf\Dompdf;
+use Dompdf\Options;
 use PDO;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Style\Alignment;
+use PhpOffice\PhpSpreadsheet\Style\Border;
+use PhpOffice\PhpSpreadsheet\Style\Fill;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Throwable;
 
 class VentaService
@@ -765,5 +773,252 @@ class VentaService
             return (int) $s['id'];
         }
         throw new DomainException('No existe una sucursal activa configurada para esta empresa.');
+    }
+
+    /**
+     * Genera comprobante PDF individual de la venta con Dompdf.
+     *
+     * @return array{ok: bool, message?: string, filename?: string, content?: string}
+     */
+    public function generarPdfVenta(int $ventaId, int $empresaId, int $usuarioId): array
+    {
+        $res = $this->obtenerDetalle($ventaId, $empresaId, $usuarioId);
+        if (!$res['ok']) {
+            return ['ok' => false, 'message' => $res['message']];
+        }
+
+        $v = $res['data']['venta'];
+        $detalles = $res['data']['detalles'];
+        $compTexto = trim(implode('-', array_filter([$v['serie_comprobante'], $v['numero_comprobante']])));
+        $simbolo = ((string) ($v['moneda'] ?? 'PEN')) === 'USD' ? '$ ' : 'S/ ';
+
+        $filasHtml = '';
+        foreach ($detalles as $idx => $d) {
+            $undTxt = $d['unidad_nombre'];
+            if ($d['presentacion_etiqueta'] !== '') {
+                $undTxt .= ' (' . $d['presentacion_etiqueta'] . ' ×' . number_format($d['factor_conversion'], 4) . ')';
+            } elseif ((float) $d['factor_conversion'] !== 1.0) {
+                $undTxt .= ' (×' . number_format($d['factor_conversion'], 4) . ')';
+            }
+
+            $filasHtml .= sprintf(
+                '<tr>
+                    <td class="center">%d</td>
+                    <td class="mono">%s</td>
+                    <td>%s%s</td>
+                    <td>%s</td>
+                    <td class="num mono">%s</td>
+                    <td class="num mono">%s %s</td>
+                    <td class="num mono">%s%s</td>
+                    <td class="num mono">%s%s</td>
+                </tr>',
+                $idx + 1,
+                $this->esc($d['sku']),
+                $this->esc($d['item_nombre']),
+                $d['lote_codigo'] !== '' ? '<br><span class="muted">Lote: ' . $this->esc($d['lote_codigo']) . '</span>' : '',
+                $this->esc($undTxt),
+                number_format($d['cantidad'], 2),
+                number_format($d['cantidad_base'], 2),
+                $this->esc($d['unidad_base_abrev']),
+                $simbolo,
+                number_format($d['precio_unitario_ingresado'], 4),
+                $simbolo,
+                number_format($d['total_linea'], 2)
+            );
+        }
+
+        $html = '<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><style>
+            body { font-family: DejaVu Sans, sans-serif; font-size: 9.5px; color: #0f172a; }
+            .hdr { border-bottom: 2px solid #0f4c81; padding-bottom: 8px; margin-bottom: 12px; }
+            .hdr h1 { margin: 0 0 3px; font-size: 14px; color: #0f4c81; }
+            .muted { color: #64748b; font-size: 8px; }
+            .meta { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
+            .meta td { padding: 4px 6px; border: 1px solid #cbd5e1; }
+            .lbl { background: #f8fafc; font-weight: bold; width: 18%; color: #475569; }
+            table.det { width: 100%; border-collapse: collapse; }
+            table.det th { background: #0f4c81; color: #fff; padding: 5px; font-size: 8.5px; text-align: left; }
+            table.det td { border-bottom: 1px solid #dce3ec; padding: 5px; vertical-align: top; }
+            .num { text-align: right; } .center { text-align: center; }
+            .mono { font-family: DejaVu Sans Mono, monospace; }
+            .totales { width: 270px; margin-left: auto; margin-top: 12px; border-collapse: collapse; }
+            .totales td { padding: 4px 6px; border: 1px solid #cbd5e1; }
+            .totales tr.grand td { background: #e7f1fa; font-weight: bold; color: #0f4c81; font-size: 10.5px; }
+        </style></head><body>
+            <div class="hdr">
+                <h1>Documento de Venta — ' . $this->esc($v['codigo_venta']) . ' (' . $this->esc($v['estado']) . ')</h1>
+                <div class="muted">ERP Embotelladora · Emitido el ' . date('d/m/Y H:i') . '</div>
+            </div>
+            <table class="meta">
+                <tr>
+                    <td class="lbl">Cliente</td><td>' . $this->esc($v['cliente_nombre']) . ' (' . $this->esc($v['cliente_documento']) . ')</td>
+                    <td class="lbl">Comprobante</td><td class="mono">' . $this->esc($v['tipo_etiqueta']) . ($compTexto !== '' ? ' · ' . $this->esc($compTexto) : '') . '</td>
+                </tr>
+                <tr>
+                    <td class="lbl">Almacén Origen</td><td>' . ($v['almacen_nombre'] !== '' ? $this->esc($v['almacen_codigo'] . ' — ' . $v['almacen_nombre']) : 'Solo servicios') . '</td>
+                    <td class="lbl">Fecha Emisión</td><td class="mono">' . $this->esc(date('d/m/Y', strtotime($v['fecha_emision']))) . '</td>
+                </tr>
+                <tr>
+                    <td class="lbl">Condición / IGV</td><td>' . $this->esc($v['condicion_pago']) . ' · ' . $this->esc($v['modo_igv_etiqueta']) . '</td>
+                    <td class="lbl">Kardex Vinculado</td><td class="mono">' . $this->esc($v['kardex_codigo'] !== '' ? $v['kardex_codigo'] : '—') . '</td>
+                </tr>
+            </table>
+            <table class="det">
+                <thead>
+                    <tr>
+                        <th class="center">#</th><th>SKU</th><th>Ítem</th><th>Unidad</th>
+                        <th class="num">Cant.</th><th class="num">Cant. Base</th>
+                        <th class="num">Precio Unit.</th><th class="num">Total Línea</th>
+                    </tr>
+                </thead>
+                <tbody>' . $filasHtml . '</tbody>
+            </table>
+            <table class="totales">
+                <tr><td>Subtotal Neto</td><td class="num mono">' . $simbolo . number_format($v['subtotal_neto'], 2) . '</td></tr>
+                <tr><td>IGV (18%)</td><td class="num mono">' . $simbolo . number_format($v['igv_monto'], 2) . '</td></tr>
+                <tr class="grand"><td>Total (' . $this->esc($v['moneda']) . ')</td><td class="num mono">' . $simbolo . number_format($v['total'], 2) . '</td></tr>
+                ' . ($v['moneda'] === 'USD' ? '<tr><td>Equivalente PEN (TC ' . number_format($v['tipo_cambio_snapshot'], 4) . ')</td><td class="num mono">S/ ' . number_format($v['total_pen'], 2) . '</td></tr>' : '') . '
+            </table>
+        </body></html>';
+
+        $options = new Options();
+        $options->set('isRemoteEnabled', false);
+        $options->set('defaultFont', 'DejaVu Sans');
+        $dompdf = new Dompdf($options);
+        $dompdf->loadHtml($html, 'UTF-8');
+        $dompdf->setPaper('A4', 'portrait');
+        $dompdf->render();
+
+        return [
+            'ok'       => true,
+            'filename' => sprintf('venta_%s.pdf', preg_replace('/[^A-Za-z0-9_-]/', '_', $v['codigo_venta'])),
+            'content'  => $dompdf->output(),
+        ];
+    }
+
+    /**
+     * Genera reporte Excel (.xlsx sanitizado) de ventas según filtros activos.
+     *
+     * @param array<string, mixed> $filtros
+     * @return array{filename: string, content: string}
+     */
+    public function exportarExcel(int $empresaId, int $usuarioId, array $filtros): array
+    {
+        $permitidos = $this->obtenerAlmacenesPermitidos($usuarioId, $empresaId);
+        $ids = array_map(static fn (array $a): int => (int) $a['id'], $permitidos);
+        $filas = $this->repository->listarParaExportar($empresaId, $ids, $filtros);
+
+        $headers = [
+            'Código Venta', 'Fecha Emisión', 'Cliente', 'Doc. Cliente',
+            'Comprobante', 'Serie-Número', 'Almacén Origen', 'Condición',
+            'Moneda', 'Modo IGV', 'Subtotal Neto', 'IGV', 'Total',
+            'Total (PEN)', 'Kardex', 'Estado',
+        ];
+
+        $spreadsheet = new Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('Ventas');
+
+        $sheet->setCellValue('A1', 'ERP Embotelladora — Registro de Ventas a Clientes');
+        $sheet->mergeCells('A1:P1');
+        $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(13)->getColor()->setARGB('FF0F4C81');
+        $sheet->setCellValue('A2', 'Generado el ' . date('d/m/Y H:i') . ' (America/Lima)');
+        $sheet->mergeCells('A2:P2');
+        $sheet->getStyle('A2')->getFont()->setSize(9)->getColor()->setARGB('FF475569');
+
+        $colIdx = 1;
+        foreach ($headers as $h) {
+            $cellRef = Coordinate::stringFromColumnIndex($colIdx) . '4';
+            $sheet->setCellValue($cellRef, $h);
+            $colIdx++;
+        }
+        $sheet->getStyle('A4:P4')->applyFromArray([
+            'font'      => ['bold' => true, 'color' => ['ARGB' => 'FFFFFFFF'], 'size' => 10],
+            'fill'      => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['ARGB' => 'FF0F4C81']],
+            'alignment' => ['vertical' => Alignment::VERTICAL_CENTER],
+        ]);
+        $sheet->getRowDimension(4)->setRowHeight(22);
+
+        $rowNum = 5;
+        foreach ($filas as $r) {
+            $serieNum = trim(implode('-', array_filter([
+                (string) ($r['serie_comprobante'] ?? ''),
+                (string) ($r['numero_comprobante'] ?? ''),
+            ])));
+            $vals = [
+                (string) $r['codigo_venta'],
+                date('d/m/Y', strtotime((string) $r['fecha_emision'])),
+                (string) $r['cliente_nombre'],
+                trim((string) ($r['cliente_tipo_doc'] ?? '') . ' ' . (string) ($r['cliente_documento'] ?? '')),
+                self::TIPO_COMPROBANTE_META[(string) $r['tipo_comprobante']] ?? (string) $r['tipo_comprobante'],
+                $serieNum !== '' ? $serieNum : '—',
+                $r['almacen_codigo'] ? ((string) $r['almacen_codigo'] . ' - ' . (string) $r['almacen_nombre']) : 'Solo servicios',
+                (string) $r['condicion_pago'],
+                (string) ($r['moneda'] ?? 'PEN'),
+                (string) $r['modo_igv'],
+                (float) $r['subtotal_neto'],
+                (float) $r['igv_monto'],
+                (float) $r['total'],
+                (float) $r['total_pen'],
+                (string) ($r['kardex_codigo'] ?? '—'),
+                (string) $r['estado'],
+            ];
+
+            $cIdx = 1;
+            foreach ($vals as $val) {
+                $cellRef = Coordinate::stringFromColumnIndex($cIdx) . $rowNum;
+                if (is_float($val)) {
+                    $sheet->setCellValue($cellRef, $val);
+                    $sheet->getStyle($cellRef)->getNumberFormat()->setFormatCode('#,##0.00');
+                    $sheet->getStyle($cellRef)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+                } else {
+                    $sheet->setCellValue($cellRef, $this->sanitizarCeldaExcel((string) $val));
+                }
+                $cIdx++;
+            }
+            $rowNum++;
+        }
+
+        if ($rowNum > 5) {
+            $sheet->getStyle('A4:P' . ($rowNum - 1))->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN);
+        }
+        for ($i = 1; $i <= 16; $i++) {
+            $sheet->getColumnDimension(Coordinate::stringFromColumnIndex($i))->setAutoSize(true);
+        }
+
+        $tmpFile = tempnam(sys_get_temp_dir(), 'erp_vnt_');
+        if ($tmpFile === false) {
+            throw new \RuntimeException('No se pudo crear archivo temporal para Excel.');
+        }
+        (new Xlsx($spreadsheet))->save($tmpFile);
+        $content = (string) file_get_contents($tmpFile);
+        @unlink($tmpFile);
+
+        $this->auditLogger->registrar(
+            'EXPORTAR_VENTAS',
+            'ventas',
+            null,
+            null,
+            ['filas' => count($filas), 'filtros' => $filtros],
+            $usuarioId,
+            $empresaId
+        );
+
+        return [
+            'filename' => sprintf('ventas_%s.xlsx', date('Ymd_His')),
+            'content'  => $content,
+        ];
+    }
+
+    private function sanitizarCeldaExcel(string $valor): string
+    {
+        if ($valor !== '' && in_array($valor[0], ['=', '+', '-', '@', "\t", "\r"], true)) {
+            return "'" . $valor;
+        }
+        return $valor;
+    }
+
+    private function esc(string $valor): string
+    {
+        return htmlspecialchars($valor, ENT_QUOTES, 'UTF-8');
     }
 }

@@ -55,6 +55,8 @@ class VentaValidator
         $fechaVenc = trim((string) ($input['fecha_vencimiento'] ?? ''));
         if ($fechaVenc !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $fechaVenc)) {
             $errors['fecha_vencimiento'] = 'Fecha de vencimiento inválida.';
+        } elseif ($fechaVenc !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $fechaEmision) && $fechaVenc < $fechaEmision) {
+            $errors['fecha_vencimiento'] = 'La fecha de vencimiento no puede ser anterior a la emisión.';
         }
 
         $condicionPago = strtoupper(trim((string) ($input['condicion_pago'] ?? 'CONTADO')));
@@ -133,7 +135,11 @@ class VentaValidator
                     break;
                 }
 
-                $lote = trim((string) ($ln['lote_codigo'] ?? ''));
+                $lote = strtoupper(trim((string) ($ln['lote_codigo'] ?? '')));
+                if (mb_strlen($lote) > 50) {
+                    $errors['lineas'] = sprintf('Línea %d: el código de lote no puede exceder 50 caracteres.', $i + 1);
+                    break;
+                }
                 $lineas[] = [
                     'item_id'         => $itemId,
                     'unidad_id'       => $unidadId,
@@ -165,6 +171,52 @@ class VentaValidator
                 'origen'               => $origen,
                 'lineas'               => $lineas,
             ],
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $input
+     * @return array{valid: bool, message?: string, errors: array<string, string>, data: array{id: int}}
+     */
+    public function validateId(array $input): array
+    {
+        $id = (int) ($input['id'] ?? 0);
+        if ($id <= 0) {
+            return [
+                'valid'   => false,
+                'message' => 'Identificador de venta inválido.',
+                'errors'  => ['id' => 'Identificador inválido.'],
+                'data'    => ['id' => 0],
+            ];
+        }
+
+        return ['valid' => true, 'errors' => [], 'data' => ['id' => $id]];
+    }
+
+    /**
+     * @param array<string, mixed> $input
+     * @return array{valid: bool, message?: string, errors: array<string, string>, data: array{id: int, motivo: string}}
+     */
+    public function validateAnular(array $input): array
+    {
+        $id = (int) ($input['id'] ?? 0);
+        $motivo = trim((string) ($input['motivo'] ?? ''));
+        $errors = [];
+
+        if ($id <= 0) {
+            $errors['id'] = 'Identificador de venta inválido.';
+        }
+        if (mb_strlen($motivo) < 5) {
+            $errors['motivo'] = 'Indica un motivo de anulación (mínimo 5 caracteres).';
+        } elseif (mb_strlen($motivo) > 500) {
+            $errors['motivo'] = 'El motivo no puede exceder 500 caracteres.';
+        }
+
+        return [
+            'valid'   => empty($errors),
+            'message' => empty($errors) ? null : ($errors['motivo'] ?? $errors['id']),
+            'errors'  => $errors,
+            'data'    => ['id' => $id, 'motivo' => $motivo],
         ];
     }
 }

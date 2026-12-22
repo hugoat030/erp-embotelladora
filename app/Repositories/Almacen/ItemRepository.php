@@ -185,7 +185,8 @@ class ItemRepository extends BaseRepository
         int $limit = 20,
         bool $soloControlaStock = false,
         bool $soloRetornables = false,
-        bool $soloComprables = false
+        bool $soloComprables = false,
+        bool $soloVendibles = false
     ): array {
         $limiteSeguro = max(1, min(50, $limit));
         $where = [
@@ -203,6 +204,9 @@ class ItemRepository extends BaseRepository
         }
         if ($soloComprables) {
             $where[] = 'i.es_comprable = 1';
+        }
+        if ($soloVendibles) {
+            $where[] = 'i.es_vendible = 1';
         }
 
         $busq = trim($q);

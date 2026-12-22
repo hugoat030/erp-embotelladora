@@ -6,7 +6,6 @@ namespace App\Controllers\Ventas;
 
 use App\Core\Response;
 use App\Core\View;
-use App\Repositories\Terceros\TerceroRepository;
 use App\Services\Ventas\VentaService;
 use App\Validators\Ventas\VentaValidator;
 use Throwable;
@@ -15,19 +14,9 @@ class VentaController
 {
     public function index(): void
     {
-        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);$usuarioId = (int) ($_SESSION['user_id'] ?? 0);$service = new VentaService();
-        $almacenes =$service->obtenerAlmacenesPermitidos($usuarioId,$empresaId);
-
-        $clientes = [];
-        try {
-            $terceroRepo = new TerceroRepository();$clientesRes = $terceroRepo->paginar($empresaId,
-                ['rol' => 'CLIENTE', 'estado' => 'ACTIVO'],
-                1,
-                500
-            );
-            $clientes = is_array($clientesRes['items'] ?? null) ? $clientesRes['items'] : [];
-        } catch (Throwable $e) {$clientes = [];
-        }
+        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+        $usuarioId = (int) ($_SESSION['user_id'] ?? 0);
+        $service = new VentaService();
 
         View::renderWithLayout('ventas/index', [
             'pageTitle'           => 'Ventas a Clientes',
@@ -35,22 +24,9 @@ class VentaController
                 ['etiqueta' => 'Ventas'],
                 ['etiqueta' => 'Registro de Ventas'],
             ],
-            'almacenesPermitidos' => $almacenes,
-            'almacenes'           => $almacenes,
-            'clientes'            => $clientes,
-            'items'               => [],
+            'almacenesPermitidos' => $service->obtenerAlmacenesPermitidos($usuarioId, $empresaId),
             'tiposComprobante'    => VentaService::TIPO_COMPROBANTE_META,
-            'tiposComp'           => VentaService::TIPO_COMPROBANTE_META,
             'modosIgv'            => VentaService::MODO_IGV_META,
-            'csrfToken'           => (string) ($_SESSION['csrf_token'] ?? ''),
-            'permisos'            => [
-                'crear'     => true,
-                'editar'    => true,
-                'confirmar' => true,
-                'anular'    => true,
-                'eliminar'  => true,
-                'exportar'  => true,
-            ],
             'pageStyles'          => ['/assets/css/almacen/almacen.css'],
             'pageScripts'         => ['/assets/js/ventas/ventas.js'],
         ]);
@@ -58,33 +34,27 @@ class VentaController
 
     public function listar(): void
     {
+        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+        $usuarioId = (int) ($_SESSION['user_id'] ?? 0);
+        $page = max(1, (int) ($_GET['page'] ?? 1));
+        $perPage = max(1, min(100, (int) ($_GET['per_page'] ?? 25)));
+        $filtros = [
+            'q'           => (string) ($_GET['q'] ?? ''),
+            'estado'      => (string) ($_GET['estado'] ?? ''),
+            'tercero_id'  => (int) ($_GET['tercero_id'] ?? 0),
+            'fecha_desde' => (string) ($_GET['fecha_desde'] ?? ''),
+            'fecha_hasta' => (string) ($_GET['fecha_hasta'] ?? ''),
+        ];
+
         try {
-            $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);$usuarioId = (int) ($_SESSION['user_id'] ?? 0);$page = max(1, (int) ($_GET['page'] ?? 1));$perPage = max(1, min(100, (int) ($_GET['per_page'] ?? 25)));$filtros = [
-                'q'           => trim((string) ($_GET['q'] ?? '')),
-                'estado'      => trim((string) ($_GET['estado'] ?? '')),
-                'tercero_id'  => (int) ($_GET['tercero_id'] ?? 0), 'fecha_desde' => trim((string) ($_GET['fecha_desde'] ?? '')),
-                'fecha_hasta' => trim((string) ($_GET['fecha_hasta'] ?? '')),
-            ];
-
-            $service = new VentaService();$res = $service->listarPaginado($empresaId, $usuarioId,$filtros, $page,$perPage);
-
-            Response::json(
-                true,
-                'Ventas obtenidas.',
-                $res['items'] ?? [],
-                [],
-                $res['meta'] ?? null,
-                200
-            );
+            $res = (new VentaService())->listarPaginado($empresaId, $usuarioId, $filtros, $page, $perPage);
+            Response::json(true, 'Ventas obtenidas correctamente.', [
+                'items'   => $res['items'],
+                'resumen' => $res['resumen'],
+            ], [], $res['meta']);
         } catch (Throwable $e) {
-            Response::json(
-                false,
-                $e->getMessage() !== '' ?$e->getMessage() : 'Error al listar ventas.',
-                [],
-                [],
-                null,
-                500
-            );
+            $this->logError('Error al listar ventas: ' . $e->getMessage());
+            Response::json(false, 'No se pudo obtener el listado de ventas.', [], [], null, 500);
         }
     }
 
@@ -95,20 +65,19 @@ class VentaController
         $id = (int) ($_GET['id'] ?? 0);
 
         if ($id <= 0) {
-            Response::json(false, 'Identificador de venta inválido.', [], ['id' => 'ID inválido'], null, 422);
+            Response::json(false, 'Identificador de venta inválido.', [], [], null, 422);
         }
 
-        $service = new VentaService();$res = $service->obtenerDetalle($id, $empresaId,$usuarioId);
-        $ok = (bool) ($res['ok'] ?? false);
-
-        Response::json(
-            $ok,
-            (string) ($res['message'] ?? ($ok ? 'OK' : 'No encontrado')),
-            $res['data'] ?? [],
-            [],
-            null,
-            $ok ? 200 : 404
-        );
+        try {
+            $res = (new VentaService())->obtenerDetalle($id, $empresaId, $usuarioId);
+            if (!$res['ok']) {
+                Response::json(false, $res['message'], [], [], null, 404);
+            }
+            Response::json(true, $res['message'], $res['data']);
+        } catch (Throwable $e) {
+            $this->logError('Error al obtener detalle de venta: ' . $e->getMessage());
+            Response::json(false, 'No se pudo consultar el detalle de la venta.', [], [], null, 500);
+        }
     }
 
     public function crear(): void
@@ -121,117 +90,150 @@ class VentaController
         $this->guardar(true);
     }
 
-    private function guardar(bool $esEdicion): void
-    {
-        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
-        $usuarioId = (int) ($_SESSION['user_id'] ?? 0);
-        $input =$this->obtenerPayload();
-
-        $validator = new VentaValidator();
-        $val =$validator->validarGuardado($input,$esEdicion);
-        if (!$val['ok']) {
-            Response::json(
-                false,
-                'Revisa los campos marcados en el formulario.',
-                [],
-                $val['errors'] ?? [],
-                null,
-                422
-            );
-        }
-
-        try {
-            $service = new VentaService();
-            $res =$service->guardarBorrador($empresaId,$usuarioId, $val['data'],$esEdicion);
-            $ok = (bool) ($res['ok'] ?? false);
-
-            Response::json(
-                $ok,
-                (string) ($res['message'] ?? ($ok ? 'Guardado' : 'Error')),
-                $res['data'] ?? [],$res['errors'] ?? [],
-                null,
-                $ok ? 200 : 422
-            );
-        } catch (Throwable $e) {
-            Response::json(false, 'Error interno al guardar la venta.', [], [], null, 500);
-        }
-    }
-
     public function confirmar(): void
     {
         $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
-        $usuarioId = (int) ($_SESSION['user_id'] ?? 0);
-        $input =$this->obtenerPayload();
-        $id = (int) ($input['id'] ?? 0);
+        $actorId = (int) ($_SESSION['user_id'] ?? 0);
+        $input = $this->obtenerPayload();
 
-        if ($id <= 0) {
-            Response::json(false, 'Identificador de venta inválido.', [], ['id' => 'ID inválido'], null, 422);
+        $val = (new VentaValidator())->validateId($input);
+        if (!$val['valid']) {
+            Response::json(false, $val['message'] ?? 'Venta inválida.', [], $val['errors'], null, 422);
         }
 
-        $service = new VentaService();$res = $service->confirmar($empresaId, $usuarioId,$id);
-        $ok = (bool) ($res['ok'] ?? false);
-
-        Response::json(
-            $ok,
-            (string) ($res['message'] ?? ($ok ? 'Confirmada' : 'Error')),
-            $res['data'] ?? [],
-            [],
-            null,
-            $ok ? 200 : 422
-        );
+        try {
+            $res = (new VentaService())->confirmar($empresaId, $actorId, $val['data']['id']);
+            if (!$res['ok']) {
+                Response::json(false, $res['message'], [], [], null, 422);
+            }
+            Response::json(true, $res['message'], $res['data']);
+        } catch (Throwable $e) {
+            $this->logError('Error al confirmar venta: ' . $e->getMessage());
+            Response::json(false, 'No se pudo confirmar la venta ni registrar la salida en Kardex.', [], [], null, 500);
+        }
     }
 
     public function anular(): void
     {
         $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
-        $usuarioId = (int) ($_SESSION['user_id'] ?? 0);
-        $input =$this->obtenerPayload();
-        $id = (int) ($input['id'] ?? 0);
-        $motivo = trim((string) ($input['motivo'] ?? ''));
+        $actorId = (int) ($_SESSION['user_id'] ?? 0);
+        $input = $this->obtenerPayload();
 
-        if ($id <= 0) {
-            Response::json(false, 'Identificador de venta inválido.', [], ['id' => 'ID inválido'], null, 422);
-        }
-        if (mb_strlen($motivo) < 3) {
-            Response::json(false, 'Indica el motivo de anulación (mínimo 3 caracteres).', [], ['motivo' => 'Motivo muy corto'], null, 422);
+        $val = (new VentaValidator())->validateAnular($input);
+        if (!$val['valid']) {
+            Response::json(false, $val['message'] ?? 'Datos inválidos.', [], $val['errors'], null, 422);
         }
 
-        $service = new VentaService();
-        $res =$service->anular($empresaId,$usuarioId, $id,$motivo);
-        $ok = (bool) ($res['ok'] ?? false);
-
-        Response::json(
-            $ok,
-            (string) ($res['message'] ?? ($ok ? 'Anulada' : 'Error')),
-            $res['data'] ?? [],
-            [],
-            null,
-            $ok ? 200 : 422
-        );
+        try {
+            $res = (new VentaService())->anular($empresaId, $actorId, $val['data']['id'], $val['data']['motivo']);
+            if (!$res['ok']) {
+                Response::json(false, $res['message'], [], [], null, 422);
+            }
+            Response::json(true, $res['message'], $res['data']);
+        } catch (Throwable $e) {
+            $this->logError('Error al anular venta: ' . $e->getMessage());
+            Response::json(false, 'No se pudo anular la venta.', [], [], null, 500);
+        }
     }
 
     public function eliminar(): void
     {
         $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
-        $usuarioId = (int) ($_SESSION['user_id'] ?? 0);
-        $input =$this->obtenerPayload();
-        $id = (int) ($input['id'] ?? 0);
+        $actorId = (int) ($_SESSION['user_id'] ?? 0);
+        $input = $this->obtenerPayload();
 
-        if ($id <= 0) {
-            Response::json(false, 'Identificador de venta inválido.', [], ['id' => 'ID inválido'], null, 422);
+        $val = (new VentaValidator())->validateId($input);
+        if (!$val['valid']) {
+            Response::json(false, $val['message'] ?? 'Venta inválida.', [], $val['errors'], null, 422);
         }
 
-        $service = new VentaService();$res = $service->eliminarBorrador($empresaId, $usuarioId,$id);
-        $ok = (bool) ($res['ok'] ?? false);
+        try {
+            $res = (new VentaService())->eliminarBorrador($empresaId, $actorId, $val['data']['id']);
+            if (!$res['ok']) {
+                Response::json(false, $res['message'], [], [], null, 422);
+            }
+            Response::json(true, $res['message'], $res['data']);
+        } catch (Throwable $e) {
+            $this->logError('Error al eliminar borrador de venta: ' . $e->getMessage());
+            Response::json(false, 'No se pudo eliminar el borrador.', [], [], null, 500);
+        }
+    }
 
-        Response::json(
-            $ok,
-            (string) ($res['message'] ?? ($ok ? 'Eliminada' : 'Error')),
-            $res['data'] ?? [],
-            [],
-            null,
-            $ok ? 200 : 422
-        );
+    public function pdf(): void
+    {
+        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+        $usuarioId = (int) ($_SESSION['user_id'] ?? 0);
+        $id = (int) ($_GET['id'] ?? 0);
+
+        if ($id <= 0) {
+            http_response_code(422);
+            echo 'Identificador de venta inválido.';
+            return;
+        }
+
+        try {
+            $res = (new VentaService())->generarPdfVenta($id, $empresaId, $usuarioId);
+            if (!$res['ok']) {
+                http_response_code(404);
+                echo htmlspecialchars((string) ($res['message'] ?? 'No encontrado.'), ENT_QUOTES, 'UTF-8');
+                return;
+            }
+            $this->emitirDescarga((string) $res['content'], (string) $res['filename'], 'application/pdf', true);
+        } catch (Throwable $e) {
+            $this->logError('Error al generar PDF de venta: ' . $e->getMessage());
+            http_response_code(500);
+            echo 'No se pudo generar el PDF de la venta.';
+        }
+    }
+
+    public function excel(): void
+    {
+        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+        $usuarioId = (int) ($_SESSION['user_id'] ?? 0);
+        $filtros = [
+            'q'           => (string) ($_GET['q'] ?? ''),
+            'estado'      => (string) ($_GET['estado'] ?? ''),
+            'tercero_id'  => (int) ($_GET['tercero_id'] ?? 0),
+            'fecha_desde' => (string) ($_GET['fecha_desde'] ?? ''),
+            'fecha_hasta' => (string) ($_GET['fecha_hasta'] ?? ''),
+        ];
+
+        try {
+            $res = (new VentaService())->exportarExcel($empresaId, $usuarioId, $filtros);
+            $this->emitirDescarga(
+                $res['content'],
+                $res['filename'],
+                'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                false
+            );
+        } catch (Throwable $e) {
+            $this->logError('Error al exportar ventas Excel: ' . $e->getMessage());
+            http_response_code(500);
+            echo 'No se pudo exportar el listado de ventas.';
+        }
+    }
+
+    private function guardar(bool $esEdicion): void
+    {
+        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+        $actorId = (int) ($_SESSION['user_id'] ?? 0);
+        $input = $this->obtenerPayload();
+
+        $val = (new VentaValidator())->validarGuardado($input, $esEdicion);
+        if (!$val['ok']) {
+            Response::json(false, 'Revisa los campos marcados en el formulario.', [], $val['errors'], null, 422);
+        }
+
+        try {
+            $res = (new VentaService())->guardarBorrador($empresaId, $actorId, $val['data'], $esEdicion);
+            if (!$res['ok']) {
+                Response::json(false, $res['message'], [], $res['errors'], null, 422);
+            }
+            Response::json(true, $res['message'], $res['data'], [], null, $esEdicion ? 200 : 201);
+        } catch (Throwable $e) {
+            $this->logError('Error al guardar borrador de venta: ' . $e->getMessage());
+            Response::json(false, 'No se pudo guardar el borrador de venta.', [], [], null, 500);
+        }
     }
 
     /**
@@ -239,13 +241,35 @@ class VentaController
      */
     private function obtenerPayload(): array
     {
-        $raw = file_get_contents('php://input');
-        if (is_string($raw) &&$raw !== '') {
-            $json = json_decode($raw, true);
-            if (is_array($json)) {
-                return $json;
-            }
+        $contentType = (string) ($_SERVER['CONTENT_TYPE'] ?? '');
+        if (str_contains($contentType, 'application/json')) {
+            $raw = file_get_contents('php://input');
+            $decoded = is_string($raw) ? json_decode($raw, true) : null;
+            return is_array($decoded) ? $decoded : [];
         }
         return $_POST;
+    }
+
+    private function emitirDescarga(string $content, string $filename, string $mime, bool $inline): void
+    {
+        $disp = $inline ? 'inline' : 'attachment';
+        header('Content-Type: ' . $mime);
+        header('Content-Disposition: ' . $disp . '; filename="' . $filename . '"');
+        header('Content-Length: ' . strlen($content));
+        header('Cache-Control: no-store, no-cache, must-revalidate');
+        echo $content;
+    }
+
+    private function logError(string $message): void
+    {
+        $logDir = dirname(__DIR__, 3) . '/storage/logs';
+        if (!is_dir($logDir)) {
+            @mkdir($logDir, 0775, true);
+        }
+        @file_put_contents(
+            $logDir . '/app.log',
+            sprintf('[%s] [VENTAS] %s%s', date('Y-m-d H:i:s'), $message, PHP_EOL),
+            FILE_APPEND | LOCK_EX
+        );
     }
 }

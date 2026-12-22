@@ -192,9 +192,10 @@ class ItemService
         bool $soloControlaStock = false,
         bool $soloRetornables = false,
         int $terceroId = 0,
-        bool $soloComprables = false
+        bool $soloComprables = false,
+        bool $soloVendibles = false
     ): array {
-        $filas = $this->repository->buscarParaSelector($empresaId, $q, $limit, $soloControlaStock, $soloRetornables, $soloComprables);
+        $filas = $this->repository->buscarParaSelector($empresaId, $q, $limit, $soloControlaStock, $soloRetornables, $soloComprables, $soloVendibles);
         $itemIds = array_map(static fn (array $r): int => (int) $r['id'], $filas);
         $convBatch = $this->repository->listarConversionesBatch($itemIds, $empresaId);
         $items = [];

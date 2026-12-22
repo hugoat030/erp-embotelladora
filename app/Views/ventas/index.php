@@ -1,238 +1,181 @@
 <?php
+
 declare(strict_types=1);
 
-/** @var string $pageTitle */
-/** @var array<int, array<string, mixed>> $almacenes */
-/** @var array<int, array<string, mixed>> $clientes */
-/** @var array<int, array<string, mixed>> $items */
-/** @var array<string, string> $tiposComp */
+/** @var array<string, string> $icons */
+$icons = isset($icons) && is_array($icons) ? $icons : require dirname(__DIR__, 3) . '/config/ui_icons.php';
+/** @var array<int, array<string, mixed>> $almacenesPermitidos */
+$almacenesPermitidos = isset($almacenesPermitidos) && is_array($almacenesPermitidos) ? $almacenesPermitidos : [];
+/** @var array<string, string> $tiposComprobante */
+$tiposComprobante = isset($tiposComprobante) && is_array($tiposComprobante) ? $tiposComprobante : [];
 /** @var array<string, string> $modosIgv */
-/** @var string $csrfToken */
-/** @var array<string, bool> $permisos */
+$modosIgv = isset($modosIgv) && is_array($modosIgv) ? $modosIgv : [];
 
-$esc = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
+/** @var callable(string): bool $tienePermiso */
+$puedeCrear = isset($tienePermiso) ? (bool) $tienePermiso('ventas.ordenes.crear') : false;
+$puedeEditar = isset($tienePermiso) ? (bool) $tienePermiso('ventas.ordenes.editar') : false;
+$puedeConfirmar = isset($tienePermiso) ? (bool) $tienePermiso('ventas.ordenes.confirmar') : false;
+$puedeAnular = isset($tienePermiso) ? (bool) $tienePermiso('ventas.ordenes.anular') : false;
+$puedeEliminar = isset($tienePermiso) ? (bool) $tienePermiso('ventas.ordenes.eliminar') : false;
+$puedeExportar = isset($tienePermiso) ? (bool) $tienePermiso('ventas.ordenes.exportar') : false;
+
+$permisosUi = [
+    'crear'     => $puedeCrear,
+    'editar'    => $puedeEditar,
+    'confirmar' => $puedeConfirmar,
+    'anular'    => $puedeAnular,
+    'eliminar'  => $puedeEliminar,
+    'exportar'  => $puedeExportar,
+];
 ?>
-<div class="container-fluid py-3" id="ventasApp" data-csrf="<?= $esc($csrfToken) ?>">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+
+<div
+    id="erpVentasApp"
+    data-permissions="<?= htmlspecialchars((string) json_encode($permisosUi, JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>"
+>
+    <div class="erp-alm-header">
         <div>
-            <h1 class="h4 mb-0"><?= $esc($pageTitle) ?></h1>
-            <small class="text-muted">Borrador → Confirmado (salida en Kardex) → Anulado · Base PEN con snapshot USD</small>
+            <h1 class="h5 fw-bold mb-1 d-flex align-items-center gap-2">
+                <i class="<?= htmlspecialchars($icons['ventas'] ?? '', ENT_QUOTES, 'UTF-8') ?> text-primary" aria-hidden="true"></i>
+                Ventas a Clientes
+            </h1>
+            <p class="small text-secondary mb-0">
+                Registra ventas en borrador, confirma la salida automática en Kardex y emite comprobantes PDF o reportes Excel.
+            </p>
         </div>
-        <?php if (!empty($permisos['crear'])): ?>
-            <button type="button" class="btn btn-primary" id="btnNuevaVenta">
-                Nueva venta
-            </button>
-        <?php endif; ?>
-    </div>
 
-    <div class="row g-2 mb-3" id="ventasKpis">
-        <div class="col-6 col-md-3">
-            <div class="card border-0 shadow-sm">
-                <div class="card-body py-2">
-                    <div class="small text-muted">Documentos</div>
-                    <div class="h5 mb-0" id="kpiTotalDocs">0</div>
-                </div>
-            </div>
-        </div>
-        <div class="col-6 col-md-3">
-            <div class="card border-0 shadow-sm">
-                <div class="card-body py-2">
-                    <div class="small text-muted">Borradores</div>
-                    <div class="h5 mb-0" id="kpiBorradores">0</div>
-                </div>
-            </div>
-        </div>
-        <div class="col-6 col-md-3">
-            <div class="card border-0 shadow-sm">
-                <div class="card-body py-2">
-                    <div class="small text-muted">Confirmadas (mes)</div>
-                    <div class="h5 mb-0" id="kpiConfirmadasMes">0</div>
-                </div>
-            </div>
-        </div>
-        <div class="col-6 col-md-3">
-            <div class="card border-0 shadow-sm">
-                <div class="card-body py-2">
-                    <div class="small text-muted">Monto mes (S/)</div>
-                    <div class="h5 mb-0" id="kpiMontoMes">0.00</div>
-                </div>
-            </div>
+        <div class="erp-alm-header-actions">
+            <?php if ($puedeExportar): ?>
+                <button type="button" class="btn btn-outline-success d-inline-flex align-items-center gap-1" id="btnExportVentasExcel">
+                    <i class="<?= htmlspecialchars($icons['exportar_excel'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
+                    <span>Excel</span>
+                </button>
+            <?php endif; ?>
+            <?php if ($puedeCrear): ?>
+                <button type="button" class="btn btn-primary d-inline-flex align-items-center gap-2" id="btnNuevaVenta">
+                    <i class="<?= htmlspecialchars($icons['crear'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
+                    <span>Nueva venta</span>
+                </button>
+            <?php endif; ?>
         </div>
     </div>
 
-    <div class="card border-0 shadow-sm mb-3">
-        <div class="card-body">
-            <div class="row g-2">
-                <div class="col-md-4">
-                    <input type="text" class="form-control" id="filtroQ" placeholder="Buscar por código, comprobante o cliente...">
-                </div>
-                <div class="col-md-2">
-                    <select class="form-select" id="filtroEstado">
-                        <option value="">Todos los estados</option>
-                        <option value="BORRADOR">Borrador</option>
-                        <option value="CONFIRMADO">Confirmado</option>
-                        <option value="ANULADO">Anulado</option>
-                    </select>
-                </div>
-                <div class="col-md-2">
-                    <input type="date" class="form-control" id="filtroDesde">
-                </div>
-                <div class="col-md-2">
-                    <input type="date" class="form-control" id="filtroHasta">
-                </div>
-                <div class="col-md-2 d-grid">
-                    <button type="button" class="btn btn-outline-secondary" id="btnFiltrar">Buscar</button>
-                </div>
+    <div class="erp-alm-kpi-grid">
+        <div class="erp-alm-kpi">
+            <div>
+                <div class="erp-alm-kpi-label">Total documentos</div>
+                <div class="erp-alm-kpi-value" id="kpiVentasTotal">—</div>
             </div>
+            <span class="erp-alm-kpi-icon is-primary" aria-hidden="true">
+                <i class="<?= htmlspecialchars($icons['ventas'] ?? '', ENT_QUOTES, 'UTF-8') ?>"></i>
+            </span>
+        </div>
+
+        <div class="erp-alm-kpi">
+            <div>
+                <div class="erp-alm-kpi-label">Borradores</div>
+                <div class="erp-alm-kpi-value text-warning" id="kpiVentasBorradores">—</div>
+            </div>
+            <span class="erp-alm-kpi-icon is-warning" aria-hidden="true">
+                <i class="<?= htmlspecialchars($icons['borrador'] ?? '', ENT_QUOTES, 'UTF-8') ?>"></i>
+            </span>
+        </div>
+
+        <div class="erp-alm-kpi">
+            <div>
+                <div class="erp-alm-kpi-label">Confirmadas (mes)</div>
+                <div class="erp-alm-kpi-value text-success" id="kpiVentasConfirmadas">—</div>
+            </div>
+            <span class="erp-alm-kpi-icon is-success" aria-hidden="true">
+                <i class="<?= htmlspecialchars($icons['confirmar'] ?? '', ENT_QUOTES, 'UTF-8') ?>"></i>
+            </span>
+        </div>
+
+        <div class="erp-alm-kpi">
+            <div>
+                <div class="erp-alm-kpi-label">Total vendido (mes PEN)</div>
+                <div class="erp-alm-kpi-value" id="kpiVentasMonto">S/ 0.00</div>
+            </div>
+            <span class="erp-alm-kpi-icon is-info" aria-hidden="true">
+                <i class="<?= htmlspecialchars($icons['moneda'] ?? '', ENT_QUOTES, 'UTF-8') ?>"></i>
+            </span>
         </div>
     </div>
 
-    <div class="card border-0 shadow-sm">
-        <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0" id="tablaVentas">
-                <thead class="table-light">
+    <div class="erp-table-card">
+        <div class="erp-table-toolbar">
+            <div class="erp-alm-filters">
+                <div class="input-group input-group-sm erp-alm-search">
+                    <span class="input-group-text bg-white text-secondary">
+                        <i class="<?= htmlspecialchars($icons['buscar'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
+                    </span>
+                    <input
+                        type="search"
+                        class="form-control"
+                        id="ventasSearch"
+                        placeholder="Buscar por código, comprobante o cliente..."
+                        autocomplete="off"
+                    >
+                </div>
+
+                <select class="form-select form-select-sm" id="ventasFilterCliente" aria-label="Filtrar por cliente"></select>
+
+                <select class="form-select form-select-sm w-auto" id="ventasFilterEstado" aria-label="Estado">
+                    <option value="">Todos los estados</option>
+                    <option value="BORRADOR">Borradores</option>
+                    <option value="CONFIRMADO">Confirmadas</option>
+                    <option value="ANULADO">Anuladas</option>
+                </select>
+
+                <input type="date" class="form-control form-control-sm w-auto" id="ventasFilterDesde" aria-label="Fecha desde" title="Desde">
+                <input type="date" class="form-control form-control-sm w-auto" id="ventasFilterHasta" aria-label="Fecha hasta" title="Hasta">
+
+                <button type="button" class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1" id="btnLimpiarFiltrosVentas">
+                    <i class="<?= htmlspecialchars($icons['limpiar'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
+                    <span>Limpiar</span>
+                </button>
+            </div>
+
+            <div class="d-flex align-items-center gap-2 small text-secondary">
+                <label for="ventasPerPage" class="mb-0">Mostrar</label>
+                <select id="ventasPerPage" class="form-select form-select-sm w-auto">
+                    <option value="10">10</option>
+                    <option value="25" selected>25</option>
+                    <option value="50">50</option>
+                    <option value="100">100</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="erp-table-state d-none" id="ventasTableState" role="status" aria-live="polite"></div>
+
+        <div class="table-responsive" id="ventasTableWrapper">
+            <table class="table table-hover align-middle erp-table">
+                <thead>
                     <tr>
                         <th>Código</th>
-                        <th>Fecha</th>
+                        <th>Emisión</th>
                         <th>Cliente</th>
                         <th>Comprobante</th>
-                        <th>Almacén</th>
-                        <th>Moneda</th>
+                        <th>Almacén / Kardex</th>
+                        <th class="text-center">Ítems</th>
                         <th class="text-end">Total</th>
-                        <th>Estado</th>
+                        <th class="text-center">Estado</th>
                         <th class="text-end">Acciones</th>
                     </tr>
                 </thead>
-                <tbody>
-                    <tr>
-                        <td colspan="9" class="text-center text-muted py-4">Cargando ventas...</td>
-                    </tr>
-                </tbody>
+                <tbody id="ventasTableBody"></tbody>
             </table>
+        </div>
+
+        <div class="erp-table-footer">
+            <div id="ventasSummary">Mostrando 0 de 0 registros</div>
+            <nav aria-label="Paginación de ventas">
+                <ul class="pagination pagination-sm mb-0" id="ventasPagination"></ul>
+            </nav>
         </div>
     </div>
 </div>
 
-<!-- Modal simple para crear/editar borrador -->
-<div class="modal fade" id="modalVenta" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-scrollable">
-        <form class="modal-content" id="formVenta">
-            <div class="modal-header">
-                <h5 class="modal-title" id="modalVentaTitulo">Nueva venta</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
-            </div>
-            <div class="modal-body">
-                <input type="hidden" name="id" id="ventaId">
-                <div class="row g-2 mb-3">
-                    <div class="col-md-6">
-                            <label class="form-label">Cliente</label>
-                            <input type="text" class="form-control form-control-sm mb-1" id="buscarClienteVenta" placeholder="Escribir nombre o RUC/DNI para filtrar...">
-                            <select class="form-select" name="tercero_id" id="ventaCliente" required>
-                                <option value="">Selecciona un cliente...</option>
-                                <?php foreach ($clientes as $cli): ?>
-                                    <?php
-                                    $doc = trim((string) ($cli['numero_documento'] ?? $cli['documento'] ?? ''));
-                                    $nombre = (string) ($cli['nombre_completo'] ?? $cli['razon_social'] ?? $cli['nombre'] ?? '');
-                                    $etiqueta = $doc !== '' ? "{$doc} - {$nombre}" : $nombre;
-                                    ?>
-                                    <option value="<?= (int) $cli['id'] ?>">
-                                        <?= $esc($etiqueta) ?>
-                                    </option>
-                                <?php endforeach; ?>
-                            </select>
-                        </div>
-                    <div class="col-md-6">
-                        <label class="form-label">Almacén origen</label>
-                        <select class="form-select" name="almacen_origen_id" id="ventaAlmacen">
-                            <option value="">Solo servicios / Sin almacén</option>
-                            <?php foreach ($almacenes as $alm): ?>
-                                <option value="<?= (int) $alm['id'] ?>">
-                                    <?= $esc((string) ($alm['codigo'] ?? '') . ' - ' . (string) ($alm['nombre'] ?? '')) ?>
-                                </option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-                    <div class="col-md-3">
-                        <label class="form-label">Comprobante</label>
-                        <select class="form-select" name="tipo_comprobante" id="ventaTipoComp">
-                            <?php foreach ($tiposComp as $k => $lbl): ?>
-                                <option value="<?= $esc($k) ?>"><?= $esc($lbl) ?></option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-                    <div class="col-md-3">
-                        <label class="form-label">Fecha emisión</label>
-                        <input type="date" class="form-control" name="fecha_emision" id="ventaFecha" value="<?= $esc(date('Y-m-d')) ?>" required>
-                    </div>
-                    <div class="col-md-2">
-                        <label class="form-label">Moneda</label>
-                        <select class="form-select" name="moneda" id="ventaMoneda">
-                            <option value="PEN">PEN</option>
-                            <option value="USD">USD</option>
-                        </select>
-                    </div>
-                    <div class="col-md-4">
-                        <label class="form-label">T.C. snapshot (si USD)</label>
-                        <input type="number" step="0.0001" min="0.0001" class="form-control" name="tipo_cambio_snapshot" id="ventaTc" value="1.0000">
-                    </div>
-                    <div class="col-md-4">
-                        <label class="form-label">Condición pago</label>
-                        <select class="form-select" name="condicion_pago" id="ventaCondicion">
-                            <option value="CONTADO">Contado</option>
-                            <option value="CREDITO">Crédito</option>
-                        </select>
-                    </div>
-                    <div class="col-md-4">
-                        <label class="form-label">Modo IGV</label>
-                        <select class="form-select" name="modo_igv" id="ventaModoIgv">
-                            <?php foreach ($modosIgv as $k => $lbl): ?>
-                                <option value="<?= $esc($k) ?>"><?= $esc($lbl) ?></option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-                    <div class="col-md-4">
-                        <label class="form-label">Serie - Número</label>
-                        <div class="input-group">
-                            <input type="text" class="form-control" name="serie_comprobante" id="ventaSerie" placeholder="NV01">
-                            <input type="text" class="form-control" name="numero_comprobante" id="ventaNumero" placeholder="000001">
-                        </div>
-                    </div>
-                </div>
-
-                <div class="d-flex justify-content-between align-items-center mb-2">
-                    <strong>Detalle de ítems</strong>
-                    <button type="button" class="btn btn-sm btn-outline-primary" id="btnAgregarLinea">+ Agregar ítem</button>
-                </div>
-                <div class="table-responsive mb-3">
-                    <table class="table table-sm align-middle" id="tablaLineasVenta">
-                        <thead>
-                            <tr>
-                                <th>Ítem</th>
-                                <th style="width: 110px;">Cant.</th>
-                                <th style="width: 130px;">P. Unit.</th>
-                                <th style="width: 130px;">Lote</th>
-                                <th style="width: 50px;"></th>
-                            </tr>
-                        </thead>
-                        <tbody></tbody>
-                    </table>
-                </div>
-
-                <div>
-                    <label class="form-label">Observaciones</label>
-                    <textarea class="form-control" name="observaciones" id="ventaObs" rows="2"></textarea>
-                </div>
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-                <button type="submit" class="btn btn-primary" id="btnGuardarVenta">Guardar borrador</button>
-            </div>
-        </form>
-    </div>
-</div>
-
-<script>
-window.VENTAS_CATALOGO_ITEMS = <?= json_encode($items, JSON_UNESCAPED_UNICODE) ?>;
-window.VENTAS_PERMISOS = <?= json_encode($permisos, JSON_UNESCAPED_UNICODE) ?>;
-</script>
-<script src="/assets/js/ventas/ventas.js" defer></script>
+<?php require __DIR__ . '/partials/_modal_venta.php'; ?>
+<?php require __DIR__ . '/partials/_modal_venta_detalle.php'; ?>

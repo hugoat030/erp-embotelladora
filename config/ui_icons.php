@@ -29,6 +29,7 @@ return [
     'envases'          => 'bi bi-droplet',
     'reportes'         => 'bi bi-file-earmark-bar-graph',
     'compras'          => 'bi bi-bag-check',
+    'ventas'           => 'bi bi-cart-check',
     'terceros'         => 'bi bi-person-lines-fill',
     'mi_cuenta'        => 'bi bi-person-circle',
 
