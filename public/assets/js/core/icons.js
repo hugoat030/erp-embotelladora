@@ -25,6 +25,11 @@ export const ICONS = Object.freeze({
     reportes: 'bi bi-file-earmark-bar-graph',
     compras: 'bi bi-bag-check',
     ventas: 'bi bi-cart-check',
+    tesoreria: 'bi bi-safe2',
+    bancos: 'bi bi-bank',
+    billetera: 'bi bi-wallet2',
+    cxc: 'bi bi-arrow-down-left-circle',
+    cxp: 'bi bi-arrow-up-right-circle',
     terceros: 'bi bi-person-lines-fill',
     mi_cuenta: 'bi bi-person-circle',
 

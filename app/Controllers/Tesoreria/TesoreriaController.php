@@ -1,0 +1,392 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Controllers\Tesoreria;
+
+use App\Core\Response;
+use App\Core\View;
+use App\Repositories\Tesoreria\ConceptoRepository;
+use App\Repositories\Tesoreria\CuentaRepository;
+use App\Repositories\Tesoreria\MovimientoRepository;
+use App\Services\Tesoreria\CuentaService;
+use App\Services\Tesoreria\TesoreriaService;
+use App\Validators\Tesoreria\CuentaValidator;
+use App\Validators\Tesoreria\MovimientoValidator;
+use Throwable;
+
+class TesoreriaController
+{
+    public function cuentas(): void
+    {
+        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+        $cuentaRepo = new CuentaRepository();
+
+        View::renderWithLayout('tesoreria/cuentas', [
+            'pageTitle'   => 'Cajas y Cuentas Bancarias',
+            'breadcrumbs' => [
+                ['etiqueta' => 'Tesorería'],
+                ['etiqueta' => 'Cajas y Bancos'],
+            ],
+            'sucursales'  => $cuentaRepo->listarSucursalesActivas($empresaId),
+            'pageStyles'  => ['/assets/css/almacen/almacen.css'],
+            'pageScripts' => ['/assets/js/tesoreria/cuentas.js'],
+        ]);
+    }
+
+    public function listarCuentas(): void
+    {
+        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+        $page = max(1, (int) ($_GET['page'] ?? 1));
+        $perPage = max(1, min(100, (int) ($_GET['per_page'] ?? 25)));
+        $filtros = [
+            'q'      => (string) ($_GET['q'] ?? ''),
+            'tipo'   => (string) ($_GET['tipo'] ?? ''),
+            'moneda' => (string) ($_GET['moneda'] ?? ''),
+            'estado' => (string) ($_GET['estado'] ?? ''),
+        ];
+
+        try {
+            $res = (new CuentaService())->listar($empresaId, $filtros, $page, $perPage);
+            Response::json(true, 'Cuentas obtenidas correctamente.', [
+                'items' => $res['rows'],
+                'kpis'  => $res['kpis'],
+            ], [], $res['meta']);
+        } catch (Throwable $e) {
+            $this->logError('Error al listar cuentas de tesorería: ' . $e->getMessage());
+            Response::json(false, 'No se pudo obtener el listado de cuentas.', [], [], null, 500);
+        }
+    }
+
+    public function obtenerCuenta(): void
+    {
+        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+        $id = (int) ($_GET['id'] ?? 0);
+        if ($id <= 0) {
+            Response::json(false, 'Identificador de cuenta inválido.', [], [], null, 422);
+        }
+
+        try {
+            $cuenta = (new CuentaService())->obtener($id, $empresaId);
+            if ($cuenta === null) {
+                Response::json(false, 'La cuenta solicitada no existe.', [], [], null, 404);
+            }
+            Response::json(true, 'Cuenta obtenida correctamente.', $cuenta);
+        } catch (Throwable $e) {
+            $this->logError('Error al obtener cuenta: ' . $e->getMessage());
+            Response::json(false, 'No se pudo consultar la cuenta.', [], [], null, 500);
+        }
+    }
+
+    public function crearCuenta(): void
+    {
+        $this->guardarCuenta(false);
+    }
+
+    public function editarCuenta(): void
+    {
+        $this->guardarCuenta(true);
+    }
+
+    public function estadoCuenta(): void
+    {
+        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+        $usuarioId = (int) ($_SESSION['user_id'] ?? 0);
+        $id = (int) ($_POST['id'] ?? 0);
+        $estado = (string) ($_POST['estado'] ?? '');
+
+        if ($id <= 0) {
+            Response::json(false, 'Identificador de cuenta inválido.', [], [], null, 422);
+        }
+
+        try {
+            $res = (new CuentaService())->cambiarEstado($id, $empresaId, $estado, $usuarioId);
+            Response::json($res['ok'], $res['message'], $res['data'], [], null, $res['ok'] ? 200 : 422);
+        } catch (Throwable $e) {
+            $this->logError('Error al cambiar estado de cuenta: ' . $e->getMessage());
+            Response::json(false, 'No se pudo cambiar el estado de la cuenta.', [], [], null, 500);
+        }
+    }
+
+    public function eliminarCuenta(): void
+    {
+        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+        $usuarioId = (int) ($_SESSION['user_id'] ?? 0);
+        $id = (int) ($_POST['id'] ?? 0);
+
+        if ($id <= 0) {
+            Response::json(false, 'Identificador de cuenta inválido.', [], [], null, 422);
+        }
+
+        try {
+            $res = (new CuentaService())->eliminar($id, $empresaId, $usuarioId);
+            Response::json($res['ok'], $res['message'], $res['data'], [], null, $res['ok'] ? 200 : 422);
+        } catch (Throwable $e) {
+            $this->logError('Error al eliminar cuenta: ' . $e->getMessage());
+            Response::json(false, 'No se pudo eliminar la cuenta.', [], [], null, 500);
+        }
+    }
+
+    public function movimientos(): void
+    {
+        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+        $cuentaRepo = new CuentaRepository();
+        $conceptoRepo = new ConceptoRepository();
+
+        View::renderWithLayout('tesoreria/movimientos', [
+            'pageTitle'   => 'Movimientos de Caja y Bancos',
+            'breadcrumbs' => [
+                ['etiqueta' => 'Tesorería'],
+                ['etiqueta' => 'Movimientos'],
+            ],
+            'cuentas'     => $cuentaRepo->listarActivas($empresaId),
+            'conceptos'   => $conceptoRepo->listarActivos($empresaId),
+            'pageStyles'  => ['/assets/css/almacen/almacen.css'],
+            'pageScripts' => ['/assets/js/tesoreria/movimientos.js'],
+        ]);
+    }
+
+    public function listarMovimientos(): void
+    {
+        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+        $page = max(1, (int) ($_GET['page'] ?? 1));
+        $perPage = max(1, min(100, (int) ($_GET['per_page'] ?? 25)));
+        $filtros = [
+            'q'               => (string) ($_GET['q'] ?? ''),
+            'cuenta_id'       => (int) ($_GET['cuenta_id'] ?? 0),
+            'tipo_movimiento' => (string) ($_GET['tipo_movimiento'] ?? ''),
+            'metodo_pago'     => (string) ($_GET['metodo_pago'] ?? ''),
+            'estado'          => (string) ($_GET['estado'] ?? ''),
+            'fecha_desde'     => (string) ($_GET['fecha_desde'] ?? ''),
+            'fecha_hasta'     => (string) ($_GET['fecha_hasta'] ?? ''),
+        ];
+
+        try {
+            $res = (new MovimientoRepository())->listarPaginado($empresaId, $filtros, $page, $perPage);
+            Response::json(true, 'Movimientos obtenidos correctamente.', [
+                'items'   => $res['rows'],
+                'resumen' => $res['resumen'],
+            ], [], $res['meta']);
+        } catch (Throwable $e) {
+            $this->logError('Error al listar movimientos: ' . $e->getMessage());
+            Response::json(false, 'No se pudo obtener el listado de movimientos.', [], [], null, 500);
+        }
+    }
+
+    public function detalleMovimiento(): void
+    {
+        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+        $id = (int) ($_GET['id'] ?? 0);
+        if ($id <= 0) {
+            Response::json(false, 'Identificador de movimiento inválido.', [], [], null, 422);
+        }
+
+        try {
+            $repo = new MovimientoRepository();
+            $mov = $repo->buscarPorId($id, $empresaId);
+            if ($mov === null) {
+                Response::json(false, 'El movimiento solicitado no existe.', [], [], null, 404);
+            }
+            $aplicaciones = $repo->listarAplicacionesPorMovimiento($id, $empresaId);
+            Response::json(true, 'Detalle obtenido correctamente.', [
+                'movimiento'   => $mov,
+                'aplicaciones' => $aplicaciones,
+            ]);
+        } catch (Throwable $e) {
+            $this->logError('Error al obtener detalle de movimiento: ' . $e->getMessage());
+            Response::json(false, 'No se pudo obtener el detalle del movimiento.', [], [], null, 500);
+        }
+    }
+
+    public function registrarMovimiento(): void
+    {
+        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+        $sucursalId = (int) ($_SESSION['sucursal_id'] ?? 1);
+        $usuarioId = (int) ($_SESSION['user_id'] ?? 0);
+
+        $val = (new MovimientoValidator())->validarManual($_POST);
+        if (!$val['ok']) {
+            Response::json(false, 'Revisa los campos del movimiento.', [], $val['errors'], null, 422);
+        }
+
+        try {
+            $res = (new TesoreriaService())->registrarMovimientoManual($empresaId, $sucursalId, $usuarioId, $val['data']);
+            Response::json($res['ok'], $res['message'], $res['data'], $res['errors'], null, $res['ok'] ? 200 : 422);
+        } catch (Throwable $e) {
+            $this->logError('Error al registrar movimiento: ' . $e->getMessage());
+            Response::json(false, 'Ocurrió un error al registrar el movimiento.', [], [], null, 500);
+        }
+    }
+
+    public function anularMovimiento(): void
+    {
+        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+        $usuarioId = (int) ($_SESSION['user_id'] ?? 0);
+
+        $val = (new MovimientoValidator())->validarAnulacion($_POST);
+        if (!$val['ok']) {
+            Response::json(false, 'Debes indicar un motivo de anulación válido.', [], $val['errors'], null, 422);
+        }
+
+        try {
+            $res = (new TesoreriaService())->anularMovimiento(
+                $empresaId,
+                $usuarioId,
+                (int) $val['data']['id'],
+                (string) $val['data']['motivo']
+            );
+            Response::json($res['ok'], $res['message'], $res['data'], [], null, $res['ok'] ? 200 : 422);
+        } catch (Throwable $e) {
+            $this->logError('Error al anular movimiento: ' . $e->getMessage());
+            Response::json(false, 'Ocurrió un error al anular el movimiento.', [], [], null, 500);
+        }
+    }
+
+    public function cxc(): void
+    {
+        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+        $cuentaRepo = new CuentaRepository();
+
+        View::renderWithLayout('tesoreria/cxc', [
+            'pageTitle'   => 'Cuentas por Cobrar (Clientes)',
+            'breadcrumbs' => [
+                ['etiqueta' => 'Tesorería'],
+                ['etiqueta' => 'Cuentas por Cobrar'],
+            ],
+            'cuentas'     => $cuentaRepo->listarActivas($empresaId),
+            'pageStyles'  => ['/assets/css/almacen/almacen.css'],
+            'pageScripts' => ['/assets/js/tesoreria/cxc.js'],
+        ]);
+    }
+
+    public function listarCxc(): void
+    {
+        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+        $page = max(1, (int) ($_GET['page'] ?? 1));
+        $perPage = max(1, min(100, (int) ($_GET['per_page'] ?? 25)));
+        $filtros = [
+            'q'           => (string) ($_GET['q'] ?? ''),
+            'estado_pago' => (string) ($_GET['estado_pago'] ?? 'PENDIENTES'),
+            'tercero_id'  => (int) ($_GET['tercero_id'] ?? 0),
+        ];
+
+        try {
+            $res = (new MovimientoRepository())->listarCuentasPorCobrar($empresaId, $filtros, $page, $perPage);
+            Response::json(true, 'Cuentas por cobrar obtenidas.', [
+                'items' => $res['rows'],
+                'kpis'  => $res['kpis'],
+            ], [], $res['meta']);
+        } catch (Throwable $e) {
+            $this->logError('Error al listar CxC: ' . $e->getMessage());
+            Response::json(false, 'No se pudo obtener las cuentas por cobrar.', [], [], null, 500);
+        }
+    }
+
+    public function cobrarVenta(): void
+    {
+        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+        $sucursalId = (int) ($_SESSION['sucursal_id'] ?? 1);
+        $usuarioId = (int) ($_SESSION['user_id'] ?? 0);
+
+        $val = (new MovimientoValidator())->validarAplicacionDocumentos($_POST);
+        if (!$val['ok']) {
+            Response::json(false, 'Revisa los datos del cobro.', [], $val['errors'], null, 422);
+        }
+
+        try {
+            $res = (new TesoreriaService())->registrarCobroVentas($empresaId, $sucursalId, $usuarioId, $val['data']);
+            Response::json($res['ok'], $res['message'], $res['data'], $res['errors'], null, $res['ok'] ? 200 : 422);
+        } catch (Throwable $e) {
+            $this->logError('Error al registrar cobro: ' . $e->getMessage());
+            Response::json(false, 'Ocurrió un error al registrar el cobro.', [], [], null, 500);
+        }
+    }
+
+    public function cxp(): void
+    {
+        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+        $cuentaRepo = new CuentaRepository();
+
+        View::renderWithLayout('tesoreria/cxp', [
+            'pageTitle'   => 'Cuentas por Pagar (Proveedores)',
+            'breadcrumbs' => [
+                ['etiqueta' => 'Tesorería'],
+                ['etiqueta' => 'Cuentas por Pagar'],
+            ],
+            'cuentas'     => $cuentaRepo->listarActivas($empresaId),
+            'pageStyles'  => ['/assets/css/almacen/almacen.css'],
+            'pageScripts' => ['/assets/js/tesoreria/cxp.js'],
+        ]);
+    }
+
+    public function listarCxp(): void
+    {
+        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+        $page = max(1, (int) ($_GET['page'] ?? 1));
+        $perPage = max(1, min(100, (int) ($_GET['per_page'] ?? 25)));
+        $filtros = [
+            'q'           => (string) ($_GET['q'] ?? ''),
+            'estado_pago' => (string) ($_GET['estado_pago'] ?? 'PENDIENTES'),
+            'tercero_id'  => (int) ($_GET['tercero_id'] ?? 0),
+        ];
+
+        try {
+            $res = (new MovimientoRepository())->listarCuentasPorPagar($empresaId, $filtros, $page, $perPage);
+            Response::json(true, 'Cuentas por pagar obtenidas.', [
+                'items' => $res['rows'],
+                'kpis'  => $res['kpis'],
+            ], [], $res['meta']);
+        } catch (Throwable $e) {
+            $this->logError('Error al listar CxP: ' . $e->getMessage());
+            Response::json(false, 'No se pudo obtener las cuentas por pagar.', [], [], null, 500);
+        }
+    }
+
+    public function pagarCompra(): void
+    {
+        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+        $sucursalId = (int) ($_SESSION['sucursal_id'] ?? 1);
+        $usuarioId = (int) ($_SESSION['user_id'] ?? 0);
+
+        $val = (new MovimientoValidator())->validarAplicacionDocumentos($_POST);
+        if (!$val['ok']) {
+            Response::json(false, 'Revisa los datos del pago.', [], $val['errors'], null, 422);
+        }
+
+        try {
+            $res = (new TesoreriaService())->registrarPagoCompras($empresaId, $sucursalId, $usuarioId, $val['data']);
+            Response::json($res['ok'], $res['message'], $res['data'], $res['errors'], null, $res['ok'] ? 200 : 422);
+        } catch (Throwable $e) {
+            $this->logError('Error al registrar pago: ' . $e->getMessage());
+            Response::json(false, 'Ocurrió un error al registrar el pago.', [], [], null, 500);
+        }
+    }
+
+    private function guardarCuenta(bool $esEdicion): void
+    {
+        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+        $usuarioId = (int) ($_SESSION['user_id'] ?? 0);
+
+        $val = (new CuentaValidator())->validarGuardado($_POST, $esEdicion);
+        if (!$val['ok']) {
+            Response::json(false, 'Revisa los campos de la cuenta.', [], $val['errors'], null, 422);
+        }
+
+        try {
+            $res = (new CuentaService())->guardar($empresaId, $usuarioId, $val['data'], $esEdicion);
+            Response::json($res['ok'], $res['message'], $res['data'], $res['errors'], null, $res['ok'] ? 200 : 422);
+        } catch (Throwable $e) {
+            $this->logError('Error al guardar cuenta: ' . $e->getMessage());
+            Response::json(false, 'Ocurrió un error al guardar la cuenta.', [], [], null, 500);
+        }
+    }
+
+    private function logError(string $mensaje): void
+    {
+        $logDir = dirname(__DIR__, 3) . '/storage/logs';
+        if (!is_dir($logDir)) {
+            @mkdir($logDir, 0775, true);
+        }
+        @file_put_contents($logDir . '/app.log', '[' . date('Y-m-d H:i:s') . '] ' . $mensaje . PHP_EOL, FILE_APPEND);
+    }
+}

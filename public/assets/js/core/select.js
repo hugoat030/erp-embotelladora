@@ -66,7 +66,8 @@ export function createSearchSelect(selectEl, options = {}) {
         },
         onChange(val) {
             if (typeof onChange === 'function') {
-                onChange(String(val ?? ''));
+                const v = String(val ?? '');
+                onChange(v, instance.options?.[v] ?? null);
             }
         },
     };
@@ -121,7 +122,7 @@ export function createRemoteSelect(selectEl, options) {
         limit = 20,
         loadThrottle = 300,
         preload = 'focus',
-        dropdownParent = selectEl.closest('.modal') ? undefined : 'body',
+        dropdownParent = 'body',
         onChange = null,
     } = options;
     const resolvedWrapperClass = wrapperClass && String(wrapperClass).trim() !== ''
@@ -135,6 +136,7 @@ export function createRemoteSelect(selectEl, options) {
         maxOptions: limit,
         loadThrottle,
         preload,
+        openOnFocus: true,
         placeholder,
         shouldLoad: () => true,
         plugins: {
@@ -187,7 +189,8 @@ export function createRemoteSelect(selectEl, options) {
         },
         onChange(val) {
             if (typeof onChange === 'function') {
-                onChange(String(val ?? ''));
+                const v = String(val ?? '');
+                onChange(v, instance.options?.[v] ?? null);
             }
         },
     };

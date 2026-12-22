@@ -241,23 +241,19 @@ class CompraRepository extends BaseRepository
     {
         $like = sprintf('CMP-%s-%%', $anio);
         $stmt = $this->pdo->prepare(
-            'SELECT codigo_compra
+            "SELECT COALESCE(
+                MAX(CAST(SUBSTRING_INDEX(SUBSTRING_INDEX(codigo_compra, '__D', 1), '-', -1) AS UNSIGNED)),
+                0
+             )
              FROM compras
              WHERE empresa_id = :empresa_id
                AND codigo_compra LIKE :prefijo
-             ORDER BY id DESC
-             LIMIT 1
-             FOR UPDATE'
+             FOR UPDATE"
         );
         $stmt->execute(['empresa_id' => $empresaId, 'prefijo' => $like]);
-        $ultimo = $stmt->fetchColumn();
+        $maxSeq = (int) $stmt->fetchColumn();
 
-        $seq = 1;
-        if (is_string($ultimo) && preg_match('/-(\d+)$/', $ultimo, $m)) {
-            $seq = ((int) $m[1]) + 1;
-        }
-
-        return sprintf('CMP-%s-%06d', $anio, $seq);
+        return sprintf('CMP-%s-%06d', $anio, $maxSeq + 1);
     }
 
     /**

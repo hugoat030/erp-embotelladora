@@ -333,14 +333,11 @@ if (rootEl) {
         const itemSelect = createRemoteSelect(selItem, {
             endpoint: `${baseUrl}/almacen/items/buscar?solo_vendibles=1`,
             placeholder: 'Buscar SKU o ítem vendible...',
-            minLength: 0,
-            mapResult: (d) => (d.items ?? []).map((it) => ({
-                value: String(it.id),
-                text: `${it.sku} — ${it.nombre}`,
-                ...it,
-            })),
-            onChange: (val, opt) => {
+            wrapperClass: 'erp-ts-modal-sm',
+            dropdownParent: 'body',
+            onChange: (val, optParam) => {
                 isDirty = true;
+                const opt = optParam || itemSelect?.options?.[val] || null;
                 if (!val || !opt) {
                     tr.dataset.unidadBaseAbrev = 'und';
                     tr.dataset.pesoUnitKg = '0';
@@ -348,7 +345,7 @@ if (rootEl) {
                     recalcularTotales();
                     return;
                 }
-                tr.dataset.unidadBaseAbrev = opt.unidad_base_abrev || 'und';
+                tr.dataset.unidadBaseAbrev = opt.unidad_abrev || opt.unidad_base_abrev || 'und';
                 tr.dataset.pesoUnitKg = String(opt.peso_unitario_kg ?? 0);
                 poblarUnidadesLinea(tr, opt);
                 if (inpPrecio && Number(inpPrecio.value || 0) === 0 && Number(opt.precio_referencial || 0) > 0) {
@@ -387,12 +384,11 @@ if (rootEl) {
         if (prefill?.item_id && prefill?.sku) {
             try {
                 const resItem = await apiFetch(`${baseUrl}/almacen/items/buscar?solo_vendibles=1&q=${encodeURIComponent(prefill.sku)}&limit=10`, { method: 'GET' });
-                const found = (resItem.data?.items ?? []).find((it) => Number(it.id) === Number(prefill.item_id));
+                const found = (resItem.data?.items ?? []).find((it) => Number(it.value ?? it.id) === Number(prefill.item_id));
                 if (found && itemSelect) {
-                    const optObj = { value: String(found.id), text: `${found.sku} — ${found.nombre}`, ...found };
-                    itemSelect.addOption(optObj);
-                    itemSelect.setValue(String(found.id), true);
-                    tr.dataset.unidadBaseAbrev = found.unidad_base_abrev || 'und';
+                    itemSelect.addOption(found);
+                    itemSelect.setValue(String(found.value), true);
+                    tr.dataset.unidadBaseAbrev = found.unidad_abrev || found.unidad_base_abrev || 'und';
                     tr.dataset.pesoUnitKg = String(found.peso_unitario_kg ?? prefill.peso_unitario_kg ?? 0);
                     poblarUnidadesLinea(tr, found, {
                         selectedItemUnidadId: prefill.item_unidad_id ?? null,
@@ -420,23 +416,14 @@ if (rootEl) {
     const clienteFilterSelect = createRemoteSelect(filterCliente, {
         endpoint: `${baseUrl}/directorio/terceros/buscar?rol=CLIENTE`,
         placeholder: 'Todos los clientes',
-        minLength: 0,
-        mapResult: (d) => (d.items ?? []).map((t) => ({
-            value: String(t.id),
-            text: `${t.numero_documento || ''} — ${t.nombre_completo}`,
-        })),
+        wrapperClass: 'erp-ts-filter-wide',
         onChange: () => tableCtrl?.reload(),
     });
 
     const clienteModalSelect = createRemoteSelect(selectCliente, {
         endpoint: `${baseUrl}/directorio/terceros/buscar?rol=CLIENTE`,
         placeholder: 'Buscar cliente por RUC, DNI o nombre...',
-        minLength: 0,
-        dropdownParent: modalEl,
-        mapResult: (d) => (d.items ?? []).map((t) => ({
-            value: String(t.id),
-            text: `${t.numero_documento || ''} — ${t.nombre_completo}`,
-        })),
+        dropdownParent: 'body',
         onChange: () => { isDirty = true; },
     });
 
@@ -812,7 +799,11 @@ if (rootEl) {
             document.getElementById('vnt_observaciones').value = v.observaciones || '';
 
             if (clienteModalSelect && v.tercero_id) {
-                const cliOpt = { value: String(v.tercero_id), text: `${v.cliente_documento || ''} — ${v.cliente_nombre}` };
+                const cliOpt = {
+                    value: String(v.tercero_id),
+                    label: v.cliente_nombre,
+                    sublabel: v.cliente_documento || '',
+                };
                 clienteModalSelect.addOption(cliOpt);
                 clienteModalSelect.setValue(String(v.tercero_id), true);
             }

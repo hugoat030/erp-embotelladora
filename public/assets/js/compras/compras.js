@@ -303,7 +303,7 @@ if (rootEl) {
             endpoint: `${baseUrl}/almacen/items/buscar?solo_comprables=1`,
             placeholder: 'Buscar SKU o ítem comprable...',
             wrapperClass: 'erp-ts-modal-sm',
-            dropdownParent: modalEl,
+            dropdownParent: 'body',
             onChange: (val) => {
                 isDirty = true;
                 const opt = ts?.options?.[val] || null;
@@ -384,7 +384,7 @@ if (rootEl) {
         endpoint: `${baseUrl}/directorio/terceros/buscar?rol=PROVEEDOR`,
         placeholder: 'Buscar proveedor por RUC o nombre...',
         wrapperClass: 'erp-ts-modal-single',
-        dropdownParent: modalEl,
+        dropdownParent: 'body',
         onChange: () => { isDirty = true; },
     });
 

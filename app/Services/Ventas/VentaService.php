@@ -563,6 +563,22 @@ class VentaService
             }
 
             $this->repository->marcarConfirmada($ventaId, $empresaId, $kardexDocId, $usuarioId);
+
+            if ((string) ($venta['estado_pago'] ?? 'PENDIENTE') === 'PAGADO' && (float) ($venta['monto_pagado'] ?? 0) > 0) {
+                $tesoreria = new \App\Services\Tesoreria\TesoreriaService($this->pdo, $this->auditLogger);
+                $tesoreria->registrarPagoRapidoDesdeDocumento(
+                    $empresaId,
+                    (int) $venta['sucursal_id'],
+                    $usuarioId,
+                    'VENTA',
+                    $ventaId,
+                    (string) ($venta['moneda'] ?? 'PEN'),
+                    (float) $venta['monto_pagado'],
+                    (int) $venta['tercero_id'],
+                    (string) $venta['codigo_venta']
+                );
+            }
+
             $this->pdo->commit();
         } catch (DomainException $e) {
             if ($this->pdo->inTransaction()) {
@@ -618,6 +634,18 @@ class VentaService
         }
         if ((string) $venta['estado'] !== 'CONFIRMADO') {
             return ['ok' => false, 'message' => 'Solo se pueden anular ventas en estado CONFIRMADO.', 'data' => []];
+        }
+        if ((float) ($venta['monto_pagado'] ?? 0) > 0) {
+            return [
+                'ok'      => false,
+                'message' => sprintf(
+                    'La venta %s tiene cobros activos registrados (%s %s). Anula primero el cobro en Tesorería antes de anular la venta.',
+                    (string) $venta['codigo_venta'],
+                    (string) ($venta['moneda'] ?? 'PEN'),
+                    number_format((float) $venta['monto_pagado'], 2)
+                ),
+                'data'    => [],
+            ];
         }
 
         $detalles = $this->repository->listarDetalles($ventaId, $empresaId);

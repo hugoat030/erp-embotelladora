@@ -174,6 +174,39 @@ class SidebarService
                 ],
             ],
             [
+                'titulo' => 'TESORERÍA',
+                'items'  => [
+                    [
+                        'etiqueta'       => 'Cajas y Bancos',
+                        'ruta'           => '/tesoreria/cuentas',
+                        'icono'          => 'bancos',
+                        'permiso'        => 'tesoreria.cuentas.ver',
+                        'cargos_defecto' => ['ADMIN'],
+                    ],
+                    [
+                        'etiqueta'       => 'Movimientos',
+                        'ruta'           => '/tesoreria/movimientos',
+                        'icono'          => 'billetera',
+                        'permiso'        => 'tesoreria.movimientos.ver',
+                        'cargos_defecto' => ['ADMIN'],
+                    ],
+                    [
+                        'etiqueta'       => 'Cuentas por Cobrar',
+                        'ruta'           => '/tesoreria/cxc',
+                        'icono'          => 'cxc',
+                        'permiso'        => 'tesoreria.cxc.ver',
+                        'cargos_defecto' => ['ADMIN'],
+                    ],
+                    [
+                        'etiqueta'       => 'Cuentas por Pagar',
+                        'ruta'           => '/tesoreria/cxp',
+                        'icono'          => 'cxp',
+                        'permiso'        => 'tesoreria.cxp.ver',
+                        'cargos_defecto' => ['ADMIN'],
+                    ],
+                ],
+            ],
+            [
                 'titulo' => 'DIRECTORIO',
                 'items'  => [
                     [

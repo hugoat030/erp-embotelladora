@@ -493,6 +493,22 @@ class CompraService
                 throw new DomainException('La compra ya fue procesada por otro usuario.');
             }
             $this->repository->marcarConfirmada($compraId, $empresaId, $kardexDocId, $usuarioId);
+
+            if ((string) ($compra['estado_pago'] ?? 'PENDIENTE') === 'PAGADO' && (float) ($compra['monto_pagado'] ?? 0) > 0) {
+                $tesoreria = new \App\Services\Tesoreria\TesoreriaService($this->pdo, $this->auditLogger);
+                $tesoreria->registrarPagoRapidoDesdeDocumento(
+                    $empresaId,
+                    (int) $compra['sucursal_id'],
+                    $usuarioId,
+                    'COMPRA',
+                    $compraId,
+                    (string) ($compra['moneda'] ?? 'PEN'),
+                    (float) $compra['monto_pagado'],
+                    (int) $compra['tercero_id'],
+                    (string) $compra['codigo_compra']
+                );
+            }
+
             $this->pdo->commit();
         } catch (DomainException $e) {
             if ($this->pdo->inTransaction()) {
@@ -549,6 +565,18 @@ class CompraService
         }
         if ((string) $compra['estado'] !== 'CONFIRMADO') {
             return ['ok' => false, 'message' => 'Solo se pueden anular compras en estado CONFIRMADO.', 'data' => []];
+        }
+        if ((float) ($compra['monto_pagado'] ?? 0) > 0) {
+            return [
+                'ok'      => false,
+                'message' => sprintf(
+                    'La compra %s tiene pagos activos registrados (%s %s). Anula primero el pago en Tesorería antes de anular la compra.',
+                    (string) $compra['codigo_compra'],
+                    (string) ($compra['moneda'] ?? 'PEN'),
+                    number_format((float) $compra['monto_pagado'], 2)
+                ),
+                'data'    => [],
+            ];
         }
 
         $kardexDocId = $compra['kardex_documento_id'] !== null ? (int) $compra['kardex_documento_id'] : null;

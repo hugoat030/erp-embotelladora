@@ -1,0 +1,206 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Validators\Tesoreria;
+
+class MovimientoValidator
+{
+    private const METODOS = ['EFECTIVO', 'TRANSFERENCIA', 'YAPE_PLIN', 'DEPOSITO', 'TARJETA', 'CHEQUE'];
+
+    /**
+     * @param array<string, mixed> $input
+     * @return array{ok: bool, errors: array<string, string>, data: array<string, mixed>}
+     */
+    public function validarManual(array $input): array
+    {
+        $errors = [];
+
+        $tipo = strtoupper(trim((string) ($input['tipo_movimiento'] ?? '')));
+        if (!in_array($tipo, ['INGRESO', 'EGRESO', 'TRANSFERENCIA_INTERNA'], true)) {
+            $errors['tipo_movimiento'] = 'Tipo de movimiento inválido.';
+        }
+
+        $cuentaId = (int) ($input['cuenta_id'] ?? 0);
+        if ($cuentaId <= 0) {
+            $errors['cuenta_id'] = 'Debes seleccionar la cuenta de origen.';
+        }
+
+        $cuentaDestinoId = (int) ($input['cuenta_destino_id'] ?? 0);
+        if ($tipo === 'TRANSFERENCIA_INTERNA') {
+            if ($cuentaDestinoId <= 0) {
+                $errors['cuenta_destino_id'] = 'Debes seleccionar la cuenta destino.';
+            } elseif ($cuentaDestinoId === $cuentaId) {
+                $errors['cuenta_destino_id'] = 'La cuenta destino debe ser distinta a la de origen.';
+            }
+        } else {
+            $cuentaDestinoId = 0;
+        }
+
+        $conceptoId = (int) ($input['concepto_id'] ?? 0);
+        if ($tipo !== 'TRANSFERENCIA_INTERNA' && $conceptoId <= 0) {
+            $errors['concepto_id'] = 'Debes seleccionar un concepto.';
+        }
+
+        $metodo = strtoupper(trim((string) ($input['metodo_pago'] ?? 'EFECTIVO')));
+        if (!in_array($metodo, self::METODOS, true)) {
+            $errors['metodo_pago'] = 'Método de pago inválido.';
+        }
+
+        $monto = round((float) ($input['monto'] ?? 0), 2);
+        if ($monto <= 0) {
+            $errors['monto'] = 'El monto debe ser mayor a 0.00.';
+        }
+
+        $fecha = trim((string) ($input['fecha_movimiento'] ?? ''));
+        if ($fecha === '') {
+            $fecha = date('Y-m-d H:i:s');
+        } elseif (preg_match('/^\d{4}-\d{2}-\d{2}$/', $fecha)) {
+            $fecha .= ' ' . date('H:i:s');
+        } elseif (preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/', $fecha)) {
+            $fecha = str_replace('T', ' ', $fecha) . ':00';
+        } elseif (!preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2})?$/', $fecha)) {
+            $errors['fecha_movimiento'] = 'Formato de fecha y hora inválido.';
+        } elseif (strlen($fecha) === 16) {
+            $fecha .= ':00';
+        }
+
+        $terceroRaw = $input['tercero_id'] ?? null;
+        $terceroId = ($terceroRaw === null || $terceroRaw === '' || $terceroRaw === '0') ? null : (int) $terceroRaw;
+
+        $numOp = trim((string) ($input['numero_operacion'] ?? ''));
+        if (mb_strlen($numOp) > 60) {
+            $errors['numero_operacion'] = 'El número de operación no puede exceder 60 caracteres.';
+        }
+
+        $obs = trim((string) ($input['observaciones'] ?? ''));
+
+        return [
+            'ok'     => empty($errors),
+            'errors' => $errors,
+            'data'   => [
+                'tipo_movimiento'   => $tipo,
+                'cuenta_id'         => $cuentaId,
+                'cuenta_destino_id' => $cuentaDestinoId > 0 ? $cuentaDestinoId : null,
+                'concepto_id'       => $conceptoId,
+                'tercero_id'        => $terceroId,
+                'metodo_pago'       => $metodo,
+                'monto'             => $monto,
+                'fecha_movimiento'  => $fecha,
+                'numero_operacion'  => $numOp !== '' ? $numOp : null,
+                'observaciones'     => $obs !== '' ? $obs : null,
+            ],
+        ];
+    }
+
+    /**
+     * Valida el registro de cobro (CxC Ventas) o pago (CxP Compras) sobre uno o varios documentos.
+     *
+     * @param array<string, mixed> $input
+     * @return array{ok: bool, errors: array<string, string>, data: array<string, mixed>}
+     */
+    public function validarAplicacionDocumentos(array $input): array
+    {
+        $errors = [];
+
+        $cuentaId = (int) ($input['cuenta_id'] ?? 0);
+        if ($cuentaId <= 0) {
+            $errors['cuenta_id'] = 'Debes seleccionar la caja o cuenta bancaria.';
+        }
+
+        $metodo = strtoupper(trim((string) ($input['metodo_pago'] ?? 'EFECTIVO')));
+        if (!in_array($metodo, self::METODOS, true)) {
+            $errors['metodo_pago'] = 'Método de pago inválido.';
+        }
+
+        $fecha = trim((string) ($input['fecha_movimiento'] ?? ''));
+        if ($fecha === '') {
+            $fecha = date('Y-m-d H:i:s');
+        } elseif (preg_match('/^\d{4}-\d{2}-\d{2}$/', $fecha)) {
+            $fecha .= ' ' . date('H:i:s');
+        } elseif (preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/', $fecha)) {
+            $fecha = str_replace('T', ' ', $fecha) . ':00';
+        } elseif (!preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2})?$/', $fecha)) {
+            $errors['fecha_movimiento'] = 'Formato de fecha y hora inválido.';
+        } elseif (strlen($fecha) === 16) {
+            $fecha .= ':00';
+        }
+
+        $numOp = trim((string) ($input['numero_operacion'] ?? ''));
+        if (mb_strlen($numOp) > 60) {
+            $errors['numero_operacion'] = 'El número de operación no puede exceder 60 caracteres.';
+        }
+
+        $itemsRaw = $input['aplicaciones'] ?? [];
+        if (is_string($itemsRaw)) {
+            $decoded = json_decode($itemsRaw, true);
+            $itemsRaw = is_array($decoded) ? $decoded : [];
+        }
+
+        $aplicaciones = [];
+        if (!is_array($itemsRaw) || empty($itemsRaw)) {
+            $errors['aplicaciones'] = 'Debes incluir al menos un documento con monto a aplicar.';
+        } else {
+            foreach ($itemsRaw as $idx => $item) {
+                if (!is_array($item)) {
+                    continue;
+                }
+                $docId = (int) ($item['documento_id'] ?? 0);
+                $monto = round((float) ($item['monto'] ?? 0), 2);
+                if ($docId <= 0 || $monto <= 0) {
+                    $errors['aplicaciones'] = 'Todos los documentos seleccionados deben tener un monto mayor a 0.00.';
+                    break;
+                }
+                $aplicaciones[] = [
+                    'documento_id' => $docId,
+                    'monto'        => $monto,
+                ];
+            }
+            if (empty($aplicaciones)) {
+                $errors['aplicaciones'] = 'Debes incluir al menos un documento válido.';
+            }
+        }
+
+        $obs = trim((string) ($input['observaciones'] ?? ''));
+
+        return [
+            'ok'     => empty($errors),
+            'errors' => $errors,
+            'data'   => [
+                'cuenta_id'        => $cuentaId,
+                'metodo_pago'      => $metodo,
+                'fecha_movimiento' => $fecha,
+                'numero_operacion' => $numOp !== '' ? $numOp : null,
+                'observaciones'    => $obs !== '' ? $obs : null,
+                'aplicaciones'     => $aplicaciones,
+            ],
+        ];
+    }
+
+    public function validarAnulacion(array $input): array
+    {
+        $errors = [];
+        $id = (int) ($input['id'] ?? 0);
+        if ($id <= 0) {
+            $errors['id'] = 'Identificador de movimiento inválido.';
+        }
+
+        $motivo = trim((string) ($input['motivo'] ?? ''));
+        if ($motivo === '') {
+            $errors['motivo'] = 'El motivo de anulación es obligatorio.';
+        } elseif (mb_strlen($motivo) < 5) {
+            $errors['motivo'] = 'El motivo debe tener al menos 5 caracteres.';
+        } elseif (mb_strlen($motivo) > 255) {
+            $errors['motivo'] = 'El motivo no puede exceder 255 caracteres.';
+        }
+
+        return [
+            'ok'     => empty($errors),
+            'errors' => $errors,
+            'data'   => [
+                'id'     => $id,
+                'motivo' => $motivo,
+            ],
+        ];
+    }
+}
