@@ -161,6 +161,18 @@ class SidebarService
                     ],
                 ],
             ],
+                        [
+                'titulo' => 'VENTAS',
+                'items'  => [
+                    [
+                        'etiqueta'       => 'Ventas',
+                        'ruta'           => '/ventas',
+                        'icono'          => 'ventas',
+                        'permiso'        => 'ventas.ordenes.ver',
+                        'cargos_defecto' => ['ADMIN'],
+                    ],
+                ],
+            ],
             [
                 'titulo' => 'DIRECTORIO',
                 'items'  => [

@@ -1,0 +1,170 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Validators\Ventas;
+
+class VentaValidator
+{
+    /**
+     * @param array<string, mixed> $input
+     * @return array{ok: bool, errors: array<string, string>, data: array<string, mixed>}
+     */
+    public function validarGuardado(array $input, bool $esEdicion): array
+    {
+        $errors = [];
+
+        $id = (int) ($input['id'] ?? 0);
+        if ($esEdicion && $id <= 0) {
+            $errors['id'] = 'Identificador de venta inválido.';
+        }
+
+        $terceroId = (int) ($input['tercero_id'] ?? 0);
+        if ($terceroId <= 0) {
+            $errors['tercero_id'] = 'Debes seleccionar un cliente.';
+        }
+
+        $almacenOrigenRaw = $input['almacen_origen_id'] ?? null;
+        $almacenOrigenId = ($almacenOrigenRaw === null || $almacenOrigenRaw === '' || $almacenOrigenRaw === '0')
+            ? null
+            : (int) $almacenOrigenRaw;
+        if ($almacenOrigenId !== null && $almacenOrigenId <= 0) {
+            $errors['almacen_origen_id'] = 'Almacén origen inválido.';
+        }
+
+        $tipoComprobante = strtoupper(trim((string) ($input['tipo_comprobante'] ?? 'NOTA_VENTA')));
+        if (!in_array($tipoComprobante, ['FACTURA', 'BOLETA', 'GUIA_REMISION', 'NOTA_VENTA'], true)) {
+            $errors['tipo_comprobante'] = 'Tipo de comprobante inválido.';
+        }
+
+        $serie = strtoupper(trim((string) ($input['serie_comprobante'] ?? '')));
+        if (mb_strlen($serie) > 10) {
+            $errors['serie_comprobante'] = 'La serie no puede exceder 10 caracteres.';
+        }
+
+        $numero = trim((string) ($input['numero_comprobante'] ?? ''));
+        if (mb_strlen($numero) > 20) {
+            $errors['numero_comprobante'] = 'El número no puede exceder 20 caracteres.';
+        }
+
+        $fechaEmision = trim((string) ($input['fecha_emision'] ?? ''));
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $fechaEmision)) {
+            $errors['fecha_emision'] = 'La fecha de emisión es obligatoria (YYYY-MM-DD).';
+        }
+
+        $fechaVenc = trim((string) ($input['fecha_vencimiento'] ?? ''));
+        if ($fechaVenc !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $fechaVenc)) {
+            $errors['fecha_vencimiento'] = 'Fecha de vencimiento inválida.';
+        }
+
+        $condicionPago = strtoupper(trim((string) ($input['condicion_pago'] ?? 'CONTADO')));
+        if (!in_array($condicionPago, ['CONTADO', 'CREDITO'], true)) {
+            $errors['condicion_pago'] = 'Condición de pago inválida.';
+        }
+
+        $moneda = strtoupper(trim((string) ($input['moneda'] ?? 'PEN')));
+        if (!in_array($moneda, ['PEN', 'USD'], true)) {
+            $errors['moneda'] = 'Moneda inválida (solo PEN o USD).';
+        }
+
+        $tcRaw = $input['tipo_cambio_snapshot'] ?? ($moneda === 'PEN' ? 1 : 0);
+        $tc = is_numeric($tcRaw) ? (float) $tcRaw : 0.0;
+        if ($moneda === 'USD' && $tc <= 0) {
+            $errors['tipo_cambio_snapshot'] = 'Ingresa un tipo de cambio válido mayor a 0 para USD.';
+        }
+        if ($moneda === 'PEN') {
+            $tc = 1.0;
+        }
+
+        $modoIgv = strtoupper(trim((string) ($input['modo_igv'] ?? 'INCLUYE_IGV')));
+        if (!in_array($modoIgv, ['INCLUYE_IGV', 'MAS_IGV', 'EXONERADO'], true)) {
+            $errors['modo_igv'] = 'Modo de IGV inválido.';
+        }
+
+        $observaciones = trim((string) ($input['observaciones'] ?? ''));
+        if (mb_strlen($observaciones) > 1000) {
+            $errors['observaciones'] = 'Las observaciones no pueden exceder 1000 caracteres.';
+        }
+
+        $origen = strtoupper(trim((string) ($input['origen'] ?? 'MANUAL')));
+        if (!in_array($origen, ['MANUAL', 'IA_VOZ', 'IA_IMAGEN', 'IA_CHAT', 'SISTEMA'], true)) {
+            $origen = 'MANUAL';
+        }
+
+        $lineasInput = $input['lineas'] ?? [];
+        if (is_string($lineasInput)) {
+            $decoded = json_decode($lineasInput, true);
+            $lineasInput = is_array($decoded) ? $decoded : [];
+        }
+
+        $lineas = [];
+        if (!is_array($lineasInput) || empty($lineasInput)) {
+            $errors['lineas'] = 'Agrega al menos un ítem al detalle de la venta.';
+        } else {
+            foreach ($lineasInput as $i => $ln) {
+                if (!is_array($ln)) {
+                    $errors['lineas'] = 'Formato de detalle inválido.';
+                    break;
+                }
+                $itemId = (int) ($ln['item_id'] ?? 0);
+                $unidadId = (int) ($ln['unidad_id'] ?? 0);
+                $itemUnidadIdRaw = $ln['item_unidad_id'] ?? null;
+                $itemUnidadId = ($itemUnidadIdRaw === null || $itemUnidadIdRaw === '' || $itemUnidadIdRaw === '0')
+                    ? null
+                    : (int) $itemUnidadIdRaw;
+
+                $cantidad = is_numeric($ln['cantidad'] ?? null) ? (float) $ln['cantidad'] : 0.0;
+                $precioUnit = is_numeric($ln['precio_unitario'] ?? null) ? (float) $ln['precio_unitario'] : -1.0;
+
+                if ($itemId <= 0) {
+                    $errors['lineas'] = sprintf('Línea %d: selecciona un ítem válido.', $i + 1);
+                    break;
+                }
+                if ($unidadId <= 0 && $itemUnidadId === null) {
+                    $errors['lineas'] = sprintf('Línea %d: selecciona una unidad de medida.', $i + 1);
+                    break;
+                }
+                if ($cantidad <= 0) {
+                    $errors['lineas'] = sprintf('Línea %d: la cantidad debe ser mayor a 0.', $i + 1);
+                    break;
+                }
+                if ($precioUnit < 0) {
+                    $errors['lineas'] = sprintf('Línea %d: el precio unitario no puede ser negativo.', $i + 1);
+                    break;
+                }
+
+                $lote = trim((string) ($ln['lote_codigo'] ?? ''));
+                $lineas[] = [
+                    'item_id'         => $itemId,
+                    'unidad_id'       => $unidadId,
+                    'item_unidad_id'  => $itemUnidadId,
+                    'cantidad'        => $cantidad,
+                    'precio_unitario' => $precioUnit,
+                    'lote_codigo'     => $lote !== '' ? $lote : null,
+                ];
+            }
+        }
+
+        return [
+            'ok'     => empty($errors),
+            'errors' => $errors,
+            'data'   => [
+                'id'                   => $id,
+                'tercero_id'           => $terceroId,
+                'almacen_origen_id'    => $almacenOrigenId,
+                'tipo_comprobante'     => $tipoComprobante,
+                'serie_comprobante'    => $serie !== '' ? $serie : null,
+                'numero_comprobante'   => $numero !== '' ? $numero : null,
+                'fecha_emision'        => $fechaEmision,
+                'fecha_vencimiento'    => $fechaVenc !== '' ? $fechaVenc : null,
+                'condicion_pago'       => $condicionPago,
+                'moneda'               => $moneda,
+                'tipo_cambio_snapshot' => $tc,
+                'modo_igv'             => $modoIgv,
+                'observaciones'        => $observaciones !== '' ? $observaciones : null,
+                'origen'               => $origen,
+                'lineas'               => $lineas,
+            ],
+        ];
+    }
+}
