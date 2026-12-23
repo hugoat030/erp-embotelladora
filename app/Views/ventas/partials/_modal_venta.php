@@ -24,6 +24,22 @@ $modosIgv = isset($modosIgv) && is_array($modosIgv) ? $modosIgv : [];
 
             <div class="modal-body">
                 <input type="hidden" id="vnt_id" name="id" value="">
+                <input type="hidden" id="vnt_tipo_comprobante" name="tipo_comprobante" value="NOTA_VENTA">
+                <input type="hidden" id="vnt_condicion_pago" name="condicion_pago" value="CONTADO">
+
+                <?php if (isset($tienePermiso) && (bool) $tienePermiso('ventas.proformas.gestionar')): ?>
+                    <div class="mb-3">
+                        <div class="btn-group w-100" role="group" aria-label="Tipo de documento">
+                            <input type="radio" class="btn-check" name="estado_objetivo" id="vnt_doc_venta" value="BORRADOR" checked>
+                            <label class="btn btn-outline-primary fw-semibold" for="vnt_doc_venta">Venta</label>
+
+                            <input type="radio" class="btn-check" name="estado_objetivo" id="vnt_doc_proforma" value="PROFORMA">
+                            <label class="btn btn-outline-info fw-semibold" for="vnt_doc_proforma">Proforma / Cotización</label>
+                        </div>
+                    </div>
+                <?php else: ?>
+                    <input type="hidden" name="estado_objetivo" value="BORRADOR">
+                <?php endif; ?>
 
                 <div class="row g-3 mb-3">
                     <div class="col-12 col-md-5">
@@ -57,52 +73,13 @@ $modosIgv = isset($modosIgv) && is_array($modosIgv) ? $modosIgv : [];
                         <div class="invalid-feedback" data-error-for="fecha_emision"></div>
                     </div>
 
-                    <div class="col-6 col-md-3">
-                        <label for="vnt_tipo_comprobante" class="form-label small fw-semibold">Comprobante</label>
-                        <select class="form-select" id="vnt_tipo_comprobante" name="tipo_comprobante">
-                            <?php foreach ($tiposComprobante as $cod => $etq): ?>
-                                <option value="<?= htmlspecialchars($cod, ENT_QUOTES, 'UTF-8') ?>" <?= $cod === 'NOTA_VENTA' ? 'selected' : '' ?>>
-                                    <?= htmlspecialchars($etq, ENT_QUOTES, 'UTF-8') ?>
-                                </option>
-                            <?php endforeach; ?>
-                        </select>
-                        <div class="invalid-feedback" data-error-for="tipo_comprobante"></div>
-                    </div>
-
-                    <div class="col-3 col-md-2">
-                        <label for="vnt_serie" class="form-label small fw-semibold">Serie</label>
-                        <input type="text" class="form-control erp-mono text-uppercase" id="vnt_serie" name="serie_comprobante" maxlength="10" placeholder="B001">
-                        <div class="invalid-feedback" data-error-for="serie_comprobante"></div>
-                    </div>
-
-                    <div class="col-3 col-md-2">
-                        <label for="vnt_numero" class="form-label small fw-semibold">Número</label>
-                        <input type="text" class="form-control erp-mono text-uppercase" id="vnt_numero" name="numero_comprobante" maxlength="20" placeholder="000142">
-                        <div class="invalid-feedback" data-error-for="numero_comprobante"></div>
-                    </div>
-
-                    <div class="col-6 col-md-2">
-                        <label for="vnt_condicion_pago" class="form-label small fw-semibold">Condición</label>
-                        <select class="form-select" id="vnt_condicion_pago" name="condicion_pago">
-                            <option value="CONTADO">Contado</option>
-                            <option value="CREDITO">Crédito</option>
-                        </select>
-                        <div class="invalid-feedback" data-error-for="condicion_pago"></div>
-                        <?php if (isset($tienePermiso) && (bool) $tienePermiso('tesoreria.pagos.rapido')): ?>
-                            <div class="form-check form-switch mt-1" id="vntMarcarPagadoWrap">
-                                <input class="form-check-input" type="checkbox" id="vnt_marcar_pagado" name="marcar_pagado" value="1">
-                                <label class="form-check-label small" for="vnt_marcar_pagado">Marcar pagado ahora</label>
-                            </div>
-                        <?php endif; ?>
-                    </div>
-
-                    <div class="col-6 col-md-3">
-                        <label for="vnt_fecha_vencimiento" class="form-label small fw-semibold">Vencimiento (opc.)</label>
+                    <div class="col-6 col-md-3 d-none" id="vntVigenciaWrap">
+                        <label for="vnt_fecha_vencimiento" class="form-label small fw-semibold">Vigencia (Proforma)</label>
                         <input type="date" class="form-control erp-mono" id="vnt_fecha_vencimiento" name="fecha_vencimiento">
                         <div class="invalid-feedback" data-error-for="fecha_vencimiento"></div>
                     </div>
 
-                    <div class="col-6 col-md-2">
+                    <div class="col-6 col-md-3">
                         <label for="vnt_moneda" class="form-label small fw-semibold">Moneda</label>
                         <select class="form-select" id="vnt_moneda" name="moneda">
                             <option value="PEN" selected>PEN (S/)</option>
@@ -111,9 +88,9 @@ $modosIgv = isset($modosIgv) && is_array($modosIgv) ? $modosIgv : [];
                         <div class="invalid-feedback" data-error-for="moneda"></div>
                     </div>
 
-                    <div class="col-6 col-md-2">
+                    <div class="col-6 col-md-2 d-none" id="vntTcWrap">
                         <label for="vnt_tc" class="form-label small fw-semibold">Tipo Cambio</label>
-                        <input type="number" step="0.0001" min="0.0001" class="form-control erp-mono" id="vnt_tc" name="tipo_cambio_snapshot" value="1.0000" readonly>
+                        <input type="number" step="0.0001" min="0.0001" class="form-control erp-mono" id="vnt_tc" name="tipo_cambio_snapshot" value="1.0000">
                         <div class="invalid-feedback" data-error-for="tipo_cambio_snapshot"></div>
                     </div>
 
@@ -129,21 +106,11 @@ $modosIgv = isset($modosIgv) && is_array($modosIgv) ? $modosIgv : [];
                         <div class="invalid-feedback" data-error-for="modo_igv"></div>
                     </div>
 
-                    <div class="col-12 col-md-4">
+                    <div class="col-12 col-md-5">
                         <label for="vnt_observaciones" class="form-label small fw-semibold">Observaciones</label>
                         <input type="text" class="form-control" id="vnt_observaciones" name="observaciones" maxlength="1000" placeholder="Notas de despacho o condiciones (opcional)">
                         <div class="invalid-feedback" data-error-for="observaciones"></div>
                     </div>
-
-                    <?php if (isset($tienePermiso) && (bool) $tienePermiso('ventas.proformas.gestionar')): ?>
-                        <div class="col-12 col-md-4">
-                            <label for="vnt_estado_objetivo" class="form-label small fw-semibold">Guardar documento como</label>
-                            <select class="form-select" id="vnt_estado_objetivo" name="estado_objetivo">
-                                <option value="BORRADOR" selected>Borrador de Venta</option>
-                                <option value="PROFORMA">Proforma / Cotización (+7 días vigencia)</option>
-                            </select>
-                        </div>
-                    <?php endif; ?>
                 </div>
 
                 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
@@ -197,7 +164,7 @@ $modosIgv = isset($modosIgv) && is_array($modosIgv) ? $modosIgv : [];
                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
                 <button type="submit" class="btn btn-primary d-inline-flex align-items-center gap-2" id="btnGuardarVenta">
                     <i class="<?= htmlspecialchars($icons['guardar'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
-                    <span>Guardar borrador</span>
+                    <span id="btnGuardarVentaText">Guardar borrador</span>
                 </button>
             </div>
         </form>

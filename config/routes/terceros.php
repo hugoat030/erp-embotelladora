@@ -43,6 +43,10 @@ return [
             'handler'    => [TerceroController::class, 'buscar'],
             'middleware' => $guardGet('directorio.terceros.ver'),
         ],
+        '/directorio/terceros/precios' => [
+            'handler'    => [TerceroController::class, 'listarPrecios'],
+            'middleware' => $guardGet('directorio.terceros.ver'),
+        ],
         '/directorio/empleados/ficha' => [
             'handler'    => [EmpleadoPerfilController::class, 'obtener'],
             'middleware' => $guardGet('directorio.ficha_empleado.ver'),

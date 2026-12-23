@@ -41,6 +41,7 @@ class VentaController
         $filtros = [
             'q'           => (string) ($_GET['q'] ?? ''),
             'estado'      => (string) ($_GET['estado'] ?? ''),
+            'tipo_doc'    => (string) ($_GET['tipo_doc'] ?? ''),
             'tercero_id'  => (int) ($_GET['tercero_id'] ?? 0),
             'fecha_desde' => (string) ($_GET['fecha_desde'] ?? ''),
             'fecha_hasta' => (string) ($_GET['fecha_hasta'] ?? ''),
@@ -159,30 +160,24 @@ class VentaController
         }
     }
 
-    public function pdf(): void
+    public function prevalidarProforma(): void
     {
         $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
         $usuarioId = (int) ($_SESSION['user_id'] ?? 0);
         $id = (int) ($_GET['id'] ?? 0);
-
         if ($id <= 0) {
-            http_response_code(422);
-            echo 'Identificador de venta inválido.';
-            return;
+            Response::json(false, 'Identificador de proforma inválido.', [], [], null, 422);
         }
 
         try {
-            $res = (new VentaService())->generarPdfVenta($id, $empresaId, $usuarioId);
+            $res = (new VentaService())->prevalidarConversionProforma($empresaId, $usuarioId, $id);
             if (!$res['ok']) {
-                http_response_code(404);
-                echo htmlspecialchars((string) ($res['message'] ?? 'No encontrado.'), ENT_QUOTES, 'UTF-8');
-                return;
+                Response::json(false, $res['message'], [], [], null, 422);
             }
-            $this->emitirDescarga((string) $res['content'], (string) $res['filename'], 'application/pdf', true);
+            Response::json(true, $res['message'], $res['data']);
         } catch (Throwable $e) {
-            $this->logError('Error al generar PDF de venta: ' . $e->getMessage());
-            http_response_code(500);
-            echo 'No se pudo generar el PDF de la venta.';
+            $this->logError('Error al prevalidar proforma: ' . $e->getMessage());
+            Response::json(false, 'No se pudo validar la proforma.', [], [], null, 500);
         }
     }
 
@@ -193,6 +188,7 @@ class VentaController
         $filtros = [
             'q'           => (string) ($_GET['q'] ?? ''),
             'estado'      => (string) ($_GET['estado'] ?? ''),
+            'tipo_doc'    => (string) ($_GET['tipo_doc'] ?? ''),
             'tercero_id'  => (int) ($_GET['tercero_id'] ?? 0),
             'fecha_desde' => (string) ($_GET['fecha_desde'] ?? ''),
             'fecha_hasta' => (string) ($_GET['fecha_hasta'] ?? ''),
@@ -210,28 +206,6 @@ class VentaController
             $this->logError('Error al exportar ventas Excel: ' . $e->getMessage());
             http_response_code(500);
             echo 'No se pudo exportar el listado de ventas.';
-        }
-    }
-
-    public function revalidarProforma(): void
-    {
-        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
-        $actorId = (int) ($_SESSION['user_id'] ?? 0);
-        $input = $this->obtenerPayload();
-        $val = (new VentaValidator())->validateId($input);
-        if (!$val['valid']) {
-            Response::json(false, $val['message'] ?? 'Proforma inválida.', [], $val['errors'], null, 422);
-        }
-
-        try {
-            $res = (new VentaService())->revalidarProforma($empresaId, $actorId, $val['data']['id']);
-            if (!$res['ok']) {
-                Response::json(false, $res['message'], [], [], null, 422);
-            }
-            Response::json(true, $res['message'], $res['data']);
-        } catch (Throwable $e) {
-            $this->logError('Error al revalidar proforma: ' . $e->getMessage());
-            Response::json(false, 'No se pudo revalidar la proforma.', [], [], null, 500);
         }
     }
 
@@ -260,7 +234,28 @@ class VentaController
 
     public function convertirProforma(): void
     {
-        $this->confirmar();
+        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+        $actorId = (int) ($_SESSION['user_id'] ?? 0);
+        $input = $this->obtenerPayload();
+        $val = (new VentaValidator())->validateId($input);
+        if (!$val['valid']) {
+            Response::json(false, $val['message'] ?? 'Proforma inválida.', [], $val['errors'], null, 422);
+        }
+        $modoPrecio = strtoupper(trim((string) ($input['modo_precio'] ?? 'MANTENER')));
+        if (!in_array($modoPrecio, ['MANTENER', 'ACTUALIZAR'], true)) {
+            $modoPrecio = 'MANTENER';
+        }
+
+        try {
+            $res = (new VentaService())->convertirProforma($empresaId, $actorId, $val['data']['id'], $modoPrecio);
+            if (!$res['ok']) {
+                Response::json(false, $res['message'], [], [], null, 422);
+            }
+            Response::json(true, $res['message'], $res['data']);
+        } catch (Throwable $e) {
+            $this->logError('Error al convertir proforma: ' . $e->getMessage());
+            Response::json(false, 'No se pudo convertir la proforma a venta.', [], [], null, 500);
+        }
     }
 
     public function imprimir(): void

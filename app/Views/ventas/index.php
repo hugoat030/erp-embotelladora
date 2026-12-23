@@ -22,6 +22,7 @@ $puedeVerAdj = isset($tienePermiso) ? (bool) $tienePermiso('adjuntos.documentos.
 $puedePagoRapido = isset($tienePermiso) ? (bool) $tienePermiso('tesoreria.pagos.rapido') : false;
 $puedeProformas = isset($tienePermiso) ? (bool) $tienePermiso('ventas.proformas.gestionar') : false;
 $puedeBonificar = isset($tienePermiso) ? (bool) $tienePermiso('ventas.ordenes.bonificar') : false;
+$puedeCobrarCxc = isset($tienePermiso) ? (bool) $tienePermiso('tesoreria.cxc.cobrar') : false;
 
 $permisosUi = [
     'crear'        => $puedeCrear,
@@ -34,6 +35,7 @@ $permisosUi = [
     'pago_rapido'  => $puedePagoRapido,
     'proformas'    => $puedeProformas,
     'bonificar'    => $puedeBonificar,
+    'cxc_cobrar'   => $puedeCobrarCxc,
 ];
 ?>
 
@@ -113,6 +115,17 @@ $permisosUi = [
     <div class="erp-table-card">
         <div class="erp-table-toolbar">
             <div class="erp-alm-filters">
+                <div class="btn-group btn-group-sm" role="group" aria-label="Filtro rápido de documentos" id="ventasQuickTipoGroup">
+                    <input type="radio" class="btn-check" name="ventasQuickTipo" id="vntQuickTodas" value="" checked>
+                    <label class="btn btn-outline-primary" for="vntQuickTodas">Todas</label>
+
+                    <input type="radio" class="btn-check" name="ventasQuickTipo" id="vntQuickVentas" value="VENTAS">
+                    <label class="btn btn-outline-primary" for="vntQuickVentas">Ventas</label>
+
+                    <input type="radio" class="btn-check" name="ventasQuickTipo" id="vntQuickProformas" value="PROFORMAS">
+                    <label class="btn btn-outline-primary" for="vntQuickProformas">Proformas</label>
+                </div>
+
                 <div class="input-group input-group-sm erp-alm-search">
                     <span class="input-group-text bg-white text-secondary">
                         <i class="<?= htmlspecialchars($icons['buscar'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>

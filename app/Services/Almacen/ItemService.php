@@ -198,6 +198,14 @@ class ItemService
         $filas = $this->repository->buscarParaSelector($empresaId, $q, $limit, $soloControlaStock, $soloRetornables, $soloComprables, $soloVendibles);
         $itemIds = array_map(static fn (array $r): int => (int) $r['id'], $filas);
         $convBatch = $this->repository->listarConversionesBatch($itemIds, $empresaId);
+        $preciosCliente = [];
+        if ($terceroId > 0 && !empty($itemIds)) {
+            try {
+                $preciosCliente = (new \App\Repositories\Terceros\TerceroPrecioRepository())->obtenerMapaPorItems($empresaId, $terceroId, $itemIds);
+            } catch (Throwable) {
+                $preciosCliente = [];
+            }
+        }
         $items = [];
 
         foreach ($filas as $row) {
@@ -231,6 +239,9 @@ class ItemService
                 ];
             }
 
+            $precioBase = (float) ($row['precio_referencial'] ?? 0);
+            $precioPactado = $preciosCliente[$itemId] ?? null;
+            $tieneTarifaCliente = $precioPactado !== null && $precioPactado > 0;
             $items[] = [
                 'value'                => (string) $itemId,
                 'label'                => sprintf('%s — %s', (string) $row['sku'], (string) $row['nombre']),
@@ -242,7 +253,10 @@ class ItemService
                 'controla_lote'        => (bool) $row['controla_lote'],
                 'es_envase_retornable' => (bool) $row['es_envase_retornable'],
                 'costo_referencial'    => (float) $row['costo_referencial'],
-                'precio_referencial'   => (float) ($row['precio_referencial'] ?? 0),
+                'precio_referencial'   => $precioBase,
+                'precio_pactado'       => $tieneTarifaCliente ? (float) $precioPactado : null,
+                'precio_aplicado'      => $tieneTarifaCliente ? (float) $precioPactado : $precioBase,
+                'origen_precio'        => $tieneTarifaCliente ? 'CLIENTE' : 'CATALOGO',
                 'peso_unitario_kg'     => $row['peso_unitario_kg'] !== null ? (float) $row['peso_unitario_kg'] : 0.0,
                 'unidades'             => $unidadesList,
             ];

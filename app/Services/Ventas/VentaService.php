@@ -14,8 +14,6 @@ use App\Services\Almacen\EnvaseRetornableService;
 use App\Services\Almacen\KardexService;
 use App\Services\Seguridad\AuditLogger;
 use DomainException;
-use Dompdf\Dompdf;
-use Dompdf\Options;
 use PDO;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
@@ -340,15 +338,12 @@ class VentaService
 
         $igvPct = (string) $data['modo_igv'] === 'EXONERADO' ? '0.00' : '18.00';
         $totalPen = round($preparado['total'] * $tcSnapshot, 2);
-        $pagadoRapido = $estadoObjetivo !== 'PROFORMA'
-            && ((string) $data['condicion_pago']) === 'CONTADO'
-            && !empty($data['marcar_pagado'])
-            && !empty($data['puede_pago_rapido']);
-        $estadoPago = $pagadoRapido ? 'PAGADO' : 'PENDIENTE';
-        $montoPagado = $pagadoRapido ? number_format($preparado['total'], 2, '.', '') : '0.00';
+        $estadoPago = 'PENDIENTE';
+        $montoPagado = '0.00';
 
         $this->pdo->beginTransaction();
         try {
+            $seriePrefijo = $estadoObjetivo === 'PROFORMA' ? 'PRO' : 'NV';
             if ($esEdicion) {
                 $id = (int) $data['id'];
                 $actual = $this->repository->buscarPorId($id, $empresaId, true);
@@ -359,8 +354,18 @@ class VentaService
                     throw new DomainException('Solo se pueden editar ventas en estado BORRADOR o PROFORMA.');
                 }
 
+                $serieActual = (string) ($actual['serie_comprobante'] ?? '');
+                $numActual = (string) ($actual['numero_comprobante'] ?? '');
+                if ($serieActual === '' || $numActual === '' || $serieActual !== $seriePrefijo) {
+                    $compGen = $this->repository->generarSiguienteComprobante($empresaId, $seriePrefijo);
+                    $serieActual = $compGen['serie'];
+                    $numActual = $compGen['numero'];
+                }
+
                 $this->repository->actualizarBorrador($id, $empresaId, array_merge($data, [
                     'sucursal_id'          => $sucursalId,
+                    'serie_comprobante'    => $serieActual,
+                    'numero_comprobante'   => $numActual,
                     'estado'               => $estadoObjetivo,
                     'estado_pago'          => $estadoPago,
                     'monto_pagado'         => $montoPagado,
@@ -379,10 +384,19 @@ class VentaService
             } else {
                 $anio = substr((string) $data['fecha_emision'], 0, 4);
                 $codigoVenta = $this->repository->generarSiguienteCodigo($empresaId, $anio);
+                $serieComp = trim((string) ($data['serie_comprobante'] ?? ''));
+                $numComp = trim((string) ($data['numero_comprobante'] ?? ''));
+                if ($serieComp === '' || $numComp === '') {
+                    $compGen = $this->repository->generarSiguienteComprobante($empresaId, $seriePrefijo);
+                    $serieComp = $compGen['serie'];
+                    $numComp = $compGen['numero'];
+                }
                 $id = $this->repository->crear(array_merge($data, [
                     'empresa_id'           => $empresaId,
                     'sucursal_id'          => $sucursalId,
                     'codigo_venta'         => $codigoVenta,
+                    'serie_comprobante'    => $serieComp,
+                    'numero_comprobante'   => $numComp,
                     'estado'               => $estadoObjetivo,
                     'estado_pago'          => $estadoPago,
                     'monto_pagado'         => $montoPagado,
@@ -398,6 +412,20 @@ class VentaService
                     'created_by'           => $usuarioId,
                 ]));
                 $this->repository->reemplazarDetalles($id, $empresaId, $preparado['lineas']);
+            }
+
+            // Actualizar lista de precios pactados del cliente si el usuario marcó el check en vivo
+            $precioRepo = new \App\Repositories\Terceros\TerceroPrecioRepository($this->pdo);
+            foreach ($data['lineas'] as $lnRaw) {
+                if (!empty($lnRaw['actualizar_precio_cliente']) && (float) ($lnRaw['precio_unitario'] ?? 0) > 0) {
+                    $precioRepo->guardarUpsert(
+                        $empresaId,
+                        (int) $data['tercero_id'],
+                        (int) $lnRaw['item_id'],
+                        number_format((float) $lnRaw['precio_unitario'], 4, '.', ''),
+                        $usuarioId
+                    );
+                }
             }
 
             $this->pdo->commit();
@@ -563,21 +591,6 @@ class VentaService
             }
 
             $this->repository->marcarConfirmada($ventaId, $empresaId, $kardexDocId, $usuarioId);
-
-            if ((string) ($venta['estado_pago'] ?? 'PENDIENTE') === 'PAGADO' && (float) ($venta['monto_pagado'] ?? 0) > 0) {
-                $tesoreria = new \App\Services\Tesoreria\TesoreriaService($this->pdo, $this->auditLogger);
-                $tesoreria->registrarPagoRapidoDesdeDocumento(
-                    $empresaId,
-                    (int) $venta['sucursal_id'],
-                    $usuarioId,
-                    'VENTA',
-                    $ventaId,
-                    (string) ($venta['moneda'] ?? 'PEN'),
-                    (float) $venta['monto_pagado'],
-                    (int) $venta['tercero_id'],
-                    (string) $venta['codigo_venta']
-                );
-            }
 
             $this->pdo->commit();
         } catch (DomainException $e) {
@@ -769,99 +782,6 @@ class VentaService
     }
 
     /**
-     * Revalida una PROFORMA sobre el mismo registro: consulta precios referenciales vigentes,
-     * renueva emisión/vigencia (+7 días) y audita cambios.
-     *
-     * @return array{ok: bool, message: string, data: array<string, mixed>}
-     */
-    public function revalidarProforma(int $empresaId, int $usuarioId, int $ventaId): array
-    {
-        $venta = $this->repository->buscarPorId($ventaId, $empresaId);
-        if ($venta === null) {
-            return ['ok' => false, 'message' => 'La proforma solicitada no existe.', 'data' => []];
-        }
-        if ((string) $venta['estado'] !== 'PROFORMA') {
-            return ['ok' => false, 'message' => 'Solo se pueden revalidar documentos en estado PROFORMA.', 'data' => []];
-        }
-
-        $detalles = $this->repository->listarDetalles($ventaId, $empresaId);
-        if (empty($detalles)) {
-            return ['ok' => false, 'message' => 'La proforma no tiene líneas de detalle.', 'data' => []];
-        }
-
-        $cambiosPrecio = [];
-        $lineasReval = [];
-        foreach ($detalles as $d) {
-            $precioAnterior = (float) $d['precio_unitario_ingresado'];
-            $precioCatalogo = (float) ($d['precio_referencial'] ?? 0);
-            $precioNuevo = $precioCatalogo > 0 ? $precioCatalogo : $precioAnterior;
-            if (abs($precioNuevo - $precioAnterior) > 0.0001) {
-                $cambiosPrecio[] = sprintf('%s: %s → %s', (string) $d['sku'], number_format($precioAnterior, 2), number_format($precioNuevo, 2));
-            }
-            $lineasReval[] = [
-                'item_id'             => (int) $d['item_id'],
-                'unidad_id'           => (int) $d['unidad_id'],
-                'item_unidad_id'      => $d['item_unidad_id'] !== null ? (int) $d['item_unidad_id'] : null,
-                'cantidad'            => (float) $d['cantidad'],
-                'cantidad_bonificada' => (float) ($d['cantidad_bonificada'] ?? 0),
-                'precio_unitario'     => $precioNuevo,
-                'lote_codigo'         => $d['lote_codigo'] !== '' ? (string) $d['lote_codigo'] : null,
-            ];
-        }
-
-        $preparado = $this->prepararLineasYTotales(
-            $empresaId,
-            $lineasReval,
-            (string) $venta['modo_igv'],
-            $venta['almacen_origen_id'] !== null ? (int) $venta['almacen_origen_id'] : null,
-            true
-        );
-
-        $hoy = date('Y-m-d');
-        $nuevaVigencia = (new \DateTimeImmutable($hoy))->modify('+7 days')->format('Y-m-d');
-        $tcSnapshot = (float) ($venta['tipo_cambio_snapshot'] ?? 1.0);
-        $totalPen = round($preparado['total'] * $tcSnapshot, 2);
-
-        $this->pdo->beginTransaction();
-        try {
-            $this->repository->actualizarRevalidacionProforma($ventaId, $empresaId, [
-                'fecha_emision'     => $hoy,
-                'fecha_vencimiento' => $nuevaVigencia,
-                'subtotal_neto'     => number_format($preparado['subtotal_neto'], 2, '.', ''),
-                'igv_monto'         => number_format($preparado['igv_monto'], 2, '.', ''),
-                'total'             => number_format($preparado['total'], 2, '.', ''),
-                'total_pen'         => number_format($totalPen, 2, '.', ''),
-                'peso_total_kg'     => number_format($preparado['peso_total_kg'], 4, '.', ''),
-                'updated_by'        => $usuarioId,
-            ]);
-            $this->repository->reemplazarDetalles($ventaId, $empresaId, $preparado['lineas']);
-            $this->pdo->commit();
-        } catch (Throwable $e) {
-            if ($this->pdo->inTransaction()) {
-                $this->pdo->rollBack();
-            }
-            throw $e;
-        }
-
-        $this->auditLogger->registrar(
-            'REVALIDAR_PROFORMA',
-            'ventas',
-            $ventaId,
-            ['fecha_vencimiento' => $venta['fecha_vencimiento'], 'total' => (float) $venta['total']],
-            ['fecha_emision' => $hoy, 'fecha_vencimiento' => $nuevaVigencia, 'total' => $preparado['total'], 'cambios_precio' => $cambiosPrecio],
-            $usuarioId,
-            $empresaId
-        );
-
-        $extra = !empty($cambiosPrecio) ? ' Precios actualizados: ' . implode('; ', $cambiosPrecio) : ' Sin variaciones de precio.';
-        return [
-            'ok'      => true,
-            'message' => sprintf('Proforma %s revalidada hasta %s.%s', (string) $venta['codigo_venta'], date('d/m/Y', strtotime($nuevaVigencia)), $extra),
-            'data'    => ['id' => $ventaId, 'cambios_precio' => $cambiosPrecio],
-        ];
-    }
-
-    /**
      * @return array{ok: bool, message: string, data: array<string, mixed>}
      */
     public function rechazarProforma(int $empresaId, int $usuarioId, int $ventaId, string $motivo): array
@@ -893,6 +813,200 @@ class VentaService
     }
 
     /**
+     * Prevalida stock y diferencias de precio antes de convertir una proforma a venta.
+     *
+     * @return array{ok: bool, message: string, data: array<string, mixed>}
+     */
+    public function prevalidarConversionProforma(int $empresaId, int $usuarioId, int $ventaId): array
+    {
+        $venta = $this->repository->buscarPorId($ventaId, $empresaId);
+        if ($venta === null || (string) $venta['estado'] !== 'PROFORMA') {
+            return ['ok' => false, 'message' => 'La proforma solicitada no existe o ya fue procesada.', 'data' => []];
+        }
+
+        $detalles = $this->repository->listarDetalles($ventaId, $empresaId);
+        if (empty($detalles)) {
+            return ['ok' => false, 'message' => 'La proforma no tiene líneas de detalle.', 'data' => []];
+        }
+
+        $terceroId = (int) $venta['tercero_id'];
+        $vencida = $venta['fecha_vencimiento'] !== null && (string) $venta['fecha_vencimiento'] < date('Y-m-d');
+        $cambiosPrecio = [];
+        $almacenId = $venta['almacen_origen_id'] !== null ? (int) $venta['almacen_origen_id'] : null;
+        $sinStock = [];
+
+        foreach ($detalles as $d) {
+            $precioCotizado = (float) $d['precio_unitario_ingresado'];
+            $tarifaVigente = $this->obtenerTarifaVigente($empresaId, $terceroId, (int) $d['item_id'], (float) ($d['precio_referencial'] ?? 0));
+            if ($tarifaVigente > 0 && abs($tarifaVigente - $precioCotizado) > 0.0001) {
+                $cambiosPrecio[] = [
+                    'sku'             => (string) $d['sku'],
+                    'nombre'          => (string) $d['item_nombre'],
+                    'precio_cotizado' => $precioCotizado,
+                    'precio_actual'   => $tarifaVigente,
+                ];
+            }
+
+            if ((bool) $d['controla_stock']) {
+                if ($almacenId === null) {
+                    $sinStock[] = sprintf('%s: falta asignar almacén origen.', (string) $d['sku']);
+                } else {
+                    $cantReq = round(((float) $d['cantidad'] + (float) ($d['cantidad_bonificada'] ?? 0)) * (float) $d['factor_conversion'], 4);
+                    $disp = $this->consultarStockActual($empresaId, $almacenId, (int) $d['item_id']);
+                    if ($disp < $cantReq) {
+                        $sinStock[] = sprintf('%s: requerido %.2f, disponible %.2f.', (string) $d['sku'], $cantReq, $disp);
+                    }
+                }
+            }
+        }
+
+        return [
+            'ok'      => true,
+            'message' => 'Prevalidación completada.',
+            'data'    => [
+                'id'               => $ventaId,
+                'codigo_venta'     => (string) $venta['codigo_venta'],
+                'proforma_vencida' => $vencida,
+                'fecha_vencimiento'=> $venta['fecha_vencimiento'],
+                'cambios_precio'   => $cambiosPrecio,
+                'sin_stock'        => $sinStock,
+            ],
+        ];
+    }
+
+    /**
+     * Convierte una proforma (vigente o vencida) a Venta confirmada con salida de Kardex.
+     *
+     * @return array{ok: bool, message: string, data: array<string, mixed>}
+     */
+    public function convertirProforma(int $empresaId, int $usuarioId, int $ventaId, string $modoPrecio = 'MANTENER'): array
+    {
+        $venta = $this->repository->buscarPorId($ventaId, $empresaId);
+        if ($venta === null || (string) $venta['estado'] !== 'PROFORMA') {
+            return ['ok' => false, 'message' => 'La proforma solicitada no existe o ya fue procesada.', 'data' => []];
+        }
+
+        $detalles = $this->repository->listarDetalles($ventaId, $empresaId);
+        if (empty($detalles)) {
+            return ['ok' => false, 'message' => 'La proforma no tiene líneas de detalle.', 'data' => []];
+        }
+
+        $terceroId = (int) $venta['tercero_id'];
+        $hoy = date('Y-m-d');
+        $esVencida = $venta['fecha_vencimiento'] !== null && (string) $venta['fecha_vencimiento'] < $hoy;
+
+        if ($modoPrecio === 'ACTUALIZAR' || $esVencida) {
+            $lineasAct = [];
+            foreach ($detalles as $d) {
+                $precio = (float) $d['precio_unitario_ingresado'];
+                if ($modoPrecio === 'ACTUALIZAR') {
+                    $tarifa = $this->obtenerTarifaVigente($empresaId, $terceroId, (int) $d['item_id'], (float) ($d['precio_referencial'] ?? 0));
+                    if ($tarifa > 0) {
+                        $precio = $tarifa;
+                    }
+                }
+                $lineasAct[] = [
+                    'item_id'             => (int) $d['item_id'],
+                    'unidad_id'           => (int) $d['unidad_id'],
+                    'item_unidad_id'      => $d['item_unidad_id'] !== null ? (int) $d['item_unidad_id'] : null,
+                    'cantidad'            => (float) $d['cantidad'],
+                    'cantidad_bonificada' => (float) ($d['cantidad_bonificada'] ?? 0),
+                    'precio_unitario'     => $precio,
+                    'lote_codigo'         => $d['lote_codigo'] !== '' ? (string) $d['lote_codigo'] : null,
+                ];
+            }
+
+            $preparado = $this->prepararLineasYTotales(
+                $empresaId,
+                $lineasAct,
+                (string) $venta['modo_igv'],
+                $venta['almacen_origen_id'] !== null ? (int) $venta['almacen_origen_id'] : null,
+                true
+            );
+            $tcSnapshot = (float) ($venta['tipo_cambio_snapshot'] ?? 1.0);
+            $totalPen = round($preparado['total'] * $tcSnapshot, 2);
+
+            $this->pdo->beginTransaction();
+            try {
+                $this->repository->actualizarRevalidacionProforma($ventaId, $empresaId, [
+                    'fecha_emision'     => $hoy,
+                    'fecha_vencimiento' => null,
+                    'subtotal_neto'     => number_format($preparado['subtotal_neto'], 2, '.', ''),
+                    'igv_monto'         => number_format($preparado['igv_monto'], 2, '.', ''),
+                    'total'             => number_format($preparado['total'], 2, '.', ''),
+                    'total_pen'         => number_format($totalPen, 2, '.', ''),
+                    'peso_total_kg'     => number_format($preparado['peso_total_kg'], 4, '.', ''),
+                    'updated_by'        => $usuarioId,
+                ]);
+                $this->repository->reemplazarDetalles($ventaId, $empresaId, $preparado['lineas']);
+                $this->pdo->commit();
+            } catch (Throwable $e) {
+                if ($this->pdo->inTransaction()) {
+                    $this->pdo->rollBack();
+                }
+                throw $e;
+            }
+        }
+
+        // Si tenía serie PRO, generar correlativo de Nota de Venta NV-XXXXXX antes de confirmar
+        if ((string) ($venta['serie_comprobante'] ?? '') === 'PRO' || (string) ($venta['serie_comprobante'] ?? '') === '') {
+            $this->pdo->beginTransaction();
+            try {
+                $compNv = $this->repository->generarSiguienteComprobante($empresaId, 'NV');
+                $this->repository->actualizarComprobante($ventaId, $empresaId, $compNv['serie'], $compNv['numero'], $usuarioId);
+                $this->pdo->commit();
+            } catch (Throwable $e) {
+                if ($this->pdo->inTransaction()) {
+                    $this->pdo->rollBack();
+                }
+                throw $e;
+            }
+        }
+
+        return $this->confirmar($empresaId, $usuarioId, $ventaId);
+    }
+
+    private function obtenerTarifaVigente(int $empresaId, int $terceroId, int $itemId, float $precioCatalogo): float
+    {
+        try {
+            $mapaCliente = (new \App\Repositories\Terceros\TerceroPrecioRepository($this->pdo))->obtenerMapaPorItems($empresaId, $terceroId, [$itemId]);
+            if (isset($mapaCliente[$itemId]) && $mapaCliente[$itemId] > 0) {
+                return (float) $mapaCliente[$itemId];
+            }
+        } catch (Throwable) {
+            // Si aún no existe la tabla tercero_item_precios
+        }
+
+        try {
+            $listaInfo = (new \App\Repositories\Ventas\ListaPrecioRepository($this->pdo))->obtenerPreciosListaDeTercero($empresaId, $terceroId);
+            if (isset($listaInfo['precios'][$itemId]) && $listaInfo['precios'][$itemId] > 0) {
+                return (float) $listaInfo['precios'][$itemId];
+            }
+        } catch (Throwable) {
+            // Si aún no existe la tabla listas_precios
+        }
+
+        return $precioCatalogo;
+    }
+
+    private function consultarStockActual(int $empresaId, int $almacenId, int $itemId): float
+    {
+        $stmt = $this->pdo->prepare(
+            "SELECT COALESCE(stock_actual, 0)
+             FROM stock_almacen
+             WHERE empresa_id = :empresa_id AND almacen_id = :almacen_id AND item_id = :item_id
+             LIMIT 1"
+        );
+        $stmt->execute([
+            'empresa_id' => $empresaId,
+            'almacen_id' => $almacenId,
+            'item_id'    => $itemId,
+        ]);
+
+        return (float) ($stmt->fetchColumn() ?: 0);
+    }
+
+    /**
      * @param array<int, array<string, mixed>> $lineasInput
      * @return array{subtotal_neto: float, igv_monto: float, total: float, peso_total_kg: float, lineas: array<int, array<string, mixed>>}
      */
@@ -909,10 +1023,15 @@ class VentaService
         $totalDoc = 0.0;
         $pesoTotalDoc = 0.0;
         $tieneStock = false;
+        $itemsVistos = [];
 
         foreach ($lineasInput as $idx => $ln) {
             $nLinea = $idx + 1;
             $itemId = (int) $ln['item_id'];
+            if (isset($itemsVistos[$itemId])) {
+                throw new DomainException(sprintf('Línea %d: el ítem ya fue agregado en otra línea; ajusta la cantidad en la línea existente.', $nLinea));
+            }
+            $itemsVistos[$itemId] = true;
             $item = $this->itemRepo->buscarPorId($itemId, $empresaId);
 
             if ($item === null || ($item['estado'] ?? '') !== 'ACTIVO') {
@@ -1049,126 +1168,6 @@ class VentaService
             return (int) $s['id'];
         }
         throw new DomainException('No existe una sucursal activa configurada para esta empresa.');
-    }
-
-    /**
-     * Genera comprobante PDF individual de la venta con Dompdf.
-     *
-     * @return array{ok: bool, message?: string, filename?: string, content?: string}
-     */
-    public function generarPdfVenta(int $ventaId, int $empresaId, int $usuarioId): array
-    {
-        $res = $this->obtenerDetalle($ventaId, $empresaId, $usuarioId);
-        if (!$res['ok']) {
-            return ['ok' => false, 'message' => $res['message']];
-        }
-
-        $v = $res['data']['venta'];
-        $detalles = $res['data']['detalles'];
-        $compTexto = trim(implode('-', array_filter([$v['serie_comprobante'], $v['numero_comprobante']])));
-        $simbolo = ((string) ($v['moneda'] ?? 'PEN')) === 'USD' ? '$ ' : 'S/ ';
-
-        $filasHtml = '';
-        foreach ($detalles as $idx => $d) {
-            $undTxt = $d['unidad_nombre'];
-            if ($d['presentacion_etiqueta'] !== '') {
-                $undTxt .= ' (' . $d['presentacion_etiqueta'] . ' ×' . number_format($d['factor_conversion'], 4) . ')';
-            } elseif ((float) $d['factor_conversion'] !== 1.0) {
-                $undTxt .= ' (×' . number_format($d['factor_conversion'], 4) . ')';
-            }
-
-            $filasHtml .= sprintf(
-                '<tr>
-                    <td class="center">%d</td>
-                    <td class="mono">%s</td>
-                    <td>%s%s</td>
-                    <td>%s</td>
-                    <td class="num mono">%s</td>
-                    <td class="num mono">%s %s</td>
-                    <td class="num mono">%s%s</td>
-                    <td class="num mono">%s%s</td>
-                </tr>',
-                $idx + 1,
-                $this->esc($d['sku']),
-                $this->esc($d['item_nombre']),
-                $d['lote_codigo'] !== '' ? '<br><span class="muted">Lote: ' . $this->esc($d['lote_codigo']) . '</span>' : '',
-                $this->esc($undTxt),
-                number_format($d['cantidad'], 2),
-                number_format($d['cantidad_base'], 2),
-                $this->esc($d['unidad_base_abrev']),
-                $simbolo,
-                number_format($d['precio_unitario_ingresado'], 4),
-                $simbolo,
-                number_format($d['total_linea'], 2)
-            );
-        }
-
-        $html = '<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><style>
-            body { font-family: DejaVu Sans, sans-serif; font-size: 9.5px; color: #0f172a; }
-            .hdr { border-bottom: 2px solid #0f4c81; padding-bottom: 8px; margin-bottom: 12px; }
-            .hdr h1 { margin: 0 0 3px; font-size: 14px; color: #0f4c81; }
-            .muted { color: #64748b; font-size: 8px; }
-            .meta { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
-            .meta td { padding: 4px 6px; border: 1px solid #cbd5e1; }
-            .lbl { background: #f8fafc; font-weight: bold; width: 18%; color: #475569; }
-            table.det { width: 100%; border-collapse: collapse; }
-            table.det th { background: #0f4c81; color: #fff; padding: 5px; font-size: 8.5px; text-align: left; }
-            table.det td { border-bottom: 1px solid #dce3ec; padding: 5px; vertical-align: top; }
-            .num { text-align: right; } .center { text-align: center; }
-            .mono { font-family: DejaVu Sans Mono, monospace; }
-            .totales { width: 270px; margin-left: auto; margin-top: 12px; border-collapse: collapse; }
-            .totales td { padding: 4px 6px; border: 1px solid #cbd5e1; }
-            .totales tr.grand td { background: #e7f1fa; font-weight: bold; color: #0f4c81; font-size: 10.5px; }
-        </style></head><body>
-            <div class="hdr">
-                <h1>Documento de Venta — ' . $this->esc($v['codigo_venta']) . ' (' . $this->esc($v['estado']) . ')</h1>
-                <div class="muted">ERP Embotelladora · Emitido el ' . date('d/m/Y H:i') . '</div>
-            </div>
-            <table class="meta">
-                <tr>
-                    <td class="lbl">Cliente</td><td>' . $this->esc($v['cliente_nombre']) . ' (' . $this->esc($v['cliente_documento']) . ')</td>
-                    <td class="lbl">Comprobante</td><td class="mono">' . $this->esc($v['tipo_etiqueta']) . ($compTexto !== '' ? ' · ' . $this->esc($compTexto) : '') . '</td>
-                </tr>
-                <tr>
-                    <td class="lbl">Almacén Origen</td><td>' . ($v['almacen_nombre'] !== '' ? $this->esc($v['almacen_codigo'] . ' — ' . $v['almacen_nombre']) : 'Solo servicios') . '</td>
-                    <td class="lbl">Fecha Emisión</td><td class="mono">' . $this->esc(date('d/m/Y', strtotime($v['fecha_emision']))) . '</td>
-                </tr>
-                <tr>
-                    <td class="lbl">Condición / IGV</td><td>' . $this->esc($v['condicion_pago']) . ' · ' . $this->esc($v['modo_igv_etiqueta']) . '</td>
-                    <td class="lbl">Kardex Vinculado</td><td class="mono">' . $this->esc($v['kardex_codigo'] !== '' ? $v['kardex_codigo'] : '—') . '</td>
-                </tr>
-            </table>
-            <table class="det">
-                <thead>
-                    <tr>
-                        <th class="center">#</th><th>SKU</th><th>Ítem</th><th>Unidad</th>
-                        <th class="num">Cant.</th><th class="num">Cant. Base</th>
-                        <th class="num">Precio Unit.</th><th class="num">Total Línea</th>
-                    </tr>
-                </thead>
-                <tbody>' . $filasHtml . '</tbody>
-            </table>
-            <table class="totales">
-                <tr><td>Subtotal Neto</td><td class="num mono">' . $simbolo . number_format($v['subtotal_neto'], 2) . '</td></tr>
-                <tr><td>IGV (18%)</td><td class="num mono">' . $simbolo . number_format($v['igv_monto'], 2) . '</td></tr>
-                <tr class="grand"><td>Total (' . $this->esc($v['moneda']) . ')</td><td class="num mono">' . $simbolo . number_format($v['total'], 2) . '</td></tr>
-                ' . ($v['moneda'] === 'USD' ? '<tr><td>Equivalente PEN (TC ' . number_format($v['tipo_cambio_snapshot'], 4) . ')</td><td class="num mono">S/ ' . number_format($v['total_pen'], 2) . '</td></tr>' : '') . '
-            </table>
-        </body></html>';
-
-        $options = new Options();
-        $options->set('isRemoteEnabled', false);
-        $options->set('defaultFont', 'DejaVu Sans');
-        $dompdf = new Dompdf($options);
-        $dompdf->loadHtml($html, 'UTF-8');
-        $dompdf->setPaper('A4', 'portrait');
-        $dompdf->render();
-
-        return [
-            'ok'       => true,
-            'filename' => sprintf('venta_%s.pdf', preg_replace('/[^A-Za-z0-9_-]/', '_', $v['codigo_venta'])),
-            'content'  => $dompdf->output(),
-        ];
     }
 
     /**

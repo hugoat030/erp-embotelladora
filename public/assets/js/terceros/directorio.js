@@ -652,6 +652,8 @@ if (rootEl) {
         inputRazonSocial.value = item.razon_social ?? '';
         inputNombreComercial.value = item.nombre_comercial ?? '';
         selectSucursal.value = item.sucursal_id ? String(item.sucursal_id) : '';
+        const selectListaPrecio = document.getElementById('ter_lista_precio_id');
+        if (selectListaPrecio) selectListaPrecio.value = item.lista_precio_id ? String(item.lista_precio_id) : '';
         inputTelefono.value = item.telefono ?? '';
         inputCorreo.value = item.correo ?? '';
         inputDireccion.value = item.direccion ?? '';
@@ -807,6 +809,7 @@ if (rootEl) {
             razon_social: inputRazonSocial.value.trim(),
             nombre_comercial: inputNombreComercial.value.trim(),
             sucursal_id: selectSucursal.value ? Number(selectSucursal.value) : null,
+            lista_precio_id: document.getElementById('ter_lista_precio_id')?.value ? Number(document.getElementById('ter_lista_precio_id').value) : null,
             telefono: inputTelefono.value.trim(),
             correo: inputCorreo.value.trim(),
             direccion: inputDireccion.value.trim(),

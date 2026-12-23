@@ -66,8 +66,20 @@ return [
             'handler'    => [TesoreriaController::class, 'listarCxp'],
             'middleware' => $guardGet('tesoreria.cxp.ver'),
         ],
+        '/tesoreria/tipo-cambio/actual' => [
+            'handler'    => [TesoreriaController::class, 'tipoCambioActual'],
+            'middleware' => [
+                AuthMiddleware::class,
+                SessionTimeoutMiddleware::class,
+                ForcePasswordChangeMiddleware::class,
+            ],
+        ],
     ],
     'POST' => [
+        '/tesoreria/tipo-cambio/guardar' => [
+            'handler'    => [TesoreriaController::class, 'guardarTipoCambio'],
+            'middleware' => $guardPost('tesoreria.cuentas.editar'),
+        ],
         '/tesoreria/cuentas/crear' => [
             'handler'    => [TesoreriaController::class, 'crearCuenta'],
             'middleware' => $guardPost('tesoreria.cuentas.crear'),

@@ -5,7 +5,7 @@ import { apiFetch } from '../core/api.js';
 import { cargarAdjuntosEntidad, createAdjuntosController, renderListaAdjuntosHtml } from '../core/adjuntos.js';
 import { formatDateUi, formatMoneyPen, formatQty } from '../core/formatters.js';
 import { renderIcon } from '../core/icons.js';
-import { createRemoteSelect } from '../core/select.js';
+import { createRemoteSelect, refreshRemoteSelectExcluded } from '../core/select.js';
 import { createServerTable, escapeHtml } from '../core/table.js';
 import { confirmarAccion, mostrarAlerta, mostrarToast } from '../core/ui.js';
 
@@ -60,13 +60,14 @@ if (rootEl) {
     const modalDet = modalDetEl ? new window.bootstrap.Modal(modalDetEl) : null;
     const detTitulo = document.getElementById('vntDetTitulo');
     const detBody = document.getElementById('vntDetBody');
-    const btnDetPdf = document.getElementById('btnVentaDetPdf');
     const btnDetImprimir = document.getElementById('btnVentaDetImprimir');
     const btnDetDespacho = document.getElementById('btnVentaDetDespacho');
-    const selectCondicionPago = document.getElementById('vnt_condicion_pago');
-    const chkMarcarPagado = document.getElementById('vnt_marcar_pagado');
-    const wrapMarcarPagado = document.getElementById('vntMarcarPagadoWrap');
-    const selectEstadoObjetivo = document.getElementById('vnt_estado_objetivo');
+    const tcWrap = document.getElementById('vntTcWrap');
+    const vigenciaWrap = document.getElementById('vntVigenciaWrap');
+    const inputVigencia = document.getElementById('vnt_fecha_vencimiento');
+    const radioDocVenta = document.getElementById('vnt_doc_venta');
+    const radioDocProforma = document.getElementById('vnt_doc_proforma');
+    const btnGuardarText = document.getElementById('btnGuardarVentaText');
     const pesoTotalEl = document.getElementById('vntPesoTotal');
     const pesoAlertaEl = document.getElementById('vntPesoAlerta');
 
@@ -86,6 +87,84 @@ if (rootEl) {
     let isDirty = false;
     let lineaSeq = 0;
     const rowItemMeta = new WeakMap();
+    const preciosClienteMap = new Map();
+    const listaPreciosMap = new Map();
+    let listaNombreCliente = null;
+
+    async function cargarPreciosCliente(terceroId) {
+        preciosClienteMap.clear();
+        listaPreciosMap.clear();
+        listaNombreCliente = null;
+        if (!terceroId) return;
+        try {
+            const res = await apiFetch(`${baseUrl}/directorio/terceros/precios?tercero_id=${terceroId}`, { method: 'GET' });
+            const items = res?.data?.items || [];
+            items.forEach((it) => {
+                preciosClienteMap.set(Number(it.item_id), Number(it.precio_pactado));
+            });
+            listaNombreCliente = res?.data?.lista_nombre || null;
+            const listaPreciosObj = res?.data?.lista_precios || {};
+            Object.entries(listaPreciosObj).forEach(([itemId, precio]) => {
+                listaPreciosMap.set(Number(itemId), Number(precio));
+            });
+        } catch {
+            // Silencioso si no hay tarifas
+        }
+    }
+
+    function actualizarEstadoPrecioFila(tr, { forzarSugerido = false } = {}) {
+        const inpPrecio = tr.querySelector('[data-vnt-field="precio_unitario"]');
+        const badgeEl = tr.querySelector('[data-vnt-precio-badge]');
+        const warnEl = tr.querySelector('[data-vnt-precio-warn]');
+        const updWrap = tr.querySelector('[data-vnt-precio-upd-wrap]');
+        const updChk = tr.querySelector('[data-vnt-field="actualizar_precio_cliente"]');
+        if (!inpPrecio) return;
+
+        const itemId = Number(tr.querySelector('[data-vnt-field="item_id"]')?.value || 0);
+        const costoRef = Number(tr.dataset.costoRef || 0);
+        const precioCat = Number(tr.dataset.precioRef || 0);
+        const precioCliente = preciosClienteMap.has(itemId) ? preciosClienteMap.get(itemId) : null;
+        const precioLista = listaPreciosMap.has(itemId) ? listaPreciosMap.get(itemId) : null;
+
+        let origen = 'CATALOGO';
+        let precioSugerido = precioCat;
+        if (precioCliente !== null && precioCliente > 0) {
+            origen = 'CLIENTE';
+            precioSugerido = precioCliente;
+        } else if (precioLista !== null && precioLista > 0) {
+            origen = 'LISTA';
+            precioSugerido = precioLista;
+        }
+
+        if (forzarSugerido && precioSugerido > 0) {
+            inpPrecio.value = precioSugerido.toFixed(2);
+        }
+
+        if (badgeEl) {
+            if (itemId <= 0) {
+                badgeEl.innerHTML = '';
+            } else if (origen === 'CLIENTE') {
+                badgeEl.innerHTML = '<span class="badge bg-info-subtle text-info-emphasis border">Tarifa cliente</span>';
+            } else if (origen === 'LISTA') {
+                badgeEl.innerHTML = `<span class="badge bg-primary-subtle text-primary border">${escapeHtml(listaNombreCliente ? `Lista: ${listaNombreCliente}` : 'Lista de precios')}</span>`;
+            } else {
+                badgeEl.innerHTML = '<span class="badge bg-light text-secondary border">Catálogo</span>';
+            }
+        }
+
+        const valActual = Number(inpPrecio.value || 0);
+        if (warnEl) {
+            const bajoCosto = itemId > 0 && costoRef > 0 && valActual > 0 && valActual < costoRef;
+            warnEl.classList.toggle('d-none', !bajoCosto);
+        }
+
+        const clienteActivo = Number(selectCliente?.value || 0) > 0;
+        const modificado = itemId > 0 && clienteActivo && valActual > 0 && Math.abs(valActual - precioSugerido) > 0.0001;
+        if (updWrap) {
+            updWrap.classList.toggle('d-none', !modificado);
+            if (!modificado && updChk) updChk.checked = false;
+        }
+    }
 
     function parseJsonSafe(raw, fallback) {
         try { return raw ? JSON.parse(raw) : fallback; } catch { return fallback; }
@@ -139,14 +218,56 @@ if (rootEl) {
         }
     }
 
-    function actualizarEstadoTipoCambio() {
+    function fechaMasDiasIso(baseIso, dias) {
+        const dt = new Date(`${baseIso}T00:00:00`);
+        if (Number.isNaN(dt.getTime())) return hoyIso();
+        dt.setDate(dt.getDate() + dias);
+        const pad = (n) => String(n).padStart(2, '0');
+        return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`;
+    }
+
+    function obtenerEstadoObjetivo() {
+        if (radioDocProforma?.checked) return 'PROFORMA';
+        return 'BORRADOR';
+    }
+
+    function setEstadoObjetivo(estado) {
+        if (radioDocVenta) radioDocVenta.checked = estado !== 'PROFORMA';
+        if (radioDocProforma) radioDocProforma.checked = estado === 'PROFORMA';
+        syncModoDocumento();
+    }
+
+    function syncModoDocumento() {
+        const esProforma = obtenerEstadoObjetivo() === 'PROFORMA';
+        const esEdicion = Number(document.getElementById('vnt_id')?.value || 0) > 0;
+        vigenciaWrap?.classList.toggle('d-none', !esProforma);
+        if (esProforma && inputVigencia && !inputVigencia.value) {
+            const base = document.getElementById('vnt_fecha_emision')?.value || hoyIso();
+            inputVigencia.value = fechaMasDiasIso(base, 7);
+        }
+        if (!esEdicion && modalTitleText) {
+            modalTitleText.textContent = esProforma ? 'Nueva Proforma / Cotización' : 'Nueva Venta (Borrador)';
+        }
+        if (btnGuardarText) {
+            btnGuardarText.textContent = esProforma ? 'Guardar Proforma' : 'Guardar borrador';
+        }
+    }
+
+    async function actualizarEstadoTipoCambio() {
         if (!selectMoneda || !inputTc) return;
         const esUsd = selectMoneda.value === 'USD';
+        tcWrap?.classList.toggle('d-none', !esUsd);
         inputTc.readOnly = !esUsd;
         if (!esUsd) {
             inputTc.value = '1.0000';
         } else if (!Number(inputTc.value) || Number(inputTc.value) === 1) {
-            inputTc.value = '3.7500';
+            try {
+                const res = await apiFetch(`${baseUrl}/tesoreria/tipo-cambio/actual?moneda=USD`, { method: 'GET' });
+                const tcVenta = Number(res?.data?.tipo_cambio_venta || 0);
+                inputTc.value = (tcVenta > 0 ? tcVenta : 3.75).toFixed(4);
+            } catch {
+                inputTc.value = '3.7500';
+            }
         }
         recalcularTotales();
     }
@@ -311,6 +432,14 @@ if (rootEl) {
             <td class="text-end small erp-mono text-secondary" data-vnt-calc="cant_base">—</td>
             <td>
                 <input type="number" step="0.0001" min="0" class="form-control form-control-sm text-end erp-mono" data-vnt-field="precio_unitario" value="${prefill?.precio_unitario_ingresado ?? '0'}" placeholder="0.0000">
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-1 mt-1">
+                    <span data-vnt-precio-badge></span>
+                    <span class="small text-warning-emphasis d-none" data-vnt-precio-warn title="Precio por debajo del costo referencial">⚠ Bajo costo</span>
+                </div>
+                <div class="form-check mt-1 d-none" data-vnt-precio-upd-wrap>
+                    <input class="form-check-input" type="checkbox" id="${rowId}-upd-cli" data-vnt-field="actualizar_precio_cliente" value="1">
+                    <label class="form-check-label small text-muted" for="${rowId}-upd-cli">Actualizar precio habitual de este cliente</label>
+                </div>
             </td>
             <td class="text-end small erp-mono fw-semibold" data-vnt-calc="total_linea">S/ 0.00</td>
             <td class="text-end small erp-mono text-info-emphasis" data-vnt-calc="peso_linea">0.00 kg</td>
@@ -330,11 +459,31 @@ if (rootEl) {
         const inpLote = tr.querySelector('[data-vnt-field="lote_codigo"]');
         const inpPrecio = tr.querySelector('[data-vnt-field="precio_unitario"]');
 
+        const obtenerItemsExcluidos = (trActual) => {
+            const ids = [];
+            lineasBody?.querySelectorAll('tr[data-vnt-row]').forEach((otraTr) => {
+                if (otraTr === trActual) return;
+                const val = otraTr.querySelector('[data-vnt-field="item_id"]')?.value || '';
+                if (val !== '') ids.push(String(val));
+            });
+            return ids;
+        };
+
+        const refrescarSelectoresLineas = () => {
+            lineasBody?.querySelectorAll('tr[data-vnt-row]').forEach((otraTr) => {
+                const inst = rowItemMeta.get(otraTr);
+                if (inst) {
+                    refreshRemoteSelectExcluded(inst, obtenerItemsExcluidos(otraTr));
+                }
+            });
+        };
+
         const itemSelect = createRemoteSelect(selItem, {
             endpoint: `${baseUrl}/almacen/items/buscar?solo_vendibles=1`,
             placeholder: 'Buscar SKU o ítem vendible...',
             wrapperClass: 'erp-ts-modal-sm',
             dropdownParent: 'body',
+            getExcludedValues: () => obtenerItemsExcluidos(tr),
             onChange: (val, optParam) => {
                 isDirty = true;
                 const opt = optParam || itemSelect?.options?.[val] || null;
@@ -343,18 +492,44 @@ if (rootEl) {
                     tr.dataset.pesoUnitKg = '0';
                     poblarUnidadesLinea(tr, null);
                     recalcularTotales();
+                    refrescarSelectoresLineas();
                     return;
                 }
+
+                // Evitar seleccionar el mismo ítem en más de una línea
+                let filaDuplicada = null;
+                lineasBody?.querySelectorAll('tr[data-vnt-row]').forEach((otraTr) => {
+                    if (otraTr === tr) return;
+                    const otroVal = otraTr.querySelector('[data-vnt-field="item_id"]')?.value || '';
+                    if (String(otroVal) === String(val)) {
+                        filaDuplicada = otraTr;
+                    }
+                });
+                if (filaDuplicada) {
+                    mostrarToast({
+                        mensaje: 'Este ítem ya fue agregado; ajusta la cantidad en la línea existente.',
+                        tipo: 'advertencia',
+                    });
+                    itemSelect.clear(true);
+                    tr.dataset.unidadBaseAbrev = 'und';
+                    tr.dataset.pesoUnitKg = '0';
+                    poblarUnidadesLinea(tr, null);
+                    recalcularTotales();
+                    filaDuplicada.querySelector('[data-vnt-field="cantidad"]')?.focus();
+                    return;
+                }
+
                 tr.dataset.unidadBaseAbrev = opt.unidad_abrev || opt.unidad_base_abrev || 'und';
                 tr.dataset.pesoUnitKg = String(opt.peso_unitario_kg ?? 0);
+                tr.dataset.costoRef = String(opt.costo_referencial ?? 0);
+                tr.dataset.precioRef = String(opt.precio_referencial ?? 0);
                 poblarUnidadesLinea(tr, opt);
-                if (inpPrecio && Number(inpPrecio.value || 0) === 0 && Number(opt.precio_referencial || 0) > 0) {
-                    inpPrecio.value = String(opt.precio_referencial);
-                }
+                actualizarEstadoPrecioFila(tr, { forzarSugerido: true });
                 if (inpLote) {
                     inpLote.placeholder = opt.controla_lote ? 'Requerido' : 'Opcional';
                 }
                 recalcularTotales();
+                refrescarSelectoresLineas();
             },
         });
 
@@ -367,6 +542,9 @@ if (rootEl) {
         tr.querySelectorAll('input').forEach((inp) => {
             inp.addEventListener('input', () => {
                 isDirty = true;
+                if (inp.dataset.vntField === 'precio_unitario') {
+                    actualizarEstadoPrecioFila(tr, { forzarSugerido: false });
+                }
                 recalcularTotales();
             });
         });
@@ -379,6 +557,7 @@ if (rootEl) {
             itemSelect?.destroy?.();
             tr.remove();
             recalcularTotales();
+            refrescarSelectoresLineas();
         });
 
         if (prefill?.item_id && prefill?.sku) {
@@ -390,10 +569,13 @@ if (rootEl) {
                     itemSelect.setValue(String(found.value), true);
                     tr.dataset.unidadBaseAbrev = found.unidad_abrev || found.unidad_base_abrev || 'und';
                     tr.dataset.pesoUnitKg = String(found.peso_unitario_kg ?? prefill.peso_unitario_kg ?? 0);
+                    tr.dataset.costoRef = String(found.costo_referencial ?? 0);
+                    tr.dataset.precioRef = String(found.precio_referencial ?? 0);
                     poblarUnidadesLinea(tr, found, {
                         selectedItemUnidadId: prefill.item_unidad_id ?? null,
                         selectedUnidadId: prefill.unidad_id ?? null,
                     });
+                    actualizarEstadoPrecioFila(tr, { forzarSugerido: false });
                     if (inpLote) {
                         inpLote.placeholder = found.controla_lote ? 'Requerido' : 'Opcional';
                     }
@@ -424,49 +606,77 @@ if (rootEl) {
         endpoint: `${baseUrl}/directorio/terceros/buscar?rol=CLIENTE`,
         placeholder: 'Buscar cliente por RUC, DNI o nombre...',
         dropdownParent: 'body',
-        onChange: () => { isDirty = true; },
+        onChange: async (val) => {
+            isDirty = true;
+            await cargarPreciosCliente(Number(val || 0));
+            const esEdicion = Number(document.getElementById('vnt_id')?.value || 0) > 0;
+            lineasBody?.querySelectorAll('tr[data-vnt-row]').forEach((tr) => {
+                actualizarEstadoPrecioFila(tr, { forzarSugerido: !esEdicion });
+            });
+            recalcularTotales();
+        },
     });
 
     function renderAcciones(v) {
         const btns = [
             `<button type="button" class="btn btn-outline-secondary" data-action="ver" data-id="${v.id}" title="Ver detalle">${renderIcon('ver')}</button>`,
-            `<a href="${baseUrl}/ventas/imprimir?id=${v.id}" target="_blank" rel="noopener" class="btn btn-outline-dark" title="Imprimir comprobante / proforma">${renderIcon('imprimir')}</a>`,
-            `<a href="${baseUrl}/ventas/despacho?id=${v.id}" target="_blank" rel="noopener" class="btn btn-outline-primary" title="Orden de Despacho">${renderIcon('despacho')}</a>`,
-            `<a href="${baseUrl}/ventas/pdf?id=${v.id}" target="_blank" rel="noopener" class="btn btn-outline-danger" title="PDF">${renderIcon('exportar_pdf')}</a>`,
         ];
-
-        if (perms.adjuntos_ver) {
-            const adjCount = Number(v.adjuntos_count || 0);
-            const adjBadge = adjCount > 0 ? `<span class="badge bg-primary ms-1">${adjCount}</span>` : '';
-            btns.push(`<button type="button" class="btn btn-outline-info" data-action="adjuntos" data-id="${v.id}" title="Evidencia y adjuntos">${renderIcon('adjunto')}${adjBadge}</button>`);
+        if (v.estado === 'CONFIRMADO' || v.estado === 'PROFORMA') {
+            btns.push(`<a href="${baseUrl}/ventas/imprimir?id=${v.id}" target="_blank" rel="noopener" class="btn btn-outline-dark" title="Imprimir">${renderIcon('imprimir')}</a>`);
         }
 
+        const menuItems = [];
         if (v.estado === 'BORRADOR') {
             if (perms.editar) {
-                btns.push(`<button type="button" class="btn btn-outline-primary" data-action="editar" data-id="${v.id}" title="Editar borrador">${renderIcon('editar')}</button>`);
+                menuItems.push(`<li><button type="button" class="dropdown-item d-flex align-items-center gap-2" data-action="editar" data-id="${v.id}">${renderIcon('editar')}Editar borrador</button></li>`);
             }
             if (perms.confirmar) {
-                btns.push(`<button type="button" class="btn btn-outline-success" data-action="confirmar" data-id="${v.id}" title="Confirmar y descontar de Kardex">${renderIcon('confirmar')}</button>`);
+                menuItems.push(`<li><button type="button" class="dropdown-item d-flex align-items-center gap-2 text-success" data-action="confirmar" data-id="${v.id}">${renderIcon('confirmar')}Confirmar Venta</button></li>`);
+            }
+            if (perms.adjuntos_ver) {
+                menuItems.push(`<li><button type="button" class="dropdown-item d-flex align-items-center gap-2" data-action="adjuntos" data-id="${v.id}">${renderIcon('adjunto')}Adjuntos / Evidencias</button></li>`);
             }
             if (perms.eliminar) {
-                btns.push(`<button type="button" class="btn btn-outline-danger" data-action="eliminar" data-id="${v.id}" title="Eliminar borrador">${renderIcon('eliminar')}</button>`);
+                menuItems.push(`<li><hr class="dropdown-divider"></li>`);
+                menuItems.push(`<li><button type="button" class="dropdown-item d-flex align-items-center gap-2 text-danger" data-action="eliminar" data-id="${v.id}">${renderIcon('eliminar')}Eliminar borrador</button></li>`);
             }
         } else if (v.estado === 'PROFORMA') {
             if (perms.editar) {
-                btns.push(`<button type="button" class="btn btn-outline-primary" data-action="editar" data-id="${v.id}" title="Editar proforma">${renderIcon('editar')}</button>`);
+                menuItems.push(`<li><button type="button" class="dropdown-item d-flex align-items-center gap-2" data-action="editar" data-id="${v.id}">${renderIcon('editar')}Editar / Renovar</button></li>`);
             }
             if (perms.proformas) {
-                btns.push(`<button type="button" class="btn btn-outline-secondary" data-action="revalidar" data-id="${v.id}" title="Revalidar / Actualizar precios y vigencia">${renderIcon('recargar')}</button>`);
-                if (!v.proforma_vencida) {
-                    btns.push(`<button type="button" class="btn btn-outline-success" data-action="convertir" data-id="${v.id}" title="Convertir Proforma a Venta">${renderIcon('confirmar')}</button>`);
-                }
-                btns.push(`<button type="button" class="btn btn-outline-warning" data-action="rechazar" data-id="${v.id}" title="Marcar como Rechazada">${renderIcon('cancelar')}</button>`);
+                menuItems.push(`<li><button type="button" class="dropdown-item d-flex align-items-center gap-2 text-success fw-semibold" data-action="convertir" data-id="${v.id}">${renderIcon('confirmar')}Convertir a Venta</button></li>`);
+                menuItems.push(`<li><button type="button" class="dropdown-item d-flex align-items-center gap-2 text-warning-emphasis" data-action="rechazar" data-id="${v.id}">${renderIcon('cancelar')}Anular / Rechazar</button></li>`);
             }
             if (perms.eliminar) {
-                btns.push(`<button type="button" class="btn btn-outline-danger" data-action="eliminar" data-id="${v.id}" title="Eliminar proforma">${renderIcon('eliminar')}</button>`);
+                menuItems.push(`<li><hr class="dropdown-divider"></li>`);
+                menuItems.push(`<li><button type="button" class="dropdown-item d-flex align-items-center gap-2 text-danger" data-action="eliminar" data-id="${v.id}">${renderIcon('eliminar')}Eliminar</button></li>`);
             }
-        } else if (v.estado === 'CONFIRMADO' && perms.anular) {
-            btns.push(`<button type="button" class="btn btn-outline-warning" data-action="anular" data-id="${v.id}" title="Anular venta y revertir Kardex">${renderIcon('anular')}</button>`);
+        } else if (v.estado === 'CONFIRMADO') {
+            if (perms.adjuntos_ver) {
+                const adjCount = Number(v.adjuntos_count || 0);
+                const adjTxt = adjCount > 0 ? `Adjuntos / Evidencias (${adjCount})` : 'Adjuntos / Evidencias';
+                menuItems.push(`<li><button type="button" class="dropdown-item d-flex align-items-center gap-2" data-action="adjuntos" data-id="${v.id}">${renderIcon('adjunto')}${adjTxt}</button></li>`);
+            }
+            menuItems.push(`<li><a class="dropdown-item d-flex align-items-center gap-2" href="${baseUrl}/ventas/despacho?id=${v.id}" target="_blank" rel="noopener">${renderIcon('despacho')}Orden de Despacho</a></li>`);
+            if (perms.cxc_cobrar && (v.estado_pago || 'PENDIENTE') !== 'PAGADO') {
+                menuItems.push(`<li><a class="dropdown-item d-flex align-items-center gap-2 text-success fw-semibold" href="${baseUrl}/tesoreria/cxc?q=${encodeURIComponent(v.codigo_venta)}">${renderIcon('moneda')}Registrar Cobro</a></li>`);
+            }
+            if (perms.anular) {
+                menuItems.push(`<li><hr class="dropdown-divider"></li>`);
+                menuItems.push(`<li><button type="button" class="dropdown-item d-flex align-items-center gap-2 text-danger" data-action="anular" data-id="${v.id}">${renderIcon('anular')}Anular venta</button></li>`);
+            }
+        }
+
+        if (menuItems.length > 0) {
+            btns.push(`
+                <div class="btn-group btn-group-sm" role="group">
+                    <button type="button" class="btn btn-outline-secondary dropdown-toggle dropdown-toggle-split" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false" title="Más acciones">
+                        ${renderIcon('mas_acciones')}
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end shadow-sm">${menuItems.join('')}</ul>
+                </div>
+            `);
         }
 
         return `<div class="btn-group btn-group-sm" role="group">${btns.join('')}</div>`;
@@ -524,6 +734,7 @@ if (rootEl) {
             { name: 'tercero_id', element: filterCliente },
             { name: 'fecha_desde', element: filterDesde },
             { name: 'fecha_hasta', element: filterHasta },
+            { name: 'tipo_doc', getValue: () => document.querySelector('input[name="ventasQuickTipo"]:checked')?.value || '' },
         ],
         emptyTitle: 'Sin ventas registradas',
         emptyMessage: 'No hay ventas registradas para los filtros actuales.',
@@ -539,8 +750,14 @@ if (rootEl) {
         renderRow,
     });
 
+    document.querySelectorAll('input[name="ventasQuickTipo"]').forEach((r) => {
+        r.addEventListener('change', () => tableCtrl.reload());
+    });
+
     btnLimpiar?.addEventListener('click', () => {
         clienteFilterSelect?.clear(true);
+        const rTodas = document.getElementById('vntQuickTodas');
+        if (rTodas) rTodas.checked = true;
     });
 
     async function abrirNuevaVenta() {
@@ -550,16 +767,11 @@ if (rootEl) {
         clienteModalSelect?.clear(true);
         document.getElementById('vnt_id').value = '';
         document.getElementById('vnt_fecha_emision').value = hoyIso();
+        if (inputVigencia) inputVigencia.value = '';
         document.getElementById('vnt_tipo_comprobante').value = 'NOTA_VENTA';
         if (selectMoneda) selectMoneda.value = 'PEN';
-        if (inputTc) {
-            inputTc.value = '1.0000';
-            inputTc.readOnly = true;
-        }
-        if (selectEstadoObjetivo) selectEstadoObjetivo.value = 'BORRADOR';
-        if (chkMarcarPagado) chkMarcarPagado.checked = false;
-        syncPagoRapido();
-        if (modalTitleText) modalTitleText.textContent = 'Nueva Venta (Borrador)';
+        await actualizarEstadoTipoCambio();
+        setEstadoObjetivo('BORRADOR');
         await agregarFilaLinea();
         isDirty = false;
         modal?.show();
@@ -618,24 +830,23 @@ if (rootEl) {
                 cantidad_bonificada: tr.querySelector('[data-vnt-field="cantidad_bonificada"]')?.value || 0,
                 precio_unitario: tr.querySelector('[data-vnt-field="precio_unitario"]')?.value || 0,
                 lote_codigo: tr.querySelector('[data-vnt-field="lote_codigo"]')?.value || '',
+                actualizar_precio_cliente: Boolean(tr.querySelector('[data-vnt-field="actualizar_precio_cliente"]')?.checked),
             });
         });
 
-        const estadoObj = selectEstadoObjetivo?.value || 'BORRADOR';
+        const estadoObj = obtenerEstadoObjetivo();
         const payload = {
             id,
             tercero_id: Number(selectCliente?.value || 0),
             almacen_origen_id: document.getElementById('vnt_almacen_origen_id')?.value || null,
             fecha_emision: document.getElementById('vnt_fecha_emision')?.value || '',
-            fecha_vencimiento: document.getElementById('vnt_fecha_vencimiento')?.value || '',
+            fecha_vencimiento: estadoObj === 'PROFORMA' ? (inputVigencia?.value || '') : '',
             tipo_comprobante: document.getElementById('vnt_tipo_comprobante')?.value || 'NOTA_VENTA',
-            serie_comprobante: document.getElementById('vnt_serie')?.value || '',
-            numero_comprobante: document.getElementById('vnt_numero')?.value || '',
-            condicion_pago: document.getElementById('vnt_condicion_pago')?.value || 'CONTADO',
-            marcar_pagado: Boolean(chkMarcarPagado?.checked && selectCondicionPago?.value === 'CONTADO' && estadoObj !== 'PROFORMA'),
+            condicion_pago: 'CONTADO',
+            marcar_pagado: false,
             estado_objetivo: estadoObj,
             moneda: selectMoneda?.value || 'PEN',
-            tipo_cambio_snapshot: inputTc?.value || '1',
+            tipo_cambio_snapshot: selectMoneda?.value === 'USD' ? (inputTc?.value || '1') : '1',
             modo_igv: selectModoIgv?.value || 'INCLUYE_IGV',
             observaciones: document.getElementById('vnt_observaciones')?.value || '',
             lineas,
@@ -668,7 +879,6 @@ if (rootEl) {
     async function abrirDetalle(id) {
         if (!detBody) return;
         detBody.innerHTML = '<div class="text-center py-4 small text-secondary">Cargando detalle...</div>';
-        btnDetPdf?.classList.add('d-none');
         btnDetImprimir?.classList.add('d-none');
         btnDetDespacho?.classList.add('d-none');
         modalDet?.show();
@@ -683,11 +893,7 @@ if (rootEl) {
             const v = res.data.venta;
             const dets = res.data.detalles ?? [];
             if (detTitulo) detTitulo.textContent = `Venta ${v.codigo_venta} — ${v.estado}`;
-            if (btnDetPdf) {
-                btnDetPdf.href = `${baseUrl}/ventas/pdf?id=${v.id}`;
-                btnDetPdf.classList.remove('d-none');
-            }
-            if (btnDetImprimir) {
+            if (btnDetImprimir && (v.estado === 'CONFIRMADO' || v.estado === 'PROFORMA')) {
                 btnDetImprimir.href = `${baseUrl}/ventas/imprimir?id=${v.id}`;
                 btnDetImprimir.classList.remove('d-none');
             }
@@ -782,23 +988,17 @@ if (rootEl) {
             document.getElementById('vnt_id').value = String(v.id);
             document.getElementById('vnt_almacen_origen_id').value = v.almacen_origen_id ? String(v.almacen_origen_id) : '';
             document.getElementById('vnt_fecha_emision').value = v.fecha_emision || hoyIso();
-            document.getElementById('vnt_fecha_vencimiento').value = v.fecha_vencimiento || '';
+            if (inputVigencia) inputVigencia.value = v.fecha_vencimiento || '';
             document.getElementById('vnt_tipo_comprobante').value = v.tipo_comprobante || 'NOTA_VENTA';
-            document.getElementById('vnt_serie').value = v.serie_comprobante || '';
-            document.getElementById('vnt_numero').value = v.numero_comprobante || '';
-            document.getElementById('vnt_condicion_pago').value = v.condicion_pago || 'CONTADO';
-            if (selectEstadoObjetivo) selectEstadoObjetivo.value = v.estado === 'PROFORMA' ? 'PROFORMA' : 'BORRADOR';
-            if (chkMarcarPagado) chkMarcarPagado.checked = v.estado_pago === 'PAGADO';
-            syncPagoRapido();
             if (selectMoneda) selectMoneda.value = v.moneda || 'PEN';
-            if (inputTc) {
-                inputTc.value = String(v.tipo_cambio_snapshot || 1);
-                inputTc.readOnly = (v.moneda || 'PEN') !== 'USD';
-            }
+            if (inputTc) inputTc.value = String(v.tipo_cambio_snapshot || 1);
+            await actualizarEstadoTipoCambio();
+            setEstadoObjetivo(v.estado === 'PROFORMA' ? 'PROFORMA' : 'BORRADOR');
             document.getElementById('vnt_modo_igv').value = v.modo_igv || 'INCLUYE_IGV';
             document.getElementById('vnt_observaciones').value = v.observaciones || '';
 
             if (clienteModalSelect && v.tercero_id) {
+                await cargarPreciosCliente(Number(v.tercero_id));
                 const cliOpt = {
                     value: String(v.tercero_id),
                     label: v.cliente_nombre,
@@ -808,7 +1008,11 @@ if (rootEl) {
                 clienteModalSelect.setValue(String(v.tercero_id), true);
             }
 
-            if (modalTitleText) modalTitleText.textContent = `Editar Borrador — ${v.codigo_venta}`;
+            if (modalTitleText) {
+                modalTitleText.textContent = v.estado === 'PROFORMA'
+                    ? `Editar / Renovar Proforma — ${v.codigo_venta}`
+                    : `Editar Borrador — ${v.codigo_venta}`;
+            }
             if (dets.length) {
                 for (const d of dets) {
                     await agregarFilaLinea(d);
@@ -847,40 +1051,59 @@ if (rootEl) {
             return;
         }
 
-        if (action === 'revalidar') {
-            const ok = await confirmarAccion({
-                titulo: `Revalidar Proforma ${item.codigo_venta}`,
-                texto: 'Se consultarán los precios vigentes del catálogo, se renovará la fecha de emisión a hoy y se extenderá la vigencia +7 días.',
-                textoConfirmar: 'Revalidar / Actualizar',
-                icono: 'question',
-            });
-            if (!ok) return;
-
+        if (action === 'convertir') {
             try {
-                const res = await apiFetch(`${baseUrl}/ventas/revalidar-proforma`, { method: 'POST', bodyJson: { id } });
-                if (!res.success) {
-                    await mostrarAlerta({ titulo: 'No se pudo revalidar', texto: res.message || 'Error al revalidar proforma.', icono: 'warning' });
+                const preRes = await apiFetch(`${baseUrl}/ventas/prevalidar-proforma?id=${id}`, { method: 'GET' });
+                if (!preRes.success) {
+                    await mostrarAlerta({ titulo: 'No se pudo validar', texto: preRes.message || 'Error al validar proforma.', icono: 'warning' });
                     return;
                 }
-                mostrarToast({ mensaje: res.message || 'Proforma revalidada.', tipo: 'exito' });
-                tableCtrl.reload();
-            } catch (err) {
-                await mostrarAlerta({ titulo: 'Error', texto: err.message || 'Error al revalidar proforma.', icono: 'error' });
-            }
-            return;
-        }
+                const info = preRes.data || {};
+                const sinStock = Array.isArray(info.sin_stock) ? info.sin_stock : [];
+                if (sinStock.length > 0) {
+                    await mostrarAlerta({
+                        titulo: 'Stock insuficiente para convertir',
+                        texto: sinStock.join('\n'),
+                        icono: 'warning',
+                    });
+                    return;
+                }
 
-        if (action === 'convertir') {
-            const ok = await confirmarAccion({
-                titulo: `Convertir Proforma ${item.codigo_venta} a Venta`,
-                texto: 'Al convertirla se validará el stock, se descontará Kardex y se registrarán envases retornables si corresponde. ¿Continuar?',
-                textoConfirmar: 'Convertir a Venta',
-                icono: 'question',
-            });
-            if (!ok) return;
+                const cambios = Array.isArray(info.cambios_precio) ? info.cambios_precio : [];
+                const esVencida = Boolean(info.proforma_vencida);
+                let modoPrecio = 'MANTENER';
 
-            try {
-                const res = await apiFetch(`${baseUrl}/ventas/convertir-proforma`, { method: 'POST', bodyJson: { id } });
+                if (esVencida && cambios.length > 0 && window.Swal) {
+                    const listaHtml = cambios.map((c) => `<li><strong>${escapeHtml(c.sku)}</strong>: ${Number(c.precio_cotizado).toFixed(2)} → ${Number(c.precio_actual).toFixed(2)}</li>`).join('');
+                    const sw = await window.Swal.fire({
+                        icon: 'warning',
+                        title: `Proforma ${item.codigo_venta} vencida con cambios de precio`,
+                        html: `<p class="small text-start mb-2">Los siguientes ítems variaron respecto a la tarifa vigente:</p><ul class="small text-start mb-0">${listaHtml}</ul>`,
+                        showCancelButton: true,
+                        showDenyButton: true,
+                        confirmButtonText: 'Actualizar a precios actuales',
+                        denyButtonText: 'Mantener precio anterior',
+                        cancelButtonText: 'Cancelar',
+                    });
+                    if (sw.isDismissed) return;
+                    modoPrecio = sw.isConfirmed ? 'ACTUALIZAR' : 'MANTENER';
+                } else {
+                    const avisoPrecio = cambios.length > 0
+                        ? ' Nota: algunos precios de catálogo variaron, pero se respetará el precio cotizado por estar vigente.'
+                        : '';
+                    const ok = await confirmarAccion({
+                        titulo: `Convertir Proforma ${item.codigo_venta} a Venta`,
+                        texto: `Al convertirla se descontará el stock en Kardex y se generará la Nota de Venta.${avisoPrecio} ¿Continuar?`,
+                        textoConfirmar: 'Convertir a Venta',
+                        icono: 'question',
+                    });
+                    if (!ok) return;
+                }
+
+                const res = await apiFetch(`${baseUrl}/ventas/convertir-proforma`, {
+                    method: 'POST',
+                    bodyJson: { id, modo_precio: modoPrecio },
+                });
                 if (!res.success) {
                     await mostrarAlerta({ titulo: 'No se pudo convertir', texto: res.message || 'Verifica la vigencia y el stock disponible.', icono: 'warning' });
                     return;
@@ -1013,17 +1236,9 @@ if (rootEl) {
         window.location.href = `${baseUrl}/ventas/excel${qs ? `?${qs}` : ''}`;
     });
 
-    function syncPagoRapido() {
-        if (!wrapMarcarPagado || !chkMarcarPagado || !selectCondicionPago) return;
-        const esContado = selectCondicionPago.value === 'CONTADO';
-        const esProforma = (selectEstadoObjetivo?.value || 'BORRADOR') === 'PROFORMA';
-        wrapMarcarPagado.classList.toggle('d-none', !esContado || esProforma);
-        if (!esContado || esProforma) chkMarcarPagado.checked = false;
-    }
-
-    selectCondicionPago?.addEventListener('change', syncPagoRapido);
-    selectEstadoObjetivo?.addEventListener('change', syncPagoRapido);
-    syncPagoRapido();
+    radioDocVenta?.addEventListener('change', syncModoDocumento);
+    radioDocProforma?.addEventListener('change', syncModoDocumento);
+    syncModoDocumento();
 
     tableCtrl.load();
 }

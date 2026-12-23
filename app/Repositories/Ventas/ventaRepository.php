@@ -257,6 +257,52 @@ class VentaRepository extends BaseRepository
     }
 
     /**
+     * Autogenera serie y número correlativo (`NV-XXXXXX` o `PRO-XXXXXX`).
+     *
+     * @return array{serie: string, numero: string}
+     */
+    public function generarSiguienteComprobante(int $empresaId, string $serie = 'NV'): array
+    {
+        $serieNorm = strtoupper(trim($serie)) === 'PRO' ? 'PRO' : 'NV';
+        $stmt = $this->pdo->prepare(
+            "SELECT COALESCE(MAX(CAST(numero_comprobante AS UNSIGNED)), 0)
+             FROM ventas
+             WHERE empresa_id = :empresa_id
+               AND serie_comprobante = :serie
+               AND numero_comprobante REGEXP '^[0-9]+$'
+             FOR UPDATE"
+        );
+        $stmt->execute([
+            'empresa_id' => $empresaId,
+            'serie'      => $serieNorm,
+        ]);
+        $maxNum = (int) $stmt->fetchColumn();
+
+        return [
+            'serie'  => $serieNorm,
+            'numero' => sprintf('%06d', $maxNum + 1),
+        ];
+    }
+
+    public function actualizarComprobante(int $id, int $empresaId, string $serie, string $numero, int $actorId): void
+    {
+        $stmt = $this->pdo->prepare(
+            "UPDATE ventas
+             SET serie_comprobante = :serie,
+                 numero_comprobante = :numero,
+                 updated_by = :updated_by
+             WHERE id = :id AND empresa_id = :empresa_id AND deleted_at IS NULL"
+        );
+        $stmt->execute([
+            'serie'      => $serie,
+            'numero'     => $numero,
+            'updated_by' => $actorId,
+            'id'         => $id,
+            'empresa_id' => $empresaId,
+        ]);
+    }
+
+    /**
      * @param array<string, mixed> $data
      */
     public function crear(array $data): int
@@ -559,6 +605,13 @@ class VentaRepository extends BaseRepository
         if (in_array($estado, ['BORRADOR', 'PROFORMA', 'CONFIRMADO', 'ANULADO', 'RECHAZADA'], true)) {
             $where[] = 'v.estado = :estado';
             $params['estado'] = $estado;
+        }
+
+        $tipoDoc = strtoupper(trim((string) ($filtros['tipo_doc'] ?? '')));
+        if ($tipoDoc === 'VENTAS') {
+            $where[] = "v.estado IN ('BORRADOR', 'CONFIRMADO', 'ANULADO')";
+        } elseif ($tipoDoc === 'PROFORMAS') {
+            $where[] = "v.estado IN ('PROFORMA', 'RECHAZADA')";
         }
 
         $terceroId = (int) ($filtros['tercero_id'] ?? 0);

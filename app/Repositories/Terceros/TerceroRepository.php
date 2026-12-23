@@ -88,6 +88,7 @@ class TerceroRepository extends BaseRepository
                     t.id,
                     t.empresa_id,
                     t.sucursal_id,
+                    t.lista_precio_id,
                     t.tipo_persona,
                     t.tipo_documento,
                     t.codigo_doc_sunat,
@@ -583,7 +584,7 @@ class TerceroRepository extends BaseRepository
     public function crear(array $data): int
     {
         $sql = "INSERT INTO terceros (
-                    empresa_id, sucursal_id, tipo_persona, tipo_documento, codigo_doc_sunat,
+                    empresa_id, sucursal_id, lista_precio_id, tipo_persona, tipo_documento, codigo_doc_sunat,
                     numero_documento, nombres, apellido_paterno, apellido_materno,
                     razon_social, nombre_comercial, nombre_completo,
                     direccion, ubigeo, departamento, provincia, distrito,
@@ -591,7 +592,7 @@ class TerceroRepository extends BaseRepository
                     origen_datos, estado_sunat, condicion_sunat, ultima_consulta_doc_at,
                     estado, created_by, updated_by
                 ) VALUES (
-                    :empresa_id, :sucursal_id, :tipo_persona, :tipo_documento, :codigo_doc_sunat,
+                    :empresa_id, :sucursal_id, :lista_precio_id, :tipo_persona, :tipo_documento, :codigo_doc_sunat,
                     :numero_documento, :nombres, :apellido_paterno, :apellido_materno,
                     :razon_social, :nombre_comercial, :nombre_completo,
                     :direccion, :ubigeo, :departamento, :provincia, :distrito,
@@ -604,6 +605,7 @@ class TerceroRepository extends BaseRepository
         $stmt->execute([
             'empresa_id'             => $data['empresa_id'],
             'sucursal_id'            => $data['sucursal_id'],
+            'lista_precio_id'        => $data['lista_precio_id'] ?? null,
             'tipo_persona'           => $data['tipo_persona'],
             'tipo_documento'         => $data['tipo_documento'],
             'codigo_doc_sunat'       => $data['codigo_doc_sunat'],
@@ -640,6 +642,7 @@ class TerceroRepository extends BaseRepository
     {
         $sql = 'UPDATE terceros
                 SET sucursal_id = :sucursal_id,
+                    lista_precio_id = :lista_precio_id,
                     tipo_persona = :tipo_persona,
                     tipo_documento = :tipo_documento,
                     codigo_doc_sunat = :codigo_doc_sunat,
@@ -670,6 +673,7 @@ class TerceroRepository extends BaseRepository
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute([
             'sucursal_id'            => $data['sucursal_id'],
+            'lista_precio_id'        => $data['lista_precio_id'] ?? null,
             'tipo_persona'           => $data['tipo_persona'],
             'tipo_documento'         => $data['tipo_documento'],
             'codigo_doc_sunat'       => $data['codigo_doc_sunat'],

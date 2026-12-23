@@ -57,52 +57,6 @@ $modosIgv = isset($modosIgv) && is_array($modosIgv) ? $modosIgv : [];
                         <div class="invalid-feedback" data-error-for="fecha_emision"></div>
                     </div>
 
-                    <div class="col-6 col-md-3">
-                        <label for="cmp_tipo_comprobante" class="form-label small fw-semibold">Comprobante (opc.)</label>
-                        <select class="form-select" id="cmp_tipo_comprobante" name="tipo_comprobante">
-                            <option value="">Sin comprobante aún (Pendiente)</option>
-                            <?php foreach ($tiposComprobante as $cod => $etq): ?>
-                                <option value="<?= htmlspecialchars($cod, ENT_QUOTES, 'UTF-8') ?>">
-                                    <?= htmlspecialchars($etq, ENT_QUOTES, 'UTF-8') ?>
-                                </option>
-                            <?php endforeach; ?>
-                        </select>
-                        <div class="invalid-feedback" data-error-for="tipo_comprobante"></div>
-                    </div>
-
-                    <div class="col-3 col-md-2">
-                        <label for="cmp_serie" class="form-label small fw-semibold">Serie</label>
-                        <input type="text" class="form-control erp-mono text-uppercase" id="cmp_serie" name="serie_comprobante" maxlength="10" placeholder="F001">
-                        <div class="invalid-feedback" data-error-for="serie_comprobante"></div>
-                    </div>
-
-                    <div class="col-3 col-md-2">
-                        <label for="cmp_numero" class="form-label small fw-semibold">Número</label>
-                        <input type="text" class="form-control erp-mono text-uppercase" id="cmp_numero" name="numero_comprobante" maxlength="20" placeholder="000142">
-                        <div class="invalid-feedback" data-error-for="numero_comprobante"></div>
-                    </div>
-
-                    <div class="col-6 col-md-2">
-                        <label for="cmp_condicion_pago" class="form-label small fw-semibold">Condición</label>
-                        <select class="form-select" id="cmp_condicion_pago" name="condicion_pago">
-                            <option value="CONTADO">Contado</option>
-                            <option value="CREDITO">Crédito</option>
-                        </select>
-                        <div class="invalid-feedback" data-error-for="condicion_pago"></div>
-                        <?php if (isset($tienePermiso) && (bool) $tienePermiso('tesoreria.pagos.rapido')): ?>
-                            <div class="form-check form-switch mt-1" id="cmpMarcarPagadoWrap">
-                                <input class="form-check-input" type="checkbox" id="cmp_marcar_pagado" name="marcar_pagado" value="1">
-                                <label class="form-check-label small" for="cmp_marcar_pagado">Marcar pagado ahora</label>
-                            </div>
-                        <?php endif; ?>
-                    </div>
-
-                    <div class="col-6 col-md-3">
-                        <label for="cmp_fecha_vencimiento" class="form-label small fw-semibold">Vencimiento (opc.)</label>
-                        <input type="date" class="form-control erp-mono" id="cmp_fecha_vencimiento" name="fecha_vencimiento">
-                        <div class="invalid-feedback" data-error-for="fecha_vencimiento"></div>
-                    </div>
-
                     <div class="col-12 col-md-4">
                         <label for="cmp_modo_igv" class="form-label small fw-semibold">Tratamiento IGV (18%)</label>
                         <select class="form-select" id="cmp_modo_igv" name="modo_igv">
@@ -112,7 +66,7 @@ $modosIgv = isset($modosIgv) && is_array($modosIgv) ? $modosIgv : [];
                                 </option>
                             <?php endforeach; ?>
                         </select>
-                        <div class="form-text small">Al confirmar, Kardex recibe siempre el costo neto (sin IGV).</div>
+                        <div class="form-text small">Al confirmar, Kardex recibe siempre el costo neto (sin IGV) y la deuda pasa a Tesorería (CxP).</div>
                         <div class="invalid-feedback" data-error-for="modo_igv"></div>
                     </div>
 

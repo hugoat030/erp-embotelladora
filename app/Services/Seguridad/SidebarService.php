@@ -171,6 +171,13 @@ class SidebarService
                         'permiso'        => 'ventas.ordenes.ver',
                         'cargos_defecto' => ['ADMIN'],
                     ],
+                    [
+                        'etiqueta'       => 'Listas de Precios',
+                        'ruta'           => '/ventas/listas-precios',
+                        'icono'          => 'categorias',
+                        'permiso'        => 'ventas.listas_precios.ver',
+                        'cargos_defecto' => ['ADMIN'],
+                    ],
                 ],
             ],
             [

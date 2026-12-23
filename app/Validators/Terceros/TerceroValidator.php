@@ -66,6 +66,9 @@ class TerceroValidator
         $sucursalRaw = (int) ($input['sucursal_id'] ?? 0);
         $sucursalId = $sucursalRaw > 0 ? $sucursalRaw : null;
 
+        $listaPrecioRaw = (int) ($input['lista_precio_id'] ?? 0);
+        $listaPrecioId = $listaPrecioRaw > 0 ? $listaPrecioRaw : null;
+
         $origenDatos = strtoupper(trim((string) ($input['origen_datos'] ?? 'MANUAL')));
         if (!in_array($origenDatos, self::ORIGENES_VALIDOS, true)) {
             $origenDatos = 'MANUAL';
@@ -185,6 +188,7 @@ class TerceroValidator
             'data'    => [
                 'id'               => $id,
                 'sucursal_id'      => $sucursalId,
+                'lista_precio_id'  => $listaPrecioId,
                 'tipo_persona'     => $tipoPersona,
                 'tipo_documento'   => $tipoDocumento,
                 'codigo_doc_sunat' => $codigoDocSunat,

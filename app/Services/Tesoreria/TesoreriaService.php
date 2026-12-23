@@ -29,7 +29,7 @@ class TesoreriaService
         ?MovimientoRepository $movimientoRepo = null
     ) {
         $this->pdo = $pdo ?? Database::getConnection();
-        $this->auditLogger = $auditLogger ?? new AuditLogger($this->pdo);
+        $this->auditLogger = $auditLogger ?? new AuditLogger();
         $this->cuentaRepo = $cuentaRepo ?? new CuentaRepository($this->pdo);
         $this->conceptoRepo = $conceptoRepo ?? new ConceptoRepository($this->pdo);
         $this->movimientoRepo = $movimientoRepo ?? new MovimientoRepository($this->pdo);
@@ -570,5 +570,70 @@ class TesoreriaService
         } else {
             $this->movimientoRepo->actualizarPagoCompra($documentoId, $empresaId, number_format($pagadoActivo, 2, '.', ''), $estadoPago, $usuarioId);
         }
+    }
+
+    /**
+     * @return array{moneda: string, fecha: string, tipo_cambio_compra: float, tipo_cambio_venta: float}
+     */
+    public function obtenerTipoCambioActual(int $empresaId, string $moneda = 'USD'): array
+    {
+        $mon = strtoupper(trim($moneda));
+        if ($mon === 'PEN') {
+            return [
+                'moneda'             => 'PEN',
+                'fecha'              => date('Y-m-d'),
+                'tipo_cambio_compra' => 1.0,
+                'tipo_cambio_venta'  => 1.0,
+            ];
+        }
+
+        $repo = new \App\Repositories\Tesoreria\TipoCambioRepository($this->pdo);
+        $row = $repo->obtenerActual($empresaId, 'USD');
+
+        return [
+            'moneda'             => 'USD',
+            'fecha'              => $row !== null ? (string) $row['fecha'] : date('Y-m-d'),
+            'tipo_cambio_compra' => $row !== null ? (float) $row['tipo_cambio_compra'] : 3.7000,
+            'tipo_cambio_venta'  => $row !== null ? (float) $row['tipo_cambio_venta'] : 3.7500,
+        ];
+    }
+
+    /**
+     * @return array{ok: bool, message: string, data: array<string, mixed>}
+     */
+    public function guardarTipoCambio(int $empresaId, int $usuarioId, float $compra, float $venta, string $fecha = ''): array
+    {
+        $compra = round($compra, 4);
+        $venta = round($venta, 4);
+        if ($compra <= 0 || $venta <= 0) {
+            return ['ok' => false, 'message' => 'El tipo de cambio debe ser mayor a 0.', 'data' => []];
+        }
+        $fechaSegura = preg_match('/^\d{4}-\d{2}-\d{2}$/', $fecha) ? $fecha : date('Y-m-d');
+
+        $repo = new \App\Repositories\Tesoreria\TipoCambioRepository($this->pdo);
+        $repo->guardarPorFecha(
+            $empresaId,
+            'USD',
+            $fechaSegura,
+            number_format($compra, 4, '.', ''),
+            number_format($venta, 4, '.', ''),
+            $usuarioId
+        );
+
+        $this->auditLogger->registrar(
+            'ACTUALIZAR_TIPO_CAMBIO',
+            'tesoreria_tipos_cambio',
+            $empresaId,
+            null,
+            ['moneda' => 'USD', 'fecha' => $fechaSegura, 'compra' => $compra, 'venta' => $venta],
+            $usuarioId,
+            $empresaId
+        );
+
+        return [
+            'ok'      => true,
+            'message' => sprintf('Tipo de cambio USD actualizado: Compra %.4f / Venta %.4f.', $compra, $venta),
+            'data'    => $this->obtenerTipoCambioActual($empresaId, 'USD'),
+        ];
     }
 }

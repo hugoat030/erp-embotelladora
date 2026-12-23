@@ -104,8 +104,8 @@ $esc = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8'
 
     <div class="sheet">
         <div class="hdr">
-            <h1><?= $esProforma ? 'PROFORMA / COTIZACIÓN' : 'NOTA DE VENTA' ?></h1>
-            <div class="mono"><strong><?= $esc((string) $venta['codigo_venta']) ?></strong> · <?= $esc((string) $venta['estado']) ?></div>
+            <h1><?= $esProforma ? 'PROFORMA DE COTIZACIÓN — No válido como comprobante' : 'NOTA DE VENTA' ?></h1>
+            <div class="mono"><strong><?= $esc((string) $venta['codigo_venta']) ?></strong><?= $comp !== '' ? ' · ' . $esc($comp) : '' ?> · <?= $esc((string) $venta['estado']) ?></div>
             <div class="muted">Fecha de emisión/actualización: <?= $esc(date('d/m/Y', strtotime((string) $venta['fecha_emision']))) ?></div>
             <?php if ($esProforma && (string) ($venta['fecha_vencimiento'] ?? '') !== ''): ?>
                 <div class="vigencia">
@@ -162,6 +162,11 @@ $esc = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8'
             <tr><td>IGV (18%)</td><td class="num mono"><?= $simbolo . number_format((float) $venta['igv_monto'], 2) ?></td></tr>
             <tr class="grand"><td>TOTAL (<?= $esc((string) $venta['moneda']) ?>)</td><td class="num mono"><?= $simbolo . number_format((float) $venta['total'], 2) ?></td></tr>
         </table>
+        <div class="muted" style="margin-top: 12px; border-top: 1px dashed #cbd5e1; padding-top: 6px; text-align: center;">
+            <?= $esProforma
+                ? 'PROFORMA DE COTIZACIÓN — No válido como comprobante de pago ni salida de almacén.'
+                : 'NOTA DE VENTA — Documento de control interno y despacho.' ?>
+        </div>
     </div>
     <script>window.addEventListener('load', () => { setTimeout(() => window.print(), 250); });</script>
 </body>

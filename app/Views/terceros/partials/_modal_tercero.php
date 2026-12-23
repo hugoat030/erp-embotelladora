@@ -6,6 +6,8 @@ declare(strict_types=1);
 $icons = isset($icons) && is_array($icons) ? $icons : require dirname(__DIR__, 4) . '/config/ui_icons.php';
 /** @var array<int, array<string, mixed>> $sucursales */
 $sucursales = isset($sucursales) && is_array($sucursales) ? $sucursales : [];
+/** @var array<int, array<string, mixed>> $listasPrecios */
+$listasPrecios = isset($listasPrecios) && is_array($listasPrecios) ? $listasPrecios : [];
 
 $rolesDefinicion = [
     'CLIENTE' => [
@@ -255,7 +257,7 @@ $rolesDefinicion = [
                             <div class="invalid-feedback" data-error-for="sucursal_id"></div>
                         </div>
 
-                        <div class="col-12 col-md-5">
+                        <div class="col-12 col-md-4">
                             <label for="ter_telefono" class="form-label small fw-semibold">Teléfono / Celular</label>
                             <input
                                 type="text"
@@ -268,7 +270,7 @@ $rolesDefinicion = [
                             <div class="invalid-feedback" data-error-for="telefono"></div>
                         </div>
 
-                        <div class="col-12 col-md-7">
+                        <div class="col-12 col-md-4">
                             <label for="ter_correo" class="form-label small fw-semibold">Correo electrónico</label>
                             <input
                                 type="email"
@@ -279,6 +281,19 @@ $rolesDefinicion = [
                                 placeholder="contacto@ejemplo.pe"
                             >
                             <div class="invalid-feedback" data-error-for="correo"></div>
+                        </div>
+
+                        <div class="col-12 col-md-4">
+                            <label for="ter_lista_precio_id" class="form-label small fw-semibold">Lista de precios asignada</label>
+                            <select class="form-select" id="ter_lista_precio_id" name="lista_precio_id">
+                                <option value="">Precio base de catálogo</option>
+                                <?php foreach ($listasPrecios as $lp): ?>
+                                    <option value="<?= (int) $lp['id'] ?>">
+                                        <?= htmlspecialchars((string) $lp['codigo'] . ' — ' . (string) $lp['nombre'], ENT_QUOTES, 'UTF-8') ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                            <div class="invalid-feedback" data-error-for="lista_precio_id"></div>
                         </div>
 
                         <div class="col-12 col-md-9">

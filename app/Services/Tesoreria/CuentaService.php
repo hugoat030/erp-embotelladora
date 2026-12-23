@@ -24,7 +24,7 @@ class CuentaService
     ) {
         $this->pdo = $pdo ?? Database::getConnection();
         $this->repository = $repository ?? new CuentaRepository($this->pdo);
-        $this->auditLogger = $auditLogger ?? new AuditLogger($this->pdo);
+        $this->auditLogger = $auditLogger ?? new AuditLogger();
     }
 
     /**

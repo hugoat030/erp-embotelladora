@@ -244,6 +244,47 @@ if (rootEl) {
         }
     }
 
+    const btnTcUsd = document.getElementById('btnTipoCambioUsd');
+    const lblTcUsd = document.getElementById('lblTcUsdActual');
+    const modalTcEl = document.getElementById('modalTipoCambio');
+    const modalTc = modalTcEl ? new window.bootstrap.Modal(modalTcEl) : null;
+    const formTc = document.getElementById('formTipoCambio');
+
+    async function cargarTcActual() {
+        try {
+            const res = await apiFetch(`${baseUrl}/tesoreria/tipo-cambio/actual?moneda=USD`);
+            if (res.success && res.data && lblTcUsd) {
+                lblTcUsd.textContent = Number(res.data.tipo_cambio_venta || 3.75).toFixed(4);
+                if (formTc) {
+                    formTc.querySelector('#tc_fecha').value = res.data.fecha || new Date().toISOString().slice(0, 10);
+                    formTc.querySelector('#tc_compra').value = Number(res.data.tipo_cambio_compra || 3.7).toFixed(4);
+                    formTc.querySelector('#tc_venta').value = Number(res.data.tipo_cambio_venta || 3.75).toFixed(4);
+                }
+            }
+        } catch { /* silenciar si no aplica */ }
+    }
+
+    btnTcUsd?.addEventListener('click', async () => {
+        await cargarTcActual();
+        modalTc?.show();
+    });
+
+    formTc?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const fd = new FormData(formTc);
+        const res = await apiFetch(`${baseUrl}/tesoreria/tipo-cambio/guardar`, { method: 'POST', body: fd });
+        if (res.success) {
+            mostrarToast('success', res.message);
+            if (lblTcUsd && res.data) {
+                lblTcUsd.textContent = Number(res.data.tipo_cambio_venta || 3.75).toFixed(4);
+            }
+            modalTc?.hide();
+        } else {
+            mostrarAlerta('error', 'Error', res.message || 'No se pudo actualizar el tipo de cambio.');
+        }
+    });
+
+    cargarTcActual();
     tableCtrl.reload();
 }
 

@@ -362,6 +362,37 @@ class TesoreriaController
         }
     }
 
+    public function tipoCambioActual(): void
+    {
+        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+        $moneda = (string) ($_GET['moneda'] ?? 'USD');
+
+        try {
+            $data = (new TesoreriaService())->obtenerTipoCambioActual($empresaId, $moneda);
+            Response::json(true, 'Tipo de cambio obtenido.', $data);
+        } catch (Throwable $e) {
+            $this->logError('Error al obtener tipo de cambio: ' . $e->getMessage());
+            Response::json(false, 'No se pudo obtener el tipo de cambio.', [], [], null, 500);
+        }
+    }
+
+    public function guardarTipoCambio(): void
+    {
+        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+        $usuarioId = (int) ($_SESSION['user_id'] ?? 0);
+        $compra = (float) ($_POST['tipo_cambio_compra'] ?? 0);
+        $venta = (float) ($_POST['tipo_cambio_venta'] ?? 0);
+        $fecha = trim((string) ($_POST['fecha'] ?? date('Y-m-d')));
+
+        try {
+            $res = (new TesoreriaService())->guardarTipoCambio($empresaId, $usuarioId, $compra, $venta, $fecha);
+            Response::json($res['ok'], $res['message'], $res['data'], [], null, $res['ok'] ? 200 : 422);
+        } catch (Throwable $e) {
+            $this->logError('Error al guardar tipo de cambio: ' . $e->getMessage());
+            Response::json(false, 'No se pudo guardar el tipo de cambio.', [], [], null, 500);
+        }
+    }
+
     private function guardarCuenta(bool $esEdicion): void
     {
         $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);

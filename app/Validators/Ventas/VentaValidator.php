@@ -110,6 +110,7 @@ class VentaValidator
         }
 
         $lineas = [];
+        $itemsVistos = [];
         if (!is_array($lineasInput) || empty($lineasInput)) {
             $errors['lineas'] = 'Agrega al menos un ítem al detalle de la venta.';
         } else {
@@ -119,6 +120,11 @@ class VentaValidator
                     break;
                 }
                 $itemId = (int) ($ln['item_id'] ?? 0);
+                if ($itemId > 0 && isset($itemsVistos[$itemId])) {
+                    $errors['lineas'] = sprintf('Línea %d: el ítem ya está incluido en el documento; ajusta su cantidad en la línea existente.', $i + 1);
+                    break;
+                }
+                $itemsVistos[$itemId] = true;
                 $unidadId = (int) ($ln['unidad_id'] ?? 0);
                 $itemUnidadIdRaw = $ln['item_unidad_id'] ?? null;
                 $itemUnidadId = ($itemUnidadIdRaw === null || $itemUnidadIdRaw === '' || $itemUnidadIdRaw === '0')
@@ -156,13 +162,14 @@ class VentaValidator
                     break;
                 }
                 $lineas[] = [
-                    'item_id'             => $itemId,
-                    'unidad_id'           => $unidadId,
-                    'item_unidad_id'      => $itemUnidadId,
-                    'cantidad'            => round($cantidad, 4),
-                    'cantidad_bonificada' => round($cantBonif, 4),
-                    'precio_unitario'     => round($precioUnit, 4),
-                    'lote_codigo'         => $lote !== '' ? $lote : null,
+                    'item_id'                   => $itemId,
+                    'unidad_id'                 => $unidadId,
+                    'item_unidad_id'            => $itemUnidadId,
+                    'cantidad'                  => round($cantidad, 4),
+                    'cantidad_bonificada'       => round($cantBonif, 4),
+                    'precio_unitario'           => round($precioUnit, 4),
+                    'lote_codigo'               => $lote !== '' ? $lote : null,
+                    'actualizar_precio_cliente' => filter_var($ln['actualizar_precio_cliente'] ?? false, FILTER_VALIDATE_BOOLEAN),
                 ];
             }
         }

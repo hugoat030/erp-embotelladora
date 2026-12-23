@@ -99,6 +99,7 @@ export function createSearchSelect(selectEl, options = {}) {
  *   loadThrottle?: number,
  *   preload?: boolean|'focus',
  *   dropdownParent?: string|HTMLElement|null,
+ *   getExcludedValues?: () => Array<string|number>,
  *   onChange?: (value: string) => void
  * }} options
  * @returns {any|null}
@@ -123,11 +124,20 @@ export function createRemoteSelect(selectEl, options) {
         loadThrottle = 300,
         preload = 'focus',
         dropdownParent = 'body',
+        getExcludedValues = null,
         onChange = null,
     } = options;
     const resolvedWrapperClass = wrapperClass && String(wrapperClass).trim() !== ''
         ? String(wrapperClass)
         : defaultWrapperClass;
+
+    const getExcludedSet = () => {
+        if (typeof getExcludedValues !== 'function') {
+            return new Set();
+        }
+        const raw = getExcludedValues();
+        return new Set(Array.isArray(raw) ? raw.map((v) => String(v)) : []);
+    };
 
     const tsConfig = {
         valueField: 'value',
@@ -158,7 +168,11 @@ export function createRemoteSelect(selectEl, options) {
                         return;
                     }
                     const items = Array.isArray(res.data?.items) ? res.data.items : [];
-                    callback(items);
+                    const excluded = getExcludedSet();
+                    const filtered = excluded.size > 0
+                        ? items.filter((it) => !excluded.has(String(it.value ?? it.id)))
+                        : items;
+                    callback(filtered);
                 })
                 .catch(() => callback());
         },
@@ -187,6 +201,25 @@ export function createRemoteSelect(selectEl, options) {
                 return '<div class="erp-ts-hint">Buscando...</div>';
             },
         },
+        onDropdownOpen() {
+            if (typeof getExcludedValues !== 'function') {
+                return;
+            }
+            const currentVal = String(instance.getValue() ?? '');
+            const excluded = getExcludedSet();
+            let removedAny = false;
+            Object.keys(instance.options ?? {}).forEach((optVal) => {
+                if (optVal !== currentVal && excluded.has(String(optVal))) {
+                    delete instance.options[optVal];
+                    removedAny = true;
+                }
+            });
+            instance.loadedSearches = {};
+            if (removedAny) {
+                instance.refreshOptions(false);
+            }
+            instance.load('');
+        },
         onChange(val) {
             if (typeof onChange === 'function') {
                 const v = String(val ?? '');
@@ -205,6 +238,31 @@ export function createRemoteSelect(selectEl, options) {
     }
 
     return instance;
+}
+
+/**
+ * Invalida el caché de búsquedas de un selector remoto Tom Select y elimina opciones
+ * excluidas para que los elementos recién agregados o liberados se actualicen al instante.
+ *
+ * @param {any} instance
+ * @param {Array<string|number>} [excludedValues=[]]
+ */
+export function refreshRemoteSelectExcluded(instance, excludedValues = []) {
+    if (!instance || !instance.options) {
+        return;
+    }
+    const currentVal = String(instance.getValue() ?? '');
+    const excluded = new Set(excludedValues.map((v) => String(v)));
+    Object.keys(instance.options).forEach((optVal) => {
+        if (optVal !== currentVal && excluded.has(String(optVal))) {
+            delete instance.options[optVal];
+        }
+    });
+    instance.loadedSearches = {};
+    if (instance.isOpen) {
+        instance.refreshOptions(false);
+        instance.load('');
+    }
 }
 
 /**

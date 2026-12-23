@@ -18,14 +18,21 @@ class TerceroController
     {
         $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
         $sucursales = (new SucursalRepository())->listarActivas($empresaId);
+        $listasPrecios = [];
+        try {
+            $listasPrecios = (new \App\Repositories\Ventas\ListaPrecioRepository())->listarActivas($empresaId);
+        } catch (Throwable) {
+            $listasPrecios = [];
+        }
 
         View::renderWithLayout('terceros/index', [
-            'pageTitle'   => 'Directorio de Terceros',
-            'breadcrumbs' => [
+            'pageTitle'     => 'Directorio de Terceros',
+            'breadcrumbs'   => [
                 ['etiqueta' => 'Directorio'],
                 ['etiqueta' => 'Terceros'],
             ],
-            'sucursales'  => $sucursales,
+            'sucursales'    => $sucursales,
+            'listasPrecios' => $listasPrecios,
             'pageStyles'  => [
                 '/assets/css/configuracion/organizacion.css',
                 '/assets/css/terceros/directorio.css',
@@ -264,6 +271,33 @@ class TerceroController
 
         $cargo = strtoupper((string) ($_SESSION['user_cargo_codigo'] ?? ''));
         return $cargo === 'ADMIN';
+    }
+
+    public function listarPrecios(): void
+    {
+        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+        $terceroId = (int) ($_GET['tercero_id'] ?? 0);
+        if ($terceroId <= 0) {
+            Response::json(false, 'Identificador de tercero inválido.', [], [], null, 422);
+        }
+
+        try {
+            $items = (new \App\Repositories\Terceros\TerceroPrecioRepository())->listarPorTercero($empresaId, $terceroId);
+            $listaInfo = ['lista_id' => null, 'lista_nombre' => null, 'precios' => []];
+            try {
+                $listaInfo = (new \App\Repositories\Ventas\ListaPrecioRepository())->obtenerPreciosListaDeTercero($empresaId, $terceroId);
+            } catch (Throwable) {
+                // Silencioso si aún no se migró listas_precios
+            }
+            Response::json(true, 'Lista de precios obtenida.', [
+                'items'        => $items,
+                'lista_nombre' => $listaInfo['lista_nombre'],
+                'lista_precios'=> $listaInfo['precios'],
+            ]);
+        } catch (Throwable $e) {
+            $this->logError('Error al listar precios del tercero: ' . $e->getMessage());
+            Response::json(false, 'No se pudo obtener la lista de precios.', [], [], null, 500);
+        }
     }
 
     /**

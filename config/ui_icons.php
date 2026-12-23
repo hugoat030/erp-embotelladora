@@ -79,6 +79,7 @@ return [
     'peso'             => 'bi bi-speedometer',
     'regalo'           => 'bi bi-gift',
     'menu'             => 'bi bi-list',
+    'mas_acciones'     => 'bi bi-three-dots-vertical',
     'cerrar'           => 'bi bi-x',
     'volver'           => 'bi bi-arrow-left',
     'chevron_izquierda'=> 'bi bi-chevron-left',

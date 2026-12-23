@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Controllers\Ventas\ListaPrecioController;
 use App\Controllers\Ventas\VentaController;
 use App\Middleware\AuthMiddleware;
 use App\Middleware\CsrfMiddleware;
@@ -38,9 +39,9 @@ return [
             'handler'    => [VentaController::class, 'detalle'],
             'middleware' => $guardGet('ventas.ordenes.ver'),
         ],
-        '/ventas/pdf' => [
-            'handler'    => [VentaController::class, 'pdf'],
-            'middleware' => $guardGet('ventas.ordenes.ver'),
+        '/ventas/prevalidar-proforma' => [
+            'handler'    => [VentaController::class, 'prevalidarProforma'],
+            'middleware' => $guardGet('ventas.proformas.gestionar'),
         ],
         '/ventas/imprimir' => [
             'handler'    => [VentaController::class, 'imprimir'],
@@ -53,6 +54,22 @@ return [
         '/ventas/excel' => [
             'handler'    => [VentaController::class, 'excel'],
             'middleware' => $guardGet('ventas.ordenes.exportar'),
+        ],
+        '/ventas/listas-precios' => [
+            'handler'    => [ListaPrecioController::class, 'index'],
+            'middleware' => $guardGet('ventas.listas_precios.ver'),
+        ],
+        '/ventas/listas-precios/listar' => [
+            'handler'    => [ListaPrecioController::class, 'listar'],
+            'middleware' => $guardGet('ventas.listas_precios.ver'),
+        ],
+        '/ventas/listas-precios/detalle' => [
+            'handler'    => [ListaPrecioController::class, 'detalle'],
+            'middleware' => $guardGet('ventas.listas_precios.ver'),
+        ],
+        '/ventas/listas-precios/excepciones' => [
+            'handler'    => [ListaPrecioController::class, 'listarExcepciones'],
+            'middleware' => $guardGet('ventas.listas_precios.ver'),
         ],
     ],
     'POST' => [
@@ -76,10 +93,6 @@ return [
             'handler'    => [VentaController::class, 'eliminar'],
             'middleware' => $guardPost('ventas.ordenes.eliminar'),
         ],
-        '/ventas/revalidar-proforma' => [
-            'handler'    => [VentaController::class, 'revalidarProforma'],
-            'middleware' => $guardPost('ventas.proformas.gestionar'),
-        ],
         '/ventas/rechazar-proforma' => [
             'handler'    => [VentaController::class, 'rechazarProforma'],
             'middleware' => $guardPost('ventas.proformas.gestionar'),
@@ -87,6 +100,38 @@ return [
         '/ventas/convertir-proforma' => [
             'handler'    => [VentaController::class, 'convertirProforma'],
             'middleware' => $guardPost('ventas.proformas.gestionar'),
+        ],
+        '/ventas/listas-precios/crear' => [
+            'handler'    => [ListaPrecioController::class, 'crear'],
+            'middleware' => $guardPost('ventas.listas_precios.crear'),
+        ],
+        '/ventas/listas-precios/editar' => [
+            'handler'    => [ListaPrecioController::class, 'editar'],
+            'middleware' => $guardPost('ventas.listas_precios.editar'),
+        ],
+        '/ventas/listas-precios/estado' => [
+            'handler'    => [ListaPrecioController::class, 'cambiarEstado'],
+            'middleware' => $guardPost('ventas.listas_precios.editar'),
+        ],
+        '/ventas/listas-precios/eliminar' => [
+            'handler'    => [ListaPrecioController::class, 'eliminar'],
+            'middleware' => $guardPost('ventas.listas_precios.eliminar'),
+        ],
+        '/ventas/listas-precios/item-guardar' => [
+            'handler'    => [ListaPrecioController::class, 'guardarItem'],
+            'middleware' => $guardPost('ventas.listas_precios.editar'),
+        ],
+        '/ventas/listas-precios/item-eliminar' => [
+            'handler'    => [ListaPrecioController::class, 'eliminarItem'],
+            'middleware' => $guardPost('ventas.listas_precios.editar'),
+        ],
+        '/ventas/listas-precios/excepciones/guardar' => [
+            'handler'    => [ListaPrecioController::class, 'guardarExcepcion'],
+            'middleware' => $guardPost('ventas.listas_precios.editar'),
+        ],
+        '/ventas/listas-precios/excepciones/eliminar' => [
+            'handler'    => [ListaPrecioController::class, 'eliminarExcepcion'],
+            'middleware' => $guardPost('ventas.listas_precios.editar'),
         ],
     ],
 ];

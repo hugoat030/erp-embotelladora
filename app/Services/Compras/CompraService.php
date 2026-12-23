@@ -307,11 +307,8 @@ class CompraService
             $data['serie_comprobante'] ?? null,
             $data['numero_comprobante'] ?? null
         );
-        $pagadoRapido = ((string) $data['condicion_pago']) === 'CONTADO'
-            && !empty($data['marcar_pagado'])
-            && !empty($data['puede_pago_rapido']);
-        $estadoPago = $pagadoRapido ? 'PAGADO' : 'PENDIENTE';
-        $montoPagado = $pagadoRapido ? number_format($preparado['total'], 2, '.', '') : '0.00';
+        $estadoPago = 'PENDIENTE';
+        $montoPagado = '0.00';
 
         $this->pdo->beginTransaction();
         try {
@@ -493,21 +490,6 @@ class CompraService
                 throw new DomainException('La compra ya fue procesada por otro usuario.');
             }
             $this->repository->marcarConfirmada($compraId, $empresaId, $kardexDocId, $usuarioId);
-
-            if ((string) ($compra['estado_pago'] ?? 'PENDIENTE') === 'PAGADO' && (float) ($compra['monto_pagado'] ?? 0) > 0) {
-                $tesoreria = new \App\Services\Tesoreria\TesoreriaService($this->pdo, $this->auditLogger);
-                $tesoreria->registrarPagoRapidoDesdeDocumento(
-                    $empresaId,
-                    (int) $compra['sucursal_id'],
-                    $usuarioId,
-                    'COMPRA',
-                    $compraId,
-                    (string) ($compra['moneda'] ?? 'PEN'),
-                    (float) $compra['monto_pagado'],
-                    (int) $compra['tercero_id'],
-                    (string) $compra['codigo_compra']
-                );
-            }
 
             $this->pdo->commit();
         } catch (DomainException $e) {

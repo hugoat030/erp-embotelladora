@@ -60,9 +60,6 @@ if (rootEl) {
     const detBody = document.getElementById('cmpDetBody');
     const btnDetPdf = document.getElementById('btnCompraDetPdf');
     const btnDetImprimir = document.getElementById('btnCompraDetImprimir');
-    const selectCondicionPago = document.getElementById('cmp_condicion_pago');
-    const chkMarcarPagado = document.getElementById('cmp_marcar_pagado');
-    const wrapMarcarPagado = document.getElementById('cmpMarcarPagadoWrap');
 
     // Modal Completar Comprobante
     const modalCompEl = document.getElementById('modalCompletarComprobante');
@@ -566,13 +563,13 @@ if (rootEl) {
             tercero_id: Number(selectProveedor.value || 0),
             almacen_destino_id: Number(document.getElementById('cmp_almacen_destino_id').value || 0),
             fecha_emision: document.getElementById('cmp_fecha_emision').value,
-            tipo_comprobante: document.getElementById('cmp_tipo_comprobante').value,
-            serie_comprobante: document.getElementById('cmp_serie').value.trim().toUpperCase(),
-            numero_comprobante: document.getElementById('cmp_numero').value.trim().toUpperCase(),
+            tipo_comprobante: document.getElementById('cmp_tipo_comprobante')?.value || '',
+            serie_comprobante: (document.getElementById('cmp_serie')?.value || '').trim().toUpperCase(),
+            numero_comprobante: (document.getElementById('cmp_numero')?.value || '').trim().toUpperCase(),
             nro_guia_referencia: document.getElementById('cmp_nro_guia_referencia').value.trim().toUpperCase(),
-            condicion_pago: document.getElementById('cmp_condicion_pago').value,
-            fecha_vencimiento: document.getElementById('cmp_fecha_vencimiento').value,
-            marcar_pagado: Boolean(chkMarcarPagado?.checked && selectCondicionPago?.value === 'CONTADO'),
+            condicion_pago: document.getElementById('cmp_condicion_pago')?.value || 'CONTADO',
+            fecha_vencimiento: document.getElementById('cmp_fecha_vencimiento')?.value || '',
+            marcar_pagado: false,
             modo_igv: selectModoIgv.value,
             observaciones: document.getElementById('cmp_observaciones').value.trim(),
             lineas: leerLineasCompra(),
@@ -765,14 +762,12 @@ if (rootEl) {
                 document.getElementById('cmp_id').value = String(c.id);
                 document.getElementById('cmp_almacen_destino_id').value = c.almacen_destino_id ? String(c.almacen_destino_id) : '';
                 document.getElementById('cmp_fecha_emision').value = c.fecha_emision;
-                document.getElementById('cmp_tipo_comprobante').value = c.tipo_comprobante || '';
-                document.getElementById('cmp_serie').value = c.serie_comprobante || '';
-                document.getElementById('cmp_numero').value = c.numero_comprobante || '';
+                if (document.getElementById('cmp_tipo_comprobante')) document.getElementById('cmp_tipo_comprobante').value = c.tipo_comprobante || '';
+                if (document.getElementById('cmp_serie')) document.getElementById('cmp_serie').value = c.serie_comprobante || '';
+                if (document.getElementById('cmp_numero')) document.getElementById('cmp_numero').value = c.numero_comprobante || '';
                 document.getElementById('cmp_nro_guia_referencia').value = c.nro_guia_referencia || '';
-                document.getElementById('cmp_condicion_pago').value = c.condicion_pago;
-                if (chkMarcarPagado) chkMarcarPagado.checked = c.estado_pago === 'PAGADO';
-                syncPagoRapido();
-                document.getElementById('cmp_fecha_vencimiento').value = c.fecha_vencimiento || '';
+                if (document.getElementById('cmp_condicion_pago')) document.getElementById('cmp_condicion_pago').value = c.condicion_pago;
+                if (document.getElementById('cmp_fecha_vencimiento')) document.getElementById('cmp_fecha_vencimiento').value = c.fecha_vencimiento || '';
                 if (selectModoIgv) selectModoIgv.value = c.modo_igv;
                 document.getElementById('cmp_observaciones').value = c.observaciones || '';
 
@@ -953,16 +948,6 @@ if (rootEl) {
             if (btnGuardarComp) btnGuardarComp.disabled = false;
         }
     });
-
-    function syncPagoRapido() {
-        if (!wrapMarcarPagado || !chkMarcarPagado || !selectCondicionPago) return;
-        const esContado = selectCondicionPago.value === 'CONTADO';
-        wrapMarcarPagado.classList.toggle('d-none', !esContado);
-        if (!esContado) chkMarcarPagado.checked = false;
-    }
-
-    selectCondicionPago?.addEventListener('change', syncPagoRapido);
-    syncPagoRapido();
 
     tabla.load();
 }
