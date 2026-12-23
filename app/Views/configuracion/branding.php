@@ -65,7 +65,7 @@ $tieneFondoSubido = !empty($config['tiene_fondo_subido']);
                         <label for="nombre_comercial" class="form-label small fw-semibold">Nombre comercial <span class="text-danger">*</span></label>
                         <input
                             type="text"
-                            class="form-control<?= isset($flashErrors['nombre_comercial']) ? ' is-invalid' : '' ?>"
+                            class="form-control text-uppercase<?= isset($flashErrors['nombre_comercial']) ? ' is-invalid' : '' ?>"
                             id="nombre_comercial"
                             name="nombre_comercial"
                             value="<?= htmlspecialchars((string) ($config['nombre_comercial'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
@@ -98,7 +98,7 @@ $tieneFondoSubido = !empty($config['tiene_fondo_subido']);
                         <label for="razon_social" class="form-label small fw-semibold">Razón social</label>
                         <input
                             type="text"
-                            class="form-control<?= isset($flashErrors['razon_social']) ? ' is-invalid' : '' ?>"
+                            class="form-control text-uppercase<?= isset($flashErrors['razon_social']) ? ' is-invalid' : '' ?>"
                             id="razon_social"
                             name="razon_social"
                             value="<?= htmlspecialchars((string) ($config['razon_social'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
@@ -114,7 +114,7 @@ $tieneFondoSubido = !empty($config['tiene_fondo_subido']);
                         <label for="direccion_fiscal" class="form-label small fw-semibold">Dirección fiscal / planta</label>
                         <input
                             type="text"
-                            class="form-control<?= isset($flashErrors['direccion_fiscal']) ? ' is-invalid' : '' ?>"
+                            class="form-control text-uppercase<?= isset($flashErrors['direccion_fiscal']) ? ' is-invalid' : '' ?>"
                             id="direccion_fiscal"
                             name="direccion_fiscal"
                             value="<?= htmlspecialchars((string) ($config['direccion_fiscal'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
@@ -256,7 +256,7 @@ $tieneFondoSubido = !empty($config['tiene_fondo_subido']);
                         <label for="soporte_nombre" class="form-label small fw-semibold">Área o responsable de soporte</label>
                         <input
                             type="text"
-                            class="form-control<?= isset($flashErrors['soporte_nombre']) ? ' is-invalid' : '' ?>"
+                            class="form-control text-uppercase<?= isset($flashErrors['soporte_nombre']) ? ' is-invalid' : '' ?>"
                             id="soporte_nombre"
                             name="soporte_nombre"
                             value="<?= htmlspecialchars((string) ($config['soporte_nombre'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"

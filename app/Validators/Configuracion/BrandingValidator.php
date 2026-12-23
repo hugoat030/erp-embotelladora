@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Validators\Configuracion;
 
+use App\Core\TextNormalizer;
+
 class BrandingValidator
 {
     /**
@@ -19,15 +21,15 @@ class BrandingValidator
      */
     public function validate(array $input): array
     {
-        $nombreComercial = trim((string) ($input['nombre_comercial'] ?? ''));
-        $razonSocial = trim((string) ($input['razon_social'] ?? ''));
+        $nombreComercial = TextNormalizer::upper($input['nombre_comercial'] ?? '');
+        $razonSocial = TextNormalizer::upper($input['razon_social'] ?? '');
         $ruc = preg_replace('/\s+/', '', trim((string) ($input['ruc'] ?? ''))) ?? '';
-        $direccionFiscal = trim((string) ($input['direccion_fiscal'] ?? ''));
+        $direccionFiscal = TextNormalizer::upper($input['direccion_fiscal'] ?? '');
         $subtituloLogin = trim((string) ($input['subtitulo_login'] ?? ''));
         $pieLogin = trim((string) ($input['pie_login'] ?? ''));
-        $soporteNombre = trim((string) ($input['soporte_nombre'] ?? ''));
+        $soporteNombre = TextNormalizer::upper($input['soporte_nombre'] ?? '');
         $soporteTelefono = trim((string) ($input['soporte_telefono'] ?? ''));
-        $soporteCorreo = strtolower(trim((string) ($input['soporte_correo'] ?? '')));
+        $soporteCorreo = TextNormalizer::lower($input['soporte_correo'] ?? '');
         $soporteHorario = trim((string) ($input['soporte_horario'] ?? ''));
         $timeoutRaw = trim((string) ($input['session_timeout_minutes'] ?? '30'));
 

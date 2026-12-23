@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Validators\Tesoreria;
 
+use App\Core\TextNormalizer;
+
 class MovimientoValidator
 {
     private const METODOS = ['EFECTIVO', 'TRANSFERENCIA', 'YAPE_PLIN', 'DEPOSITO', 'TARJETA', 'CHEQUE'];
@@ -16,7 +18,7 @@ class MovimientoValidator
     {
         $errors = [];
 
-        $tipo = strtoupper(trim((string) ($input['tipo_movimiento'] ?? '')));
+        $tipo = TextNormalizer::upper($input['tipo_movimiento'] ?? '');
         if (!in_array($tipo, ['INGRESO', 'EGRESO', 'TRANSFERENCIA_INTERNA'], true)) {
             $errors['tipo_movimiento'] = 'Tipo de movimiento inválido.';
         }
@@ -42,7 +44,7 @@ class MovimientoValidator
             $errors['concepto_id'] = 'Debes seleccionar un concepto.';
         }
 
-        $metodo = strtoupper(trim((string) ($input['metodo_pago'] ?? 'EFECTIVO')));
+        $metodo = TextNormalizer::upper($input['metodo_pago'] ?? 'EFECTIVO');
         if (!in_array($metodo, self::METODOS, true)) {
             $errors['metodo_pago'] = 'Método de pago inválido.';
         }
@@ -68,7 +70,7 @@ class MovimientoValidator
         $terceroRaw = $input['tercero_id'] ?? null;
         $terceroId = ($terceroRaw === null || $terceroRaw === '' || $terceroRaw === '0') ? null : (int) $terceroRaw;
 
-        $numOp = trim((string) ($input['numero_operacion'] ?? ''));
+        $numOp = TextNormalizer::upper($input['numero_operacion'] ?? '');
         if (mb_strlen($numOp) > 60) {
             $errors['numero_operacion'] = 'El número de operación no puede exceder 60 caracteres.';
         }
@@ -108,7 +110,7 @@ class MovimientoValidator
             $errors['cuenta_id'] = 'Debes seleccionar la caja o cuenta bancaria.';
         }
 
-        $metodo = strtoupper(trim((string) ($input['metodo_pago'] ?? 'EFECTIVO')));
+        $metodo = TextNormalizer::upper($input['metodo_pago'] ?? 'EFECTIVO');
         if (!in_array($metodo, self::METODOS, true)) {
             $errors['metodo_pago'] = 'Método de pago inválido.';
         }
@@ -126,7 +128,7 @@ class MovimientoValidator
             $fecha .= ':00';
         }
 
-        $numOp = trim((string) ($input['numero_operacion'] ?? ''));
+        $numOp = TextNormalizer::upper($input['numero_operacion'] ?? '');
         if (mb_strlen($numOp) > 60) {
             $errors['numero_operacion'] = 'El número de operación no puede exceder 60 caracteres.';
         }

@@ -101,6 +101,8 @@ Todo el código fuente debe respetar simétricamente la separación de responsab
   - Buscador en vivo con *debounce* de `300ms`, filtros escalables vía `js/core/select.js` (Tom Select remoto para catálogos no acotados, Tom Select local con cascada para catálogos dependientes como Entidad → Acción o Sucursal → Almacén, y `<select>` nativo para estados fijos) y botón `"Limpiar filtros"`.
   - Manejo explícito de 3 estados visuales: **Cargando**, **Vacío** y **Error**.
   - Prevención de doble envío (deshabilitar botón + spinner al guardar) y alerta de **cambios sin guardar** (`forms.js`) antes de cerrar modales/formularios editados.
+  - **Regla de sucursal única:** Ocultar selectores y etiquetas visuales de sucursal en formularios y tablas mientras solo exista **1 sucursal activa** (preseleccionándola automáticamente cuando corresponda); mostrarlos automáticamente cuando existan **2 o más sucursales activas**.
+  - **Convención de colores en botones de Acciones:** Editar en azul (`primary` / `btn-outline-primary`), Desactivar/Inactivar en ámbar (`warning` / `btn-outline-warning`), Activar en verde (`success` / `btn-outline-success`) y Eliminar en rojo (`danger` / `btn-outline-danger`).
   - Exportaciones a Excel (`PhpSpreadsheet`) sanitizadas contra inyección de fórmulas (`=`, `+`, `-`, `@`).
 
 ---
@@ -133,3 +135,20 @@ El sistema está concebido para llevar de manera integrada la gestión económic
 2. **Flujo simplificado hacia Tesorería:** Los formularios de Ventas y Compras omiten campos financieros redundantes (condición/vencimiento en registro rápido; serie/número autogenerados en Ventas y opcionales vía *Completar Comprobante* en Compras). Toda venta o compra confirmada nace en estado de pago `PENDIENTE` para ser cobrada/pagada desde Tesorería (`CxC` / `CxP`), y el tipo de cambio de moneda extranjera se centraliza en Tesorería.
 3. **Impresión rápida `@media print`:** Para documentos transaccionales operativos (Notas de Venta y Proformas), se prioriza la vista de impresión HTML con `@media print` (A4 y 80mm) sobre la generación de PDF en servidor para respuesta instantánea.
 4. **Lista de Precios por Excepción (`tercero_item_precios`):** Los precios pactados por cliente/distribuidor se almacenan en `DECIMAL(12,4)` con índice único `(empresa_id, tercero_id, item_id)`. Tienen prioridad sobre el precio base del catálogo, pero el precio unitario sigue siendo editable en vivo en la venta; si es menor al `costo_referencial`, se muestra advertencia visual sin bloquear el guardado.
+
+---
+
+## 7. Estándar de Normalización de Textos (Mayúsculas/Minúsculas)
+Toda entrada de texto en módulos actuales y futuros debe cumplir de forma estricta y consistente la siguiente clasificación:
+
+- **Campos que SIEMPRE van en MAYÚSCULAS:**
+  - **Terceros:** Razón social, nombres, apellidos, nombre comercial, direcciones y referencias de ubicación.
+  - **Almacén y Catálogo:** Nombres de ítems, códigos/SKU, categorías, marcas, unidades de medida y etiquetas.
+  - **Organización y Operación:** Nombres de empresas, sucursales, almacenes, cargos, series/números de comprobantes y placas.
+- **Campos que SIEMPRE van en minúsculas:**
+  - Correos electrónicos (`mb_strtolower(trim($email), 'UTF-8')`) y nombres de usuario (cuando aplique).
+- **Campos que NO se deben transformar (escritura libre o exacta):**
+  - Contraseñas, tokens, rutas/URLs, nombres de archivos adjuntos, y campos de texto largo (observaciones, notas, motivos o descripciones extensas).
+- **Implementación técnica obligatoria:**
+  - **Frontend:** Usar la clase de Bootstrap `text-uppercase` solo en los `<input>` que correspondan. **PROHIBIDO** transformar el valor con JavaScript en el evento `input` para no mover el cursor al editar.
+  - **Backend (fuente de verdad):** Normalizar en los `Services` o `Validators` de PHP usando `mb_strtoupper(trim($valor), 'UTF-8')` y `mb_strtolower(trim($valor), 'UTF-8')` (nunca `strtoupper` ni `strtolower`, para respetar tildes y la letra `Ñ`).

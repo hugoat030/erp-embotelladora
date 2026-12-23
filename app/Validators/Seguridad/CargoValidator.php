@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Validators\Seguridad;
 
+use App\Core\TextNormalizer;
+
 class CargoValidator
 {
     /**
@@ -20,9 +22,9 @@ class CargoValidator
     public function validateGuardar(array $input, bool $esEdicion = false): array
     {
         $id = (int) ($input['id'] ?? 0);
-        $codigo = strtoupper(trim((string) ($input['codigo'] ?? '')));
+        $codigo = TextNormalizer::upper($input['codigo'] ?? '');
         $codigo = preg_replace('/\s+/', '_', $codigo) ?? $codigo;
-        $nombre = trim((string) ($input['nombre'] ?? ''));
+        $nombre = TextNormalizer::upper($input['nombre'] ?? '');
         $descripcionRaw = trim((string) ($input['descripcion'] ?? ''));
         $descripcion = $descripcionRaw !== '' ? $descripcionRaw : null;
 
@@ -70,7 +72,7 @@ class CargoValidator
     public function validateEstado(array $input): array
     {
         $id = (int) ($input['id'] ?? 0);
-        $estado = strtoupper(trim((string) ($input['estado'] ?? '')));
+        $estado = TextNormalizer::upper($input['estado'] ?? '');
         $errors = [];
 
         if ($id <= 0) {

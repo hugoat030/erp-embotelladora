@@ -731,9 +731,15 @@ if (rootEl) {
 
     inputTrapNumDoc?.addEventListener('input', () => {
         if (['DNI', 'RUC'].includes(selectTrapTipoDoc?.value || '')) {
-            inputTrapNumDoc.value = inputTrapNumDoc.value.replace(/\D+/g, '');
+            const soloDigitos = inputTrapNumDoc.value.replace(/\D+/g, '');
+            if (soloDigitos !== inputTrapNumDoc.value) {
+                inputTrapNumDoc.value = soloDigitos;
+            }
         } else {
-            inputTrapNumDoc.value = inputTrapNumDoc.value.replace(/[^A-Za-z0-9]+/g, '').toUpperCase();
+            const alfanum = inputTrapNumDoc.value.replace(/[^A-Za-z0-9]+/g, '');
+            if (alfanum !== inputTrapNumDoc.value) {
+                inputTrapNumDoc.value = alfanum;
+            }
         }
         clearFieldError(formTerceroRapido, 'numero_documento');
     });

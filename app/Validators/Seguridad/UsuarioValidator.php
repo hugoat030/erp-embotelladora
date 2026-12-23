@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Validators\Seguridad;
 
+use App\Core\TextNormalizer;
+
 class UsuarioValidator
 {
     private const TIPOS_DOCUMENTO = ['DNI', 'CE', 'PASAPORTE'];
@@ -23,17 +25,14 @@ class UsuarioValidator
     {
         $id = (int) ($input['id'] ?? 0);
         $terceroId = (int) ($input['tercero_id'] ?? 0);
-        $usuario = strtolower(trim((string) ($input['usuario'] ?? '')));
+        $usuario = TextNormalizer::lower($input['usuario'] ?? '');
         $nombresEnviado = array_key_exists('nombres', $input) && trim((string) $input['nombres']) !== '';
         $apellidosEnviado = array_key_exists('apellidos', $input) && trim((string) $input['apellidos']) !== '';
-        $nombres = preg_replace('/\s+/', ' ', trim((string) ($input['nombres'] ?? ''))) ?? '';
-        $apellidos = preg_replace('/\s+/', ' ', trim((string) ($input['apellidos'] ?? ''))) ?? '';
-        $docTipoRaw = strtoupper(trim((string) ($input['documento_tipo'] ?? '')));
-        $docNumRaw = strtoupper(preg_replace('/\s+/', '', trim((string) ($input['documento_numero'] ?? ''))) ?? '');
-        $docTipo = $docTipoRaw !== '' ? $docTipoRaw : null;
-        $docNum = $docNumRaw !== '' ? $docNumRaw : null;
-        $correoRaw = strtolower(trim((string) ($input['correo'] ?? '')));
-        $correo = $correoRaw !== '' ? $correoRaw : null;
+        $nombres = TextNormalizer::upper(preg_replace('/\s+/', ' ', trim((string) ($input['nombres'] ?? ''))) ?? '');
+        $apellidos = TextNormalizer::upper(preg_replace('/\s+/', ' ', trim((string) ($input['apellidos'] ?? ''))) ?? '');
+        $docTipo = TextNormalizer::upperNullable($input['documento_tipo'] ?? null);
+        $docNum = TextNormalizer::upperNullable(preg_replace('/\s+/', '', trim((string) ($input['documento_numero'] ?? ''))) ?? '');
+        $correo = TextNormalizer::lowerNullable($input['correo'] ?? null);
         $celular = $this->normalizarCelular((string) ($input['celular'] ?? ''));
 
         // Un único cargo/rol por usuario (con validación estricta si se enviara `cargo_ids[]`)
@@ -173,7 +172,7 @@ class UsuarioValidator
     public function validateEstado(array $input): array
     {
         $id = (int) ($input['id'] ?? 0);
-        $estado = strtoupper(trim((string) ($input['estado'] ?? '')));
+        $estado = TextNormalizer::upper($input['estado'] ?? '');
         $errors = [];
 
         if ($id <= 0) {

@@ -165,7 +165,7 @@ $permisosUi = ['pagar' => $puedePagar];
                     </div>
                     <div class="col-md-4">
                         <label class="form-label small fw-semibold" for="cxp_num_op">N° de Operación</label>
-                        <input type="text" class="form-control erp-mono" id="cxp_num_op" name="numero_operacion" maxlength="60">
+                        <input type="text" class="form-control erp-mono text-uppercase" id="cxp_num_op" name="numero_operacion" maxlength="60">
                     </div>
                     <div class="col-md-8">
                         <label class="form-label small fw-semibold" for="cxp_obs">Observaciones</label>

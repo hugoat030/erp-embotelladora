@@ -26,7 +26,7 @@ $icons = isset($icons) && is_array($icons) ? $icons : require dirname(__DIR__, 4
                             <div class="invalid-feedback" data-error-for="codigo"></div>
                         </div>
                         <div class="col-12 col-sm-4">
-                            <input type="text" class="form-control form-control-sm" id="cat_nombre" name="nombre" maxlength="100" placeholder="Nombre de categoría" required>
+                            <input type="text" class="form-control form-control-sm text-uppercase" id="cat_nombre" name="nombre" maxlength="100" placeholder="Nombre de categoría" required>
                             <div class="invalid-feedback" data-error-for="nombre"></div>
                         </div>
                         <div class="col-12 col-sm-5 d-flex gap-1">

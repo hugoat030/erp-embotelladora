@@ -225,7 +225,7 @@ $permisosUi = [
                     </div>
                     <div class="col-md-4">
                         <label class="form-label small fw-semibold" for="mov_num_op">N° de Operación / Voucher</label>
-                        <input type="text" class="form-control erp-mono" id="mov_num_op" name="numero_operacion" maxlength="60">
+                        <input type="text" class="form-control erp-mono text-uppercase" id="mov_num_op" name="numero_operacion" maxlength="60">
                     </div>
                     <div class="col-md-8">
                         <label class="form-label small fw-semibold" for="mov_tercero_id">Tercero (opcional)</label>

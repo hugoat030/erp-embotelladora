@@ -60,7 +60,7 @@ $tiposSucursal = isset($tiposSucursal) && is_array($tiposSucursal) ? $tiposSucur
                             </label>
                             <input
                                 type="text"
-                                class="form-control"
+                                class="form-control text-uppercase"
                                 id="suc_nombre"
                                 name="nombre"
                                 maxlength="120"
@@ -74,7 +74,7 @@ $tiposSucursal = isset($tiposSucursal) && is_array($tiposSucursal) ? $tiposSucur
                             <label for="suc_direccion" class="form-label small fw-semibold">Dirección</label>
                             <input
                                 type="text"
-                                class="form-control"
+                                class="form-control text-uppercase"
                                 id="suc_direccion"
                                 name="direccion"
                                 maxlength="255"

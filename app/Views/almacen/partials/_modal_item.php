@@ -47,7 +47,7 @@ $categoriasActivas = isset($categoriasActivas) && is_array($categoriasActivas) ?
                             <label for="item_codigo_barras" class="form-label small fw-semibold">Código de barras / EAN</label>
                             <input
                                 type="text"
-                                class="form-control erp-mono"
+                                class="form-control erp-mono text-uppercase"
                                 id="item_codigo_barras"
                                 name="codigo_barras"
                                 maxlength="60"
@@ -62,7 +62,7 @@ $categoriasActivas = isset($categoriasActivas) && is_array($categoriasActivas) ?
                             </label>
                             <input
                                 type="text"
-                                class="form-control"
+                                class="form-control text-uppercase"
                                 id="item_nombre"
                                 name="nombre"
                                 maxlength="160"

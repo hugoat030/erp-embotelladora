@@ -20,11 +20,13 @@ $permisosUi = [
     'ficha_ver'    => $puedeVerFicha,
     'ficha_editar' => $puedeEditarFicha,
 ];
+$tieneMultiplesSucursales = isset($sucursales) && is_array($sucursales) && count($sucursales) >= 2;
 ?>
 
 <div
     id="erpTercerosApp"
     data-permissions="<?= htmlspecialchars((string) json_encode($permisosUi, JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>"
+    data-multiple-sucursales="<?= $tieneMultiplesSucursales ? '1' : '0' ?>"
 >
     <div class="erp-org-header">
         <div>
@@ -45,7 +47,7 @@ $permisosUi = [
         <?php endif; ?>
     </div>
 
-    <div class="erp-terceros-kpi-grid">
+    <div class="erp-terceros-kpi-grid mb-3">
         <div class="erp-org-kpi">
             <div>
                 <div class="erp-org-kpi-label">Terceros activos</div>
@@ -95,13 +97,6 @@ $permisosUi = [
                 <i class="<?= htmlspecialchars($icons['empleado'] ?? '', ENT_QUOTES, 'UTF-8') ?>"></i>
             </span>
         </div>
-    </div>
-
-    <div class="erp-terceros-kpi-note">
-        <i class="<?= htmlspecialchars($icons['info'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
-        <span>
-            Un mismo tercero puede tener varios roles activos a la vez; el rol Empleado identifica al colaborador en el directorio y es independiente del acceso en Seguridad → Usuarios.
-        </span>
     </div>
 
     <div class="erp-table-card">

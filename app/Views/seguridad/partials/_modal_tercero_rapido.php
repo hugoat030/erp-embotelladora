@@ -51,7 +51,7 @@ $icons = isset($icons) && is_array($icons) ? $icons : require dirname(__DIR__, 4
                         <div class="input-group">
                             <input
                                 type="text"
-                                class="form-control erp-mono"
+                                class="form-control erp-mono text-uppercase"
                                 id="trap_numero_documento"
                                 name="numero_documento"
                                 maxlength="8"
@@ -86,7 +86,7 @@ $icons = isset($icons) && is_array($icons) ? $icons : require dirname(__DIR__, 4
                         </label>
                         <input
                             type="text"
-                            class="form-control"
+                            class="form-control text-uppercase"
                             id="trap_nombres"
                             name="nombres"
                             maxlength="100"
@@ -102,7 +102,7 @@ $icons = isset($icons) && is_array($icons) ? $icons : require dirname(__DIR__, 4
                         </label>
                         <input
                             type="text"
-                            class="form-control"
+                            class="form-control text-uppercase"
                             id="trap_apellido_paterno"
                             name="apellido_paterno"
                             maxlength="80"
@@ -118,7 +118,7 @@ $icons = isset($icons) && is_array($icons) ? $icons : require dirname(__DIR__, 4
                         </label>
                         <input
                             type="text"
-                            class="form-control"
+                            class="form-control text-uppercase"
                             id="trap_apellido_materno"
                             name="apellido_materno"
                             maxlength="80"

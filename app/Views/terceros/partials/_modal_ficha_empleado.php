@@ -114,13 +114,13 @@ $puedeEditarFicha = isset($puedeEditarFicha) ? (bool) $puedeEditarFicha : false;
                                 <div class="row g-3">
                                     <div class="col-12 col-md-7">
                                         <label for="femp_emerg_nombre" class="form-label small fw-semibold">Nombre del contacto de emergencia</label>
-                                        <input type="text" class="form-control" id="femp_emerg_nombre" name="emergencia_contacto_nombre" maxlength="120" placeholder="Ej. María Quispe Ramos">
+                                        <input type="text" class="form-control text-uppercase" id="femp_emerg_nombre" name="emergencia_contacto_nombre" maxlength="120" placeholder="Ej. María Quispe Ramos">
                                         <div class="invalid-feedback" data-error-for="emergencia_contacto_nombre"></div>
                                     </div>
 
                                     <div class="col-12 col-md-5">
                                         <label for="femp_emerg_parentesco" class="form-label small fw-semibold">Parentesco / Relación</label>
-                                        <input type="text" class="form-control" id="femp_emerg_parentesco" name="emergencia_parentesco" maxlength="50" placeholder="Ej. Esposa, Madre, Hermano">
+                                        <input type="text" class="form-control text-uppercase" id="femp_emerg_parentesco" name="emergencia_parentesco" maxlength="50" placeholder="Ej. Esposa, Madre, Hermano">
                                         <div class="invalid-feedback" data-error-for="emergencia_parentesco"></div>
                                     </div>
 
@@ -192,13 +192,13 @@ $puedeEditarFicha = isset($puedeEditarFicha) ? (bool) $puedeEditarFicha : false;
 
                                     <div class="col-12 col-md-6">
                                         <label for="femp_area_trabajo" class="form-label small fw-semibold">Área de trabajo</label>
-                                        <input type="text" class="form-control" id="femp_area_trabajo" name="area_trabajo" maxlength="80" placeholder="Ej. Planta Embotellado, Soplado, Almacén, Reparto">
+                                        <input type="text" class="form-control text-uppercase" id="femp_area_trabajo" name="area_trabajo" maxlength="80" placeholder="Ej. Planta Embotellado, Soplado, Almacén, Reparto">
                                         <div class="invalid-feedback" data-error-for="area_trabajo"></div>
                                     </div>
 
                                     <div class="col-12 col-md-6">
                                         <label for="femp_puesto_interno" class="form-label small fw-semibold">Puesto interno</label>
-                                        <input type="text" class="form-control" id="femp_puesto_interno" name="puesto_interno" maxlength="80" placeholder="Ej. Operario de soplado, Chofer repartidor">
+                                        <input type="text" class="form-control text-uppercase" id="femp_puesto_interno" name="puesto_interno" maxlength="80" placeholder="Ej. Operario de soplado, Chofer repartidor">
                                         <div class="invalid-feedback" data-error-for="puesto_interno"></div>
                                     </div>
                                 </div>

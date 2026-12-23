@@ -63,7 +63,7 @@ $tiposIndustriales = isset($tiposIndustriales) && is_array($tiposIndustriales) ?
                             </label>
                             <input
                                 type="text"
-                                class="form-control"
+                                class="form-control text-uppercase"
                                 id="alm_nombre"
                                 name="nombre"
                                 maxlength="120"
@@ -91,7 +91,7 @@ $tiposIndustriales = isset($tiposIndustriales) && is_array($tiposIndustriales) ?
                             <label for="alm_responsable" class="form-label small fw-semibold">Responsable / Jefatura</label>
                             <input
                                 type="text"
-                                class="form-control"
+                                class="form-control text-uppercase"
                                 id="alm_responsable"
                                 name="responsable"
                                 maxlength="100"
@@ -104,7 +104,7 @@ $tiposIndustriales = isset($tiposIndustriales) && is_array($tiposIndustriales) ?
                             <label for="alm_ubicacion" class="form-label small fw-semibold">Ubicación física / Nave</label>
                             <input
                                 type="text"
-                                class="form-control"
+                                class="form-control text-uppercase"
                                 id="alm_ubicacion"
                                 name="ubicacion"
                                 maxlength="180"

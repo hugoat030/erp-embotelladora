@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Almacen;
 
 use App\Core\Database;
+use App\Core\TextNormalizer;
 use App\Repositories\Almacen\ItemRepository;
 use App\Repositories\Almacen\KardexRepository;
 use App\Repositories\Almacen\StockLoteRepository;
@@ -332,9 +333,7 @@ class KardexService
                 }
 
                 // Validar lote obligatorio en todo movimiento cuando el ítem controla lote / vencimiento
-                $loteLinea = isset($ln['lote_codigo']) && trim((string) $ln['lote_codigo']) !== ''
-                    ? strtoupper(trim((string) $ln['lote_codigo']))
-                    : null;
+                $loteLinea = TextNormalizer::upperNullable($ln['lote_codigo'] ?? null);
                 if ((bool) $item['controla_lote'] && $loteLinea === null) {
                     throw new DomainException(sprintf(
                         'Línea %d (%s): este ítem controla lote / vencimiento; debes indicar el código de lote.',
@@ -825,7 +824,7 @@ class KardexService
         $stockAnterior = $saldo['stock_actual'];
         $costoPromAnterior = $saldo['costo_promedio'];
 
-        $loteNorm = $loteCodigo !== null && trim($loteCodigo) !== '' ? strtoupper(trim($loteCodigo)) : null;
+        $loteNorm = TextNormalizer::upperNullable($loteCodigo);
         $fechaVencEfectiva = $fechaVencimiento;
 
         // Control atómico de saldo por lote y bloqueo FEFO de vencidos en venta/despacho

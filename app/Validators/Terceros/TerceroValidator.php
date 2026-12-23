@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Validators\Terceros;
 
+use App\Core\TextNormalizer;
+
 class TerceroValidator
 {
     public const TIPOS_PERSONA = ['NATURAL', 'JURIDICA'];
@@ -32,35 +34,34 @@ class TerceroValidator
     public function validateGuardar(array $input, bool $esEdicion = false): array
     {
         $id = (int) ($input['id'] ?? 0);
-        $tipoDocumento = strtoupper(trim((string) ($input['tipo_documento'] ?? 'DNI')));
+        $tipoDocumento = TextNormalizer::upper($input['tipo_documento'] ?? 'DNI');
         $numeroRaw = trim((string) ($input['numero_documento'] ?? ''));
 
         if (in_array($tipoDocumento, ['DNI', 'RUC'], true)) {
             $numeroDocumento = preg_replace('/\D+/', '', $numeroRaw) ?? '';
         } else {
             // CE y Pasaporte: alfanumérico estricto en mayúsculas (sin espacios ni guiones) para evitar duplicados disfrazados
-            $numeroDocumento = strtoupper(preg_replace('/[^A-Za-z0-9]+/', '', $numeroRaw) ?? '');
+            $numeroDocumento = TextNormalizer::upper(preg_replace('/[^A-Za-z0-9]+/', '', $numeroRaw) ?? '');
         }
 
         $tipoPersona = $this->resolverTipoPersona($tipoDocumento, $numeroDocumento, (string) ($input['tipo_persona'] ?? ''));
         $codigoDocSunat = self::CODIGO_SUNAT_POR_TIPO[$tipoDocumento] ?? '1';
 
-        $nombres = $this->normalizarOpcional($input['nombres'] ?? null);
-        $apellidoPaterno = $this->normalizarOpcional($input['apellido_paterno'] ?? null);
-        $apellidoMaterno = $this->normalizarOpcional($input['apellido_materno'] ?? null);
-        $razonSocial = $this->normalizarOpcional($input['razon_social'] ?? null);
-        $nombreComercial = $this->normalizarOpcional($input['nombre_comercial'] ?? null);
+        $nombres = TextNormalizer::upperNullable($input['nombres'] ?? null);
+        $apellidoPaterno = TextNormalizer::upperNullable($input['apellido_paterno'] ?? null);
+        $apellidoMaterno = TextNormalizer::upperNullable($input['apellido_materno'] ?? null);
+        $razonSocial = TextNormalizer::upperNullable($input['razon_social'] ?? null);
+        $nombreComercial = TextNormalizer::upperNullable($input['nombre_comercial'] ?? null);
 
-        $direccion = $this->normalizarOpcional($input['direccion'] ?? null);
+        $direccion = TextNormalizer::upperNullable($input['direccion'] ?? null);
         $ubigeoRaw = preg_replace('/\D+/', '', trim((string) ($input['ubigeo'] ?? ''))) ?? '';
         $ubigeo = $ubigeoRaw !== '' ? $ubigeoRaw : null;
-        $departamento = $this->normalizarOpcional($input['departamento'] ?? null);
-        $provincia = $this->normalizarOpcional($input['provincia'] ?? null);
-        $distrito = $this->normalizarOpcional($input['distrito'] ?? null);
+        $departamento = TextNormalizer::upperNullable($input['departamento'] ?? null);
+        $provincia = TextNormalizer::upperNullable($input['provincia'] ?? null);
+        $distrito = TextNormalizer::upperNullable($input['distrito'] ?? null);
 
         $telefono = $this->normalizarTelefono($input['telefono'] ?? null);
-        $correoRaw = strtolower(trim((string) ($input['correo'] ?? '')));
-        $correo = $correoRaw !== '' ? $correoRaw : null;
+        $correo = TextNormalizer::lowerNullable($input['correo'] ?? null);
         $observaciones = $this->normalizarOpcional($input['observaciones'] ?? null);
 
         $sucursalRaw = (int) ($input['sucursal_id'] ?? 0);
@@ -69,13 +70,13 @@ class TerceroValidator
         $listaPrecioRaw = (int) ($input['lista_precio_id'] ?? 0);
         $listaPrecioId = $listaPrecioRaw > 0 ? $listaPrecioRaw : null;
 
-        $origenDatos = strtoupper(trim((string) ($input['origen_datos'] ?? 'MANUAL')));
+        $origenDatos = TextNormalizer::upper($input['origen_datos'] ?? 'MANUAL');
         if (!in_array($origenDatos, self::ORIGENES_VALIDOS, true)) {
             $origenDatos = 'MANUAL';
         }
 
-        $estadoSunat = $this->normalizarOpcional($input['estado_sunat'] ?? null);
-        $condicionSunat = $this->normalizarOpcional($input['condicion_sunat'] ?? null);
+        $estadoSunat = TextNormalizer::upperNullable($input['estado_sunat'] ?? null);
+        $condicionSunat = TextNormalizer::upperNullable($input['condicion_sunat'] ?? null);
         $roles = $this->normalizarRoles($input['roles'] ?? []);
 
         $errors = [];
@@ -230,7 +231,7 @@ class TerceroValidator
      */
     public function validateConsultaDocumento(array $input): array
     {
-        $tipoDocumento = strtoupper(trim((string) ($input['tipo_documento'] ?? '')));
+        $tipoDocumento = TextNormalizer::upper($input['tipo_documento'] ?? '');
         $numeroDocumento = preg_replace('/\D+/', '', trim((string) ($input['numero_documento'] ?? ''))) ?? '';
         $forzarRefresco = filter_var($input['forzar_refresco'] ?? false, FILTER_VALIDATE_BOOLEAN);
         $excluirRaw = (int) ($input['excluir_id'] ?? 0);
@@ -267,7 +268,7 @@ class TerceroValidator
     public function validateEstado(array $input): array
     {
         $id = (int) ($input['id'] ?? 0);
-        $estado = strtoupper(trim((string) ($input['estado'] ?? '')));
+        $estado = TextNormalizer::upper($input['estado'] ?? '');
         $errors = [];
 
         if ($id <= 0) {
@@ -389,7 +390,7 @@ class TerceroValidator
             if (preg_match('/^(10|15|16|17)/', $numeroDocumento)) {
                 return 'NATURAL';
             }
-            $upper = strtoupper(trim($tipoInput));
+            $upper = TextNormalizer::upper($tipoInput);
             return in_array($upper, self::TIPOS_PERSONA, true) ? $upper : 'JURIDICA';
         }
 
@@ -435,7 +436,7 @@ class TerceroValidator
 
         $limpios = [];
         foreach ($lista as $item) {
-            $rol = strtoupper(trim((string) $item));
+            $rol = TextNormalizer::upper($item);
             if (in_array($rol, self::ROLES_VALIDOS, true) && !in_array($rol, $limpios, true)) {
                 $limpios[] = $rol;
             }
@@ -452,8 +453,8 @@ class TerceroValidator
     }
 
     /**
-     * Normaliza celulares peruanos de 9 dígitos (o prefijo 519...) al formato internacional `+519XXXXXXXX`
-     * para compatibilidad directa con WhatsApp, conservando intactos teléfonos fijos u otros formatos válidos.
+     * Limpia espacios/símbolos en celulares peruanos de 9 dígitos (aceptándolos directamente sin exigir `+51`),
+     * conservando también formatos con `+51` o teléfonos fijos válidos.
      */
     private function normalizarTelefono(mixed $valor): ?string
     {
@@ -464,13 +465,10 @@ class TerceroValidator
 
         $compacto = preg_replace('/[\s\-().]+/', '', $raw) ?? '';
         if (preg_match('/^9[0-9]{8}$/', $compacto)) {
-            return '+51' . $compacto;
+            return $compacto;
         }
-        if (preg_match('/^51(9[0-9]{8})$/', $compacto, $m)) {
-            return '+51' . $m[1];
-        }
-        if (preg_match('/^\+51(9[0-9]{8})$/', $compacto, $m)) {
-            return '+51' . $m[1];
+        if (preg_match('/^\+51(9[0-9]{8})$/', $compacto)) {
+            return $compacto;
         }
 
         return $raw;

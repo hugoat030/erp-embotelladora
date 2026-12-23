@@ -147,17 +147,11 @@ class TerceroService
             (string) $data['numero_documento']
         );
         if ($duplicado !== null) {
-            $estadoLabel = (string) $duplicado['estado'] === 'INACTIVO' ? ' (inactivo)' : '';
+            $msgDuplicado = 'Este DNI/RUC ya está registrado. Edita la ficha existente si deseas agregarle otro rol.';
             return [
                 'ok'      => false,
-                'message' => sprintf(
-                    'Ya existe un tercero registrado con %s %s: "%s"%s. Edita su ficha para activar roles adicionales.',
-                    (string) $data['tipo_documento'],
-                    (string) $data['numero_documento'],
-                    (string) $duplicado['nombre_completo'],
-                    $estadoLabel
-                ),
-                'errors'  => ['numero_documento' => 'Este documento ya se encuentra registrado en el directorio.'],
+                'message' => $msgDuplicado,
+                'errors'  => ['numero_documento' => $msgDuplicado],
                 'data'    => ['existente_id' => (int) $duplicado['id']],
             ];
         }
@@ -316,15 +310,11 @@ class TerceroService
             $id
         );
         if ($duplicado !== null) {
+            $msgDuplicado = 'Este DNI/RUC ya está registrado. Edita la ficha existente si deseas agregarle otro rol.';
             return [
                 'ok'      => false,
-                'message' => sprintf(
-                    'Ya existe otro tercero registrado con %s %s ("%s").',
-                    (string) $data['tipo_documento'],
-                    (string) $data['numero_documento'],
-                    (string) $duplicado['nombre_completo']
-                ),
-                'errors'  => ['numero_documento' => 'Este documento ya está asignado a otro tercero.'],
+                'message' => $msgDuplicado,
+                'errors'  => ['numero_documento' => $msgDuplicado],
                 'data'    => [],
             ];
         }

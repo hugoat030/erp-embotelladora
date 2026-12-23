@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Ventas;
 
 use App\Core\Database;
+use App\Core\TextNormalizer;
 use App\Repositories\Ventas\ListaPrecioRepository;
 use App\Services\Seguridad\AuditLogger;
 use PDO;
@@ -61,8 +62,8 @@ class ListaPrecioService
     public function guardar(int $empresaId, int $usuarioId, array $data, bool $esEdicion): array
     {
         $id = (int) ($data['id'] ?? 0);
-        $codigo = strtoupper(trim((string) ($data['codigo'] ?? '')));
-        $nombre = trim((string) ($data['nombre'] ?? ''));
+        $codigo = TextNormalizer::upper($data['codigo'] ?? '');
+        $nombre = TextNormalizer::upper($data['nombre'] ?? '');
         $desc = trim((string) ($data['descripcion'] ?? ''));
         $errors = [];
 
@@ -128,7 +129,7 @@ class ListaPrecioService
         if ($actual === null) {
             return ['ok' => false, 'message' => 'La lista de precios no existe.', 'data' => []];
         }
-        $est = strtoupper(trim($estado)) === 'INACTIVO' ? 'INACTIVO' : 'ACTIVO';
+        $est = TextNormalizer::upper($estado) === 'INACTIVO' ? 'INACTIVO' : 'ACTIVO';
         $this->repository->cambiarEstado($id, $empresaId, $est, $usuarioId);
         $this->auditLogger->registrar('CAMBIAR_ESTADO_LISTA_PRECIO', 'listas_precios', $id, ['estado' => $actual['estado']], ['estado' => $est], $usuarioId, $empresaId);
 

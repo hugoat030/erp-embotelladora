@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Validators\Almacen;
 
+use App\Core\TextNormalizer;
+
 class ItemValidator
 {
     public const TIPOS_VALIDOS = [
@@ -29,28 +31,28 @@ class ItemValidator
             $errors['id'] = 'Identificador de ítem inválido.';
         }
 
-        $sku = strtoupper(trim((string) ($input['sku'] ?? '')));
+        $sku = TextNormalizer::upper($input['sku'] ?? '');
         if ($sku === '') {
             $errors['sku'] = 'El código SKU es obligatorio.';
         } elseif (!preg_match('/^[A-Z0-9._-]{2,40}$/', $sku)) {
             $errors['sku'] = 'El SKU debe tener entre 2 y 40 caracteres (A-Z, 0-9, guion, punto o guion bajo).';
         }
 
-        $codigoBarras = trim((string) ($input['codigo_barras'] ?? ''));
-        if ($codigoBarras !== '' && mb_strlen($codigoBarras) > 60) {
+        $codigoBarras = TextNormalizer::upper($input['codigo_barras'] ?? '');
+        if ($codigoBarras !== '' && mb_strlen($codigoBarras, 'UTF-8') > 60) {
             $errors['codigo_barras'] = 'El código de barras no puede superar 60 caracteres.';
         }
 
-        $nombre = trim((string) ($input['nombre'] ?? ''));
+        $nombre = TextNormalizer::upper($input['nombre'] ?? '');
         if ($nombre === '') {
             $errors['nombre'] = 'El nombre del ítem es obligatorio.';
-        } elseif (mb_strlen($nombre) > 160) {
+        } elseif (mb_strlen($nombre, 'UTF-8') > 160) {
             $errors['nombre'] = 'El nombre no puede superar 160 caracteres.';
         }
 
         $descripcion = trim((string) ($input['descripcion'] ?? ''));
 
-        $tipoItem = strtoupper(trim((string) ($input['tipo_item'] ?? '')));
+        $tipoItem = TextNormalizer::upper($input['tipo_item'] ?? '');
         if (!in_array($tipoItem, self::TIPOS_VALIDOS, true)) {
             $errors['tipo_item'] = 'Selecciona un tipo de ítem válido.';
         }
@@ -126,7 +128,7 @@ class ItemValidator
             }
             $uId = (int) ($conv['unidad_id'] ?? 0);
             $factorStr = $this->parseDecimal($conv['factor_conversion'] ?? '', 4, true);
-            $etiqueta = trim((string) ($conv['etiqueta'] ?? ''));
+            $etiqueta = TextNormalizer::upper($conv['etiqueta'] ?? '');
 
             if ($uId <= 0) {
                 $errors['conversiones'] = sprintf('Fila %d de conversiones: selecciona una unidad válida.', $idx + 1);
@@ -152,14 +154,14 @@ class ItemValidator
             }
 
             $combinacionesUsadas[$claveComb] = true;
-            $cbConv = trim((string) ($conv['codigo_barras'] ?? ''));
+            $cbConv = TextNormalizer::upper($conv['codigo_barras'] ?? '');
 
             $conversionesLimp[] = [
                 'unidad_id'          => $uId,
                 'etiqueta'           => $etiqueta !== '' ? $etiqueta : null,
                 'factor_conversion'  => $factorStr,
                 'es_factor_variable' => false,
-                'codigo_barras'      => $cbConv !== '' ? mb_substr($cbConv, 0, 60) : null,
+                'codigo_barras'      => $cbConv !== '' ? mb_substr($cbConv, 0, 60, 'UTF-8') : null,
                 'es_compra'          => true,
                 'es_venta'           => true,
             ];
@@ -212,7 +214,7 @@ class ItemValidator
     public function validateEstado(array $input): array
     {
         $id = (int) ($input['id'] ?? 0);
-        $estado = strtoupper(trim((string) ($input['estado'] ?? '')));
+        $estado = TextNormalizer::upper($input['estado'] ?? '');
 
         if ($id <= 0 || !in_array($estado, ['ACTIVO', 'INACTIVO'], true)) {
             return [

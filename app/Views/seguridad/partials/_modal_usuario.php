@@ -130,12 +130,12 @@ foreach ($almacenesActivos as $alm) {
                         <div class="row g-3">
                             <div class="col-12 col-md-6">
                                 <label for="usr_nombres" class="form-label small fw-semibold">Nombres</label>
-                                <input type="text" class="form-control" id="usr_nombres" name="nombres" maxlength="100">
+                                <input type="text" class="form-control text-uppercase" id="usr_nombres" name="nombres" maxlength="100">
                                 <div class="invalid-feedback" data-error-for="nombres"></div>
                             </div>
                             <div class="col-12 col-md-6">
                                 <label for="usr_apellidos" class="form-label small fw-semibold">Apellidos</label>
-                                <input type="text" class="form-control" id="usr_apellidos" name="apellidos" maxlength="100">
+                                <input type="text" class="form-control text-uppercase" id="usr_apellidos" name="apellidos" maxlength="100">
                                 <div class="invalid-feedback" data-error-for="apellidos"></div>
                             </div>
                         </div>

@@ -91,7 +91,7 @@ $eventosMeta = isset($eventosMeta) && is_array($eventosMeta) ? $eventosMeta : []
 
                         <div class="col-12 col-md-4">
                             <label for="env_doc_ref" class="form-label small fw-semibold">Doc. Referencia (opc.)</label>
-                            <input type="text" class="form-control erp-mono" id="env_doc_ref" name="documento_referencia" maxlength="60" placeholder="Ej. GUIA-0012">
+                            <input type="text" class="form-control erp-mono text-uppercase" id="env_doc_ref" name="documento_referencia" maxlength="60" placeholder="Ej. GUIA-0012">
                         </div>
 
                         <div class="col-12 col-md-8">

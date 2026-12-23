@@ -53,7 +53,7 @@ $icons = isset($icons) && is_array($icons) ? $icons : require dirname(__DIR__, 4
                             </label>
                             <input
                                 type="text"
-                                class="form-control"
+                                class="form-control text-uppercase"
                                 id="emp_razon_social"
                                 name="razon_social"
                                 maxlength="150"
@@ -68,7 +68,7 @@ $icons = isset($icons) && is_array($icons) ? $icons : require dirname(__DIR__, 4
                             </label>
                             <input
                                 type="text"
-                                class="form-control"
+                                class="form-control text-uppercase"
                                 id="emp_nombre_comercial"
                                 name="nombre_comercial"
                                 maxlength="120"
@@ -81,7 +81,7 @@ $icons = isset($icons) && is_array($icons) ? $icons : require dirname(__DIR__, 4
                             <label for="emp_direccion" class="form-label small fw-semibold">Dirección fiscal</label>
                             <input
                                 type="text"
-                                class="form-control"
+                                class="form-control text-uppercase"
                                 id="emp_direccion"
                                 name="direccion_fiscal"
                                 maxlength="255"

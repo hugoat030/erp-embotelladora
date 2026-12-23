@@ -158,3 +158,9 @@ const iconClass = getIconClass('exportar_excel');
     - En estilos sobre `tom-select.bootstrap5.min.css`, **no** retirar `border` ni `background-image` de `.ts-wrapper.form-select`, ya que Bootstrap 5 quita el borde al `.ts-control` interno con `!important` y depende del wrapper para borde, flecha, foco y alineación en una línea; usar `dropdownParent: 'body'` fuera de modales (o el elemento `.modal` dentro de modales) para evitar recortes por `.erp-table-card { overflow: hidden }` o `.table-responsive`.
 - **SweetAlert2 (`public/assets/js/core/ui.js`):** Usar en confirmaciones de acciones críticas/destructivas (anular con motivo, desactivar, cerrar sesión global) y alertas relevantes de éxito/error del sistema. NO usar para errores campo a campo en formularios (mostrar debajo del input), ni para filtros/paginación de tablas, ni para el modal de inactividad ("¿Sigues ahí?").
 - **Patrón Compacto de Columna `ACCIONES` en Tablas Operativas:** Dejar máximo **2 botones directos visibles** (ej. `Ver detalle` e `Imprimir` cuando aplique) y agrupar el resto de acciones secundarias/contextuales en un menú desplegable `⋮` (`mas_acciones`) con `data-bs-popper-config='{"strategy":"fixed"}'` para evitar recortes dentro de `.table-responsive`.
+- **Convención Semántica de Colores en Botones de `ACCIONES`:**
+  - **Editar:** Azul (`btn-outline-primary`).
+  - **Desactivar / Inactivar:** Ámbar (`btn-outline-warning`), diferenciándolo visualmente del borrado.
+  - **Activar:** Verde (`btn-outline-success`).
+  - **Eliminar:** Rojo (`btn-outline-danger`).
+- **Regla de Sucursal Única en Formularios y Tablas:** Ocultar selectores y etiquetas/subtítulos visuales de sucursal mientras solo exista **1 sucursal activa** en el sistema (preseleccionándola en formularios cuando aplique); mostrarlos automáticamente cuando existan **2 o más sucursales activas**.

@@ -51,6 +51,7 @@ const rootEl = document.getElementById('erpTercerosApp');
 if (rootEl) {
     const baseUrl = document.body?.dataset?.baseUrl ?? '';
     const perms = parseJsonSafe(rootEl.dataset.permissions, {});
+    const tieneMultiplesSucursales = rootEl.dataset.multipleSucursales === '1';
     const cache = new Map();
     const fichaEmpleadoModal = perms.ficha_ver
         ? createFichaEmpleadoModal({ baseUrl, puedeEditar: Boolean(perms.ficha_editar) })
@@ -99,9 +100,10 @@ if (rootEl) {
     const roleCheckboxes = Array.from(document.querySelectorAll('.erp-tercero-role-checkbox'));
     const roleEmpleadoCheck = document.getElementById('ter_rol_empleado');
     const roleEmpleadoCard = document.querySelector('[data-role-card="EMPLEADO"]');
-    const empleadoNoticeEl = document.getElementById('terEmpleadoNotice');
     const rolesInactivosInfoEl = document.getElementById('terRolesInactivosInfo');
     const rolesInactivosTextEl = document.getElementById('terRolesInactivosText');
+    const bloqueUbicacionGeoEl = document.getElementById('terBloqueUbicacionGeo');
+    const collapseUbicacionGeoEl = document.getElementById('terCollapseUbicacionGeo');
 
     const bloqueNatural = document.getElementById('terBloqueNatural');
     const bloqueJuridica = document.getElementById('terBloqueJuridica');
@@ -113,6 +115,7 @@ if (rootEl) {
     const inputApePat = document.getElementById('ter_apellido_paterno');
     const inputApeMat = document.getElementById('ter_apellido_materno');
     const inputRazonSocial = document.getElementById('ter_razon_social');
+    const colNombreComercial = document.getElementById('terColNombreComercial');
     const inputNombreComercial = document.getElementById('ter_nombre_comercial');
     const selectSucursal = document.getElementById('ter_sucursal_id');
     const inputTelefono = document.getElementById('ter_telefono');
@@ -277,8 +280,23 @@ if (rootEl) {
             card.classList.toggle('is-disabled', chk.disabled);
         });
 
-        if (empleadoNoticeEl && roleEmpleadoCheck) {
-            empleadoNoticeEl.classList.toggle('d-none', !roleEmpleadoCheck.checked);
+        const rolesActivos = roleCheckboxes
+            .filter((chk) => chk.checked && !chk.disabled)
+            .map((chk) => chk.value);
+
+        const tieneAlgunRol = rolesActivos.length > 0;
+        const tieneRolComercial = rolesActivos.includes('CLIENTE')
+            || rolesActivos.includes('PROVEEDOR')
+            || rolesActivos.includes('DISTRIBUIDOR');
+        if (colNombreComercial) {
+            colNombreComercial.classList.toggle('d-none', !tieneRolComercial);
+        }
+        if (tieneAlgunRol && !tieneRolComercial && inputNombreComercial) {
+            inputNombreComercial.value = '';
+        }
+
+        if (bloqueUbicacionGeoEl) {
+            bloqueUbicacionGeoEl.classList.toggle('d-none', !tieneRolComercial);
         }
     }
 
@@ -467,8 +485,8 @@ if (rootEl) {
         }
 
         const idActual = Number(inputId.value || 0);
+        resetLookupFeedback();
         setLookupBusy(true);
-        renderLookupFeedback('info', 'Consultando padrón… Puedes seguir editando los demás campos si lo prefieres.');
 
         try {
             const res = await apiFetch(`${baseUrl}/directorio/terceros/consultar-documento`, {
@@ -544,17 +562,16 @@ if (rootEl) {
                 }
 
                 const badgeSunatHtml = alertasSunat.length > 0
-                    ? `<div class="mt-1"><span class="badge erp-badge-warning">${renderIcon('advertencia', 'me-1')}${escapeHtml(alertasSunat.join(' · '))}</span></div>`
+                    ? `<div><span class="badge erp-badge-warning">${renderIcon('advertencia', 'me-1')}${escapeHtml(alertasSunat.join(' · '))}</span></div>`
                     : '';
+                const relacionadoHtml = renderBloqueRelacionadoHtml(payload.posible_relacionado);
 
-                const origenTexto = payload.desde_cache
-                    ? 'Datos cargados desde caché reciente del padrón. Todos los campos siguen editables manualmente.'
-                    : 'Datos autocompletados desde el padrón. Revisa o edita cualquier campo antes de guardar.';
+                if (badgeSunatHtml !== '' || relacionadoHtml !== '') {
+                    renderLookupFeedback('warning', `${badgeSunatHtml}${relacionadoHtml}`);
+                } else {
+                    resetLookupFeedback();
+                }
 
-                renderLookupFeedback(
-                    alertasSunat.length > 0 ? 'warning' : 'success',
-                    `<div>${escapeHtml(origenTexto)}</div>${badgeSunatHtml}${renderBloqueRelacionadoHtml(payload.posible_relacionado)}`
-                );
                 return;
             }
 
@@ -604,10 +621,18 @@ if (rootEl) {
         if (rolesInactivosInfoEl) {
             rolesInactivosInfoEl.classList.add('d-none');
         }
+        if (collapseUbicacionGeoEl) {
+            collapseUbicacionGeoEl.classList.remove('show');
+        }
+
+        if (selectSucursal && Number(selectSucursal.dataset.unicaId || 0) > 0) {
+            selectSucursal.value = selectSucursal.dataset.unicaId;
+        }
 
         asegurarCamposEditablesManualmente();
         modalTitleText.textContent = 'Nuevo tercero';
         syncDocumentoYTipoPersonaUi();
+        syncRoleCardsUi();
         isDirty = false;
         modal.show();
     }
@@ -651,9 +676,10 @@ if (rootEl) {
         inputApeMat.value = item.apellido_materno ?? '';
         inputRazonSocial.value = item.razon_social ?? '';
         inputNombreComercial.value = item.nombre_comercial ?? '';
-        selectSucursal.value = item.sucursal_id ? String(item.sucursal_id) : '';
-        const selectListaPrecio = document.getElementById('ter_lista_precio_id');
-        if (selectListaPrecio) selectListaPrecio.value = item.lista_precio_id ? String(item.lista_precio_id) : '';
+        const sucursalUnicaId = Number(selectSucursal?.dataset.unicaId || 0);
+        selectSucursal.value = item.sucursal_id
+            ? String(item.sucursal_id)
+            : (sucursalUnicaId > 0 ? String(sucursalUnicaId) : '');
         inputTelefono.value = item.telefono ?? '';
         inputCorreo.value = item.correo ?? '';
         inputDireccion.value = item.direccion ?? '';
@@ -679,9 +705,14 @@ if (rootEl) {
             }
         }
 
+        if (collapseUbicacionGeoEl) {
+            collapseUbicacionGeoEl.classList.remove('show');
+        }
+
         asegurarCamposEditablesManualmente();
         modalTitleText.textContent = `Editar tercero — ${item.nombre_completo}`;
         syncDocumentoYTipoPersonaUi();
+        syncRoleCardsUi();
         isDirty = false;
         modal.show();
     }
@@ -711,7 +742,7 @@ if (rootEl) {
                     inputNumDoc.value = soloDigitos;
                 }
             } else {
-                const alfanum = inputNumDoc.value.replace(/[^A-Za-z0-9]+/g, '').toUpperCase();
+                const alfanum = inputNumDoc.value.replace(/[^A-Za-z0-9]+/g, '');
                 if (alfanum !== inputNumDoc.value) {
                     inputNumDoc.value = alfanum;
                 }
@@ -721,9 +752,11 @@ if (rootEl) {
     });
 
     inputNumDoc?.addEventListener('keydown', (event) => {
-        if (event.key === 'Enter' && selectTipoDoc && ['DNI', 'RUC'].includes(selectTipoDoc.value) && !docBloqueadoActual) {
+        if (event.key === 'Enter') {
             event.preventDefault();
-            consultarDocumentoExterno();
+            if (selectTipoDoc && ['DNI', 'RUC'].includes(selectTipoDoc.value) && !docBloqueadoActual) {
+                consultarDocumentoExterno();
+            }
         }
     });
 
@@ -809,7 +842,6 @@ if (rootEl) {
             razon_social: inputRazonSocial.value.trim(),
             nombre_comercial: inputNombreComercial.value.trim(),
             sucursal_id: selectSucursal.value ? Number(selectSucursal.value) : null,
-            lista_precio_id: document.getElementById('ter_lista_precio_id')?.value ? Number(document.getElementById('ter_lista_precio_id').value) : null,
             telefono: inputTelefono.value.trim(),
             correo: inputCorreo.value.trim(),
             direccion: inputDireccion.value.trim(),
@@ -931,7 +963,7 @@ if (rootEl) {
                 ? `<div class="small text-secondary">${escapeHtml(item.nombre_comercial)}</div>`
                 : '';
 
-            const sucursalHtml = item.sucursal_nombre
+            const sucursalHtml = tieneMultiplesSucursales && item.sucursal_nombre
                 ? `<div class="erp-terceros-doc-meta">${renderIcon('sucursales', 'me-1')}${escapeHtml(item.sucursal_nombre)}</div>`
                 : '';
 
@@ -946,7 +978,17 @@ if (rootEl) {
                     `<div class="erp-terceros-contact-line text-secondary">${renderIcon('correo', 'text-secondary')}${escapeHtml(item.correo)}</div>`
                 );
             }
-            const ubicacion = [item.distrito, item.provincia].filter(Boolean).join(', ') || item.direccion || '';
+            const dist = String(item.distrito ?? '').trim();
+            const prov = String(item.provincia ?? '').trim();
+            const partesGeo = [];
+            if (dist) {
+                partesGeo.push(dist);
+            }
+            if (prov && prov.toUpperCase() !== dist.toUpperCase()) {
+                partesGeo.push(prov);
+            }
+            const dir = String(item.direccion ?? '').trim();
+            const ubicacion = dir || partesGeo.join(', ');
             if (ubicacion) {
                 contactoLineas.push(
                     `<div class="erp-terceros-contact-line text-muted">${renderIcon('ubicacion', 'text-secondary')}${escapeHtml(ubicacion)}</div>`
@@ -971,7 +1013,7 @@ if (rootEl) {
             if (perms.estado) {
                 if (activo) {
                     btns.push(
-                        `<button type="button" class="btn btn-outline-danger erp-org-action-btn" data-action="estado" data-id="${id}" data-next="INACTIVO" title="Desactivar tercero">${renderIcon('inactivo')}</button>`
+                        `<button type="button" class="btn btn-outline-warning erp-org-action-btn" data-action="estado" data-id="${id}" data-next="INACTIVO" title="Desactivar tercero">${renderIcon('inactivo')}</button>`
                     );
                 } else {
                     btns.push(

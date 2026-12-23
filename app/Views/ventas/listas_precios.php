@@ -225,7 +225,7 @@ $permisosUi = [
                 </div>
                 <div class="mb-3">
                     <label for="lp_nombre" class="form-label small fw-semibold">Nombre <span class="text-danger">*</span></label>
-                    <input type="text" class="form-control" id="lp_nombre" name="nombre" maxlength="120" placeholder="Ej. Tarifa Distribuidores" required>
+                    <input type="text" class="form-control text-uppercase" id="lp_nombre" name="nombre" maxlength="120" placeholder="Ej. Tarifa Distribuidores" required>
                     <div class="invalid-feedback" data-error-for="nombre"></div>
                 </div>
                 <div class="mb-0">

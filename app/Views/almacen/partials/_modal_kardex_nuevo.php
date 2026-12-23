@@ -101,7 +101,7 @@ $puedeAjustar = isset($puedeAjustar) ? (bool) $puedeAjustar : false;
 
                         <div class="col-12 col-md-4">
                             <label for="kx_documento_referencia" class="form-label small fw-semibold">Doc. Referencia (Guía / Factura / OP)</label>
-                            <input type="text" class="form-control erp-mono" id="kx_documento_referencia" name="documento_referencia" maxlength="60" placeholder="Ej. T001-000142">
+                            <input type="text" class="form-control erp-mono text-uppercase" id="kx_documento_referencia" name="documento_referencia" maxlength="60" placeholder="Ej. T001-000142">
                             <div class="invalid-feedback" data-error-for="documento_referencia"></div>
                         </div>
 

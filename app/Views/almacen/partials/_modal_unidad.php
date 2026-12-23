@@ -68,7 +68,7 @@ $sunatSugeridos = isset($sunatSugeridos) && is_array($sunatSugeridos) ? $sunatSu
                             </label>
                             <input
                                 type="text"
-                                class="form-control"
+                                class="form-control text-uppercase"
                                 id="und_nombre"
                                 name="nombre"
                                 maxlength="80"
@@ -84,7 +84,7 @@ $sunatSugeridos = isset($sunatSugeridos) && is_array($sunatSugeridos) ? $sunatSu
                             </label>
                             <input
                                 type="text"
-                                class="form-control erp-mono"
+                                class="form-control erp-mono text-uppercase"
                                 id="und_abreviatura"
                                 name="abreviatura"
                                 maxlength="15"

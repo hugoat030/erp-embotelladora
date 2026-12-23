@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Validators\Almacen;
 
+use App\Core\TextNormalizer;
+
 class EnvaseRetornableValidator
 {
     public const EVENTOS_VALIDOS = [
@@ -24,7 +26,7 @@ class EnvaseRetornableValidator
     {
         $errors = [];
 
-        $tipoEvento = strtoupper(trim((string) ($input['tipo_evento'] ?? '')));
+        $tipoEvento = TextNormalizer::upper($input['tipo_evento'] ?? '');
         if (!in_array($tipoEvento, self::EVENTOS_VALIDOS, true)) {
             $errors['tipo_evento'] = 'Selecciona una operación de envase retornable válida.';
         }
@@ -45,7 +47,7 @@ class EnvaseRetornableValidator
             $errors['tercero_id'] = 'Selecciona el cliente o distribuidor para esta operación.';
         }
 
-        $estadoOrigenDanado = strtoupper(trim((string) ($input['estado_origen'] ?? '')));
+        $estadoOrigenDanado = TextNormalizer::upper($input['estado_origen'] ?? '');
         if ($tipoEvento === 'MARCAR_DANADO' && !in_array($estadoOrigenDanado, ['LLENO', 'VACIO_DISPONIBLE', 'VACIO_POR_LAVAR'], true)) {
             $errors['estado_origen'] = 'Indica desde qué estado se marcarán los envases como dañados.';
         }
@@ -55,7 +57,7 @@ class EnvaseRetornableValidator
             $errors['cantidad'] = 'La cantidad debe ser mayor a 0.';
         }
 
-        $docRef = trim((string) ($input['documento_referencia'] ?? ''));
+        $docRef = TextNormalizer::upper($input['documento_referencia'] ?? '');
         if (mb_strlen($docRef) > 60) {
             $errors['documento_referencia'] = 'La referencia no puede superar 60 caracteres.';
         }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Validators\Terceros;
 
+use App\Core\TextNormalizer;
 use DateTimeImmutable;
 
 class EmpleadoPerfilValidator
@@ -24,17 +25,16 @@ class EmpleadoPerfilValidator
             ? filter_var($input['mostrar_cumpleanos'], FILTER_VALIDATE_BOOLEAN)
             : true;
 
-        $emergNombre = $this->normalizarOpcional($input['emergencia_contacto_nombre'] ?? null);
-        $emergParentesco = $this->normalizarOpcional($input['emergencia_parentesco'] ?? null);
+        $emergNombre = TextNormalizer::upperNullable($input['emergencia_contacto_nombre'] ?? null);
+        $emergParentesco = TextNormalizer::upperNullable($input['emergencia_parentesco'] ?? null);
         $emergTel = $this->normalizarTelefono($input['emergencia_telefono'] ?? null);
         $emergTelAlt = $this->normalizarTelefono($input['emergencia_telefono_alt'] ?? null);
 
-        $grupoRaw = strtoupper(trim((string) ($input['grupo_sanguineo'] ?? '')));
-        $grupoSanguineo = $grupoRaw !== '' ? $grupoRaw : null;
+        $grupoSanguineo = TextNormalizer::upperNullable($input['grupo_sanguineo'] ?? null);
         $alergias = $this->normalizarOpcional($input['alergias_o_condiciones'] ?? null);
 
-        $areaTrabajo = $this->normalizarOpcional($input['area_trabajo'] ?? null);
-        $puestoInterno = $this->normalizarOpcional($input['puesto_interno'] ?? null);
+        $areaTrabajo = TextNormalizer::upperNullable($input['area_trabajo'] ?? null);
+        $puestoInterno = TextNormalizer::upperNullable($input['puesto_interno'] ?? null);
         $fechaIngreso = $this->normalizarOpcional($input['fecha_ingreso'] ?? null);
 
         $errors = [];

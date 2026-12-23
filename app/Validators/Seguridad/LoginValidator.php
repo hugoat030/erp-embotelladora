@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Validators\Seguridad;
 
+use App\Core\TextNormalizer;
+
 class LoginValidator
 {
     /**
@@ -19,7 +21,7 @@ class LoginValidator
      */
     public function validate(array $input): array
     {
-        $usuario = strtolower(trim((string) ($input['usuario'] ?? '')));
+        $usuario = TextNormalizer::lower($input['usuario'] ?? '');
         $password = (string) ($input['password'] ?? '');
 
         $errors = [];

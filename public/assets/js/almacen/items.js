@@ -196,7 +196,7 @@ if (rootEl) {
                 <select class="form-select form-select-sm" data-conv-field="unidad_id" required>${optionsHtml}</select>
             </td>
             <td>
-                <input type="text" maxlength="60" class="form-control form-control-sm"
+                <input type="text" maxlength="60" class="form-control form-control-sm text-uppercase"
                        data-conv-field="etiqueta" value="${escapeHtml(data.etiqueta ?? '')}" placeholder="Ej. Caja chica, Exportación">
             </td>
             <td>
@@ -204,7 +204,7 @@ if (rootEl) {
                        data-conv-field="factor_conversion" value="${escapeHtml(data.factor_conversion ?? '')}" placeholder="Ej. 12" required>
             </td>
             <td>
-                <input type="text" maxlength="60" class="form-control form-control-sm erp-mono"
+                <input type="text" maxlength="60" class="form-control form-control-sm erp-mono text-uppercase"
                        data-conv-field="codigo_barras" value="${escapeHtml(data.codigo_barras ?? '')}" placeholder="Opcional">
             </td>
             <td class="text-end">

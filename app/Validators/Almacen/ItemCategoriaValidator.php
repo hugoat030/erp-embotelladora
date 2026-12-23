@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Validators\Almacen;
 
+use App\Core\TextNormalizer;
+
 class ItemCategoriaValidator
 {
     /**
@@ -18,14 +20,14 @@ class ItemCategoriaValidator
             $errors['id'] = 'Identificador de categoría inválido.';
         }
 
-        $codigo = strtoupper(trim((string) ($input['codigo'] ?? '')));
+        $codigo = TextNormalizer::upper($input['codigo'] ?? '');
         if ($codigo === '') {
             $errors['codigo'] = 'El código de categoría es obligatorio.';
         } elseif (!preg_match('/^[A-Z0-9_-]{2,30}$/', $codigo)) {
             $errors['codigo'] = 'El código debe tener entre 2 y 30 caracteres alfanuméricos.';
         }
 
-        $nombre = trim((string) ($input['nombre'] ?? ''));
+        $nombre = TextNormalizer::upper($input['nombre'] ?? '');
         if ($nombre === '') {
             $errors['nombre'] = 'El nombre de la categoría es obligatorio.';
         } elseif (mb_strlen($nombre) > 100) {

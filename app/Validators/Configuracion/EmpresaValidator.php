@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Validators\Configuracion;
 
+use App\Core\TextNormalizer;
+
 class EmpresaValidator
 {
     /**
@@ -14,15 +16,13 @@ class EmpresaValidator
     {
         $id = (int) ($input['id'] ?? 0);
         $ruc = preg_replace('/\D+/', '', trim((string) ($input['ruc'] ?? ''))) ?? '';
-        $razonSocial = trim((string) ($input['razon_social'] ?? ''));
-        $nombreComercial = trim((string) ($input['nombre_comercial'] ?? ''));
-        $direccionRaw = trim((string) ($input['direccion_fiscal'] ?? ''));
-        $direccion = $direccionRaw !== '' ? $direccionRaw : null;
+        $razonSocial = TextNormalizer::upper($input['razon_social'] ?? '');
+        $nombreComercial = TextNormalizer::upper($input['nombre_comercial'] ?? '');
+        $direccion = TextNormalizer::upperNullable($input['direccion_fiscal'] ?? null);
         $telefonoRaw = trim((string) ($input['telefono'] ?? ''));
         $telefono = $telefonoRaw !== '' ? $telefonoRaw : null;
-        $correoRaw = strtolower(trim((string) ($input['correo'] ?? '')));
-        $correo = $correoRaw !== '' ? $correoRaw : null;
-        $moneda = strtoupper(trim((string) ($input['moneda_base'] ?? 'PEN')));
+        $correo = TextNormalizer::lowerNullable($input['correo'] ?? null);
+        $moneda = TextNormalizer::upper($input['moneda_base'] ?? 'PEN');
         if (!in_array($moneda, ['PEN', 'USD'], true)) {
             $moneda = 'PEN';
         }
@@ -87,7 +87,7 @@ class EmpresaValidator
     public function validateEstado(array $input): array
     {
         $id = (int) ($input['id'] ?? 0);
-        $estado = strtoupper(trim((string) ($input['estado'] ?? '')));
+        $estado = TextNormalizer::upper($input['estado'] ?? '');
         $errors = [];
 
         if ($id <= 0) {

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Validators\Almacen;
 
+use App\Core\TextNormalizer;
+
 class UnidadMedidaValidator
 {
     /**
@@ -19,31 +21,31 @@ class UnidadMedidaValidator
             $errors['id'] = 'Identificador de unidad inválido.';
         }
 
-        $codigo = strtoupper(trim((string) ($input['codigo'] ?? '')));
+        $codigo = TextNormalizer::upper($input['codigo'] ?? '');
         if ($codigo === '') {
             $errors['codigo'] = 'El código interno es obligatorio.';
         } elseif (!preg_match('/^[A-Z0-9_-]{2,20}$/', $codigo)) {
             $errors['codigo'] = 'El código debe tener entre 2 y 20 caracteres alfanuméricos (sin espacios).';
         }
 
-        $codigoSunat = strtoupper(trim((string) ($input['codigo_sunat'] ?? '')));
+        $codigoSunat = TextNormalizer::upper($input['codigo_sunat'] ?? '');
         if ($codigoSunat === '') {
             $errors['codigo_sunat'] = 'El código SUNAT es obligatorio (ej. NIU, KGM, LTR, BX, ZZ).';
         } elseif (!preg_match('/^[A-Z0-9]{2,10}$/', $codigoSunat)) {
             $errors['codigo_sunat'] = 'El código SUNAT debe tener entre 2 y 10 caracteres alfanuméricos.';
         }
 
-        $nombre = trim((string) ($input['nombre'] ?? ''));
+        $nombre = TextNormalizer::upper($input['nombre'] ?? '');
         if ($nombre === '') {
             $errors['nombre'] = 'El nombre de la unidad es obligatorio.';
-        } elseif (mb_strlen($nombre) > 80) {
+        } elseif (mb_strlen($nombre, 'UTF-8') > 80) {
             $errors['nombre'] = 'El nombre no puede superar 80 caracteres.';
         }
 
-        $abreviatura = trim((string) ($input['abreviatura'] ?? ''));
+        $abreviatura = TextNormalizer::upper($input['abreviatura'] ?? '');
         if ($abreviatura === '') {
             $errors['abreviatura'] = 'La abreviatura es obligatoria.';
-        } elseif (mb_strlen($abreviatura) > 15) {
+        } elseif (mb_strlen($abreviatura, 'UTF-8') > 15) {
             $errors['abreviatura'] = 'La abreviatura no puede superar 15 caracteres.';
         }
 
@@ -79,7 +81,7 @@ class UnidadMedidaValidator
     public function validateEstado(array $input): array
     {
         $id = (int) ($input['id'] ?? 0);
-        $estado = strtoupper(trim((string) ($input['estado'] ?? '')));
+        $estado = TextNormalizer::upper($input['estado'] ?? '');
 
         if ($id <= 0 || !in_array($estado, ['ACTIVO', 'INACTIVO'], true)) {
             return [

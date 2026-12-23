@@ -33,7 +33,7 @@ $rolesDefinicion = [
 ];
 ?>
 <div class="modal fade" id="modalTercero" tabindex="-1" aria-labelledby="modalTerceroTitle" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable modal-fullscreen-sm-down">
         <form id="formTercero" class="modal-content" novalidate>
             <div class="modal-header">
                 <h2 class="modal-title h6 fw-bold d-flex align-items-center gap-2" id="modalTerceroTitle">
@@ -57,7 +57,7 @@ $rolesDefinicion = [
                         <span class="badge erp-badge-info ms-auto" id="terTipoPersonaBadge">Persona natural</span>
                     </div>
 
-                    <div class="row g-3 mb-4">
+                    <div class="row g-3 mb-3">
                         <div class="col-12 col-md-4">
                             <label for="ter_tipo_documento" class="form-label small fw-semibold">
                                 Tipo de documento <span class="text-danger">*</span>
@@ -78,7 +78,7 @@ $rolesDefinicion = [
                             <div class="input-group" id="terDocumentoInputGroup">
                                 <input
                                     type="text"
-                                    class="form-control erp-mono"
+                                    class="form-control erp-mono text-uppercase"
                                     id="ter_numero_documento"
                                     name="numero_documento"
                                     maxlength="8"
@@ -97,67 +97,9 @@ $rolesDefinicion = [
                                     <span>Buscar</span>
                                 </button>
                             </div>
-                            <div class="form-text small" id="terDocHelp">
-                                Ingresa 8 dígitos numéricos para DNI. Editable mientras no tenga operaciones vinculadas.
-                            </div>
                             <div class="invalid-feedback d-block" data-error-for="numero_documento"></div>
                             <div id="terLookupFeedback" class="d-none mt-2" role="status" aria-live="polite"></div>
                         </div>
-                    </div>
-
-                    <!-- Bloque 2: Roles múltiples no excluyentes -->
-                    <div class="erp-tercero-section-title">
-                        <i class="<?= htmlspecialchars($icons['terceros'] ?? '', ENT_QUOTES, 'UTF-8') ?> text-primary" aria-hidden="true"></i>
-                        <span>2. Roles en el directorio <span class="text-danger">*</span></span>
-                        <span class="small fw-normal text-muted ms-auto">Puedes activar uno o varios</span>
-                    </div>
-
-                    <div class="erp-tercero-roles-grid mb-2" id="terRolesGrid">
-                        <?php foreach ($rolesDefinicion as $codigoRol => $metaRol): ?>
-                            <label class="erp-tercero-role-card" for="ter_rol_<?= htmlspecialchars(strtolower($codigoRol), ENT_QUOTES, 'UTF-8') ?>" data-role-card="<?= htmlspecialchars($codigoRol, ENT_QUOTES, 'UTF-8') ?>">
-                                <div class="d-flex align-items-start gap-2">
-                                    <div class="form-check form-switch m-0 pt-1">
-                                        <input
-                                            class="form-check-input erp-tercero-role-checkbox"
-                                            type="checkbox"
-                                            role="switch"
-                                            id="ter_rol_<?= htmlspecialchars(strtolower($codigoRol), ENT_QUOTES, 'UTF-8') ?>"
-                                            name="roles[]"
-                                            value="<?= htmlspecialchars($codigoRol, ENT_QUOTES, 'UTF-8') ?>"
-                                        >
-                                    </div>
-                                    <div class="flex-grow-1">
-                                        <div class="fw-semibold small text-dark d-flex align-items-center gap-1">
-                                            <i class="<?= htmlspecialchars($icons[$metaRol['icono']] ?? '', ENT_QUOTES, 'UTF-8') ?> text-primary" aria-hidden="true"></i>
-                                            <span><?= htmlspecialchars($metaRol['etiqueta'], ENT_QUOTES, 'UTF-8') ?></span>
-                                        </div>
-                                        <div class="erp-tercero-role-desc">
-                                            <?= htmlspecialchars($metaRol['descripcion'], ENT_QUOTES, 'UTF-8') ?>
-                                        </div>
-                                    </div>
-                                </div>
-                            </label>
-                        <?php endforeach; ?>
-                    </div>
-
-                    <div class="invalid-feedback d-block mb-2" data-error-for="roles"></div>
-
-                    <div class="erp-tercero-inline-notice d-none mb-2" id="terEmpleadoNotice">
-                        <i class="<?= htmlspecialchars($icons['info'] ?? '', ENT_QUOTES, 'UTF-8') ?> text-info flex-shrink-0" aria-hidden="true"></i>
-                        <span>
-                            El rol <strong>Empleado</strong> registra a la persona en el directorio. Su cuenta de acceso y permisos se administran por separado en <strong>Seguridad → Usuarios</strong>.
-                        </span>
-                    </div>
-
-                    <div class="erp-tercero-inline-notice is-muted d-none mb-3" id="terRolesInactivosInfo">
-                        <i class="<?= htmlspecialchars($icons['reloj'] ?? '', ENT_QUOTES, 'UTF-8') ?> text-secondary flex-shrink-0" aria-hidden="true"></i>
-                        <span id="terRolesInactivosText"></span>
-                    </div>
-
-                    <!-- Bloque 3: Identidad y contacto -->
-                    <div class="erp-tercero-section-title mt-3">
-                        <i class="<?= htmlspecialchars($icons['ubicacion'] ?? '', ENT_QUOTES, 'UTF-8') ?> text-primary" aria-hidden="true"></i>
-                        <span>3. Datos generales y contacto</span>
                     </div>
 
                     <!-- Campos Persona Natural -->
@@ -168,7 +110,7 @@ $rolesDefinicion = [
                             </label>
                             <input
                                 type="text"
-                                class="form-control"
+                                class="form-control text-uppercase"
                                 id="ter_nombres"
                                 name="nombres"
                                 maxlength="100"
@@ -183,7 +125,7 @@ $rolesDefinicion = [
                             </label>
                             <input
                                 type="text"
-                                class="form-control"
+                                class="form-control text-uppercase"
                                 id="ter_apellido_paterno"
                                 name="apellido_paterno"
                                 maxlength="80"
@@ -198,7 +140,7 @@ $rolesDefinicion = [
                             </label>
                             <input
                                 type="text"
-                                class="form-control"
+                                class="form-control text-uppercase"
                                 id="ter_apellido_materno"
                                 name="apellido_materno"
                                 maxlength="80"
@@ -216,7 +158,7 @@ $rolesDefinicion = [
                             </label>
                             <input
                                 type="text"
-                                class="form-control"
+                                class="form-control text-uppercase"
                                 id="ter_razon_social"
                                 name="razon_social"
                                 maxlength="180"
@@ -226,14 +168,73 @@ $rolesDefinicion = [
                         </div>
                     </div>
 
+                    <div class="row g-3 mb-4">
+                        <div class="col-12">
+                            <label for="ter_direccion" class="form-label small fw-semibold">Dirección</label>
+                            <input
+                                type="text"
+                                class="form-control text-uppercase"
+                                id="ter_direccion"
+                                name="direccion"
+                                maxlength="255"
+                                placeholder="Av. / Jr. / Mz. y referencia..."
+                            >
+                            <div class="invalid-feedback" data-error-for="direccion"></div>
+                        </div>
+                    </div>
+
+                    <!-- Bloque 2: Roles múltiples no excluyentes -->
+                    <div class="erp-tercero-section-title">
+                        <i class="<?= htmlspecialchars($icons['terceros'] ?? '', ENT_QUOTES, 'UTF-8') ?> text-primary" aria-hidden="true"></i>
+                        <span>2. Roles en el directorio <span class="text-danger">*</span></span>
+                    </div>
+
+                    <div class="row g-2 mb-2" id="terRolesGrid">
+                        <?php foreach ($rolesDefinicion as $codigoRol => $metaRol): ?>
+                            <div class="col-6">
+                                <label class="erp-tercero-role-card w-100 h-100 mb-0" for="ter_rol_<?= htmlspecialchars(strtolower($codigoRol), ENT_QUOTES, 'UTF-8') ?>" data-role-card="<?= htmlspecialchars($codigoRol, ENT_QUOTES, 'UTF-8') ?>">
+                                    <div class="d-flex align-items-center gap-2">
+                                        <div class="form-check form-switch m-0">
+                                            <input
+                                                class="form-check-input erp-tercero-role-checkbox"
+                                                type="checkbox"
+                                                role="switch"
+                                                id="ter_rol_<?= htmlspecialchars(strtolower($codigoRol), ENT_QUOTES, 'UTF-8') ?>"
+                                                name="roles[]"
+                                                value="<?= htmlspecialchars($codigoRol, ENT_QUOTES, 'UTF-8') ?>"
+                                            >
+                                        </div>
+                                        <div class="fw-semibold small text-dark d-flex align-items-center gap-1">
+                                            <i class="<?= htmlspecialchars($icons[$metaRol['icono']] ?? '', ENT_QUOTES, 'UTF-8') ?> text-primary" aria-hidden="true"></i>
+                                            <span><?= htmlspecialchars($metaRol['etiqueta'], ENT_QUOTES, 'UTF-8') ?></span>
+                                        </div>
+                                    </div>
+                                </label>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+
+                    <div class="invalid-feedback d-block mb-2" data-error-for="roles"></div>
+
+                    <div class="erp-tercero-inline-notice is-muted d-none mb-3" id="terRolesInactivosInfo">
+                        <i class="<?= htmlspecialchars($icons['reloj'] ?? '', ENT_QUOTES, 'UTF-8') ?> text-secondary flex-shrink-0" aria-hidden="true"></i>
+                        <span id="terRolesInactivosText"></span>
+                    </div>
+
+                    <!-- Bloque 3: Contacto y detalles -->
+                    <div class="erp-tercero-section-title mt-3">
+                        <i class="<?= htmlspecialchars($icons['ubicacion'] ?? '', ENT_QUOTES, 'UTF-8') ?> text-primary" aria-hidden="true"></i>
+                        <span>3. Contacto y detalles</span>
+                    </div>
+
                     <div class="row g-3">
-                        <div class="col-12 col-md-7">
+                        <div class="col-12 col-md-7 d-none" id="terColNombreComercial">
                             <label for="ter_nombre_comercial" class="form-label small fw-semibold">
                                 Nombre comercial / Rótulo
                             </label>
                             <input
                                 type="text"
-                                class="form-control"
+                                class="form-control text-uppercase"
                                 id="ter_nombre_comercial"
                                 name="nombre_comercial"
                                 maxlength="150"
@@ -242,14 +243,15 @@ $rolesDefinicion = [
                             <div class="invalid-feedback" data-error-for="nombre_comercial"></div>
                         </div>
 
-                        <div class="col-12 col-md-5">
+                        <?php $sucursalUnicaId = count($sucursales) === 1 ? (int) $sucursales[0]['id'] : 0; ?>
+                        <div class="col-12 col-md-5<?= $sucursalUnicaId > 0 ? ' d-none' : '' ?>" id="terColSucursal">
                             <label for="ter_sucursal_id" class="form-label small fw-semibold">
                                 Sucursal de referencia
                             </label>
-                            <select class="form-select" id="ter_sucursal_id" name="sucursal_id">
+                            <select class="form-select" id="ter_sucursal_id" name="sucursal_id" data-unica-id="<?= $sucursalUnicaId ?>">
                                 <option value="">Sin sucursal específica</option>
                                 <?php foreach ($sucursales as $suc): ?>
-                                    <option value="<?= (int) $suc['id'] ?>">
+                                    <option value="<?= (int) $suc['id'] ?>"<?= $sucursalUnicaId === (int) $suc['id'] ? ' selected' : '' ?>>
                                         <?= htmlspecialchars((string) $suc['nombre'], ENT_QUOTES, 'UTF-8') ?>
                                     </option>
                                 <?php endforeach; ?>
@@ -257,20 +259,20 @@ $rolesDefinicion = [
                             <div class="invalid-feedback" data-error-for="sucursal_id"></div>
                         </div>
 
-                        <div class="col-12 col-md-4">
+                        <div class="col-12 col-md-6">
                             <label for="ter_telefono" class="form-label small fw-semibold">Teléfono / Celular</label>
                             <input
-                                type="text"
+                                type="tel"
                                 class="form-control erp-mono"
                                 id="ter_telefono"
                                 name="telefono"
                                 maxlength="25"
-                                placeholder="+51999999999"
+                                placeholder="Ej. 999888777"
                             >
                             <div class="invalid-feedback" data-error-for="telefono"></div>
                         </div>
 
-                        <div class="col-12 col-md-4">
+                        <div class="col-12 col-md-6">
                             <label for="ter_correo" class="form-label small fw-semibold">Correo electrónico</label>
                             <input
                                 type="email"
@@ -283,83 +285,75 @@ $rolesDefinicion = [
                             <div class="invalid-feedback" data-error-for="correo"></div>
                         </div>
 
-                        <div class="col-12 col-md-4">
-                            <label for="ter_lista_precio_id" class="form-label small fw-semibold">Lista de precios asignada</label>
-                            <select class="form-select" id="ter_lista_precio_id" name="lista_precio_id">
-                                <option value="">Precio base de catálogo</option>
-                                <?php foreach ($listasPrecios as $lp): ?>
-                                    <option value="<?= (int) $lp['id'] ?>">
-                                        <?= htmlspecialchars((string) $lp['codigo'] . ' — ' . (string) $lp['nombre'], ENT_QUOTES, 'UTF-8') ?>
-                                    </option>
-                                <?php endforeach; ?>
-                            </select>
-                            <div class="invalid-feedback" data-error-for="lista_precio_id"></div>
-                        </div>
-
-                        <div class="col-12 col-md-9">
-                            <label for="ter_direccion" class="form-label small fw-semibold">Dirección</label>
-                            <input
-                                type="text"
-                                class="form-control"
-                                id="ter_direccion"
-                                name="direccion"
-                                maxlength="255"
-                                placeholder="Av. / Jr. / Mz. y referencia..."
+                        <div class="col-12 d-none" id="terBloqueUbicacionGeo">
+                            <button
+                                class="btn btn-sm btn-link text-decoration-none px-0 d-inline-flex align-items-center gap-1 fw-semibold text-secondary"
+                                type="button"
+                                data-bs-toggle="collapse"
+                                data-bs-target="#terCollapseUbicacionGeo"
+                                aria-expanded="false"
+                                aria-controls="terCollapseUbicacionGeo"
                             >
-                            <div class="invalid-feedback" data-error-for="direccion"></div>
-                        </div>
+                                <i class="<?= htmlspecialchars($icons['ubicacion'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
+                                <span>Ubicación geográfica / Ubigeo (opcional)</span>
+                            </button>
 
-                        <div class="col-12 col-md-3">
-                            <label for="ter_ubigeo" class="form-label small fw-semibold">Ubigeo</label>
-                            <input
-                                type="text"
-                                class="form-control erp-mono"
-                                id="ter_ubigeo"
-                                name="ubigeo"
-                                maxlength="6"
-                                inputmode="numeric"
-                                placeholder="150101"
-                            >
-                            <div class="invalid-feedback" data-error-for="ubigeo"></div>
-                        </div>
+                            <div class="collapse mt-2" id="terCollapseUbicacionGeo">
+                                <div class="row g-3">
+                                    <div class="col-12 col-md-3">
+                                        <label for="ter_ubigeo" class="form-label small fw-semibold">Ubigeo</label>
+                                        <input
+                                            type="text"
+                                            class="form-control erp-mono"
+                                            id="ter_ubigeo"
+                                            name="ubigeo"
+                                            maxlength="6"
+                                            inputmode="numeric"
+                                            placeholder="150101"
+                                        >
+                                        <div class="invalid-feedback" data-error-for="ubigeo"></div>
+                                    </div>
 
-                        <div class="col-12 col-md-4">
-                            <label for="ter_departamento" class="form-label small fw-semibold">Departamento</label>
-                            <input
-                                type="text"
-                                class="form-control"
-                                id="ter_departamento"
-                                name="departamento"
-                                maxlength="80"
-                                placeholder="Ej. Lima"
-                            >
-                            <div class="invalid-feedback" data-error-for="departamento"></div>
-                        </div>
+                                    <div class="col-12 col-md-3">
+                                        <label for="ter_departamento" class="form-label small fw-semibold">Departamento</label>
+                                        <input
+                                            type="text"
+                                            class="form-control text-uppercase"
+                                            id="ter_departamento"
+                                            name="departamento"
+                                            maxlength="80"
+                                            placeholder="Ej. Lima"
+                                        >
+                                        <div class="invalid-feedback" data-error-for="departamento"></div>
+                                    </div>
 
-                        <div class="col-12 col-md-4">
-                            <label for="ter_provincia" class="form-label small fw-semibold">Provincia</label>
-                            <input
-                                type="text"
-                                class="form-control"
-                                id="ter_provincia"
-                                name="provincia"
-                                maxlength="80"
-                                placeholder="Ej. Lima"
-                            >
-                            <div class="invalid-feedback" data-error-for="provincia"></div>
-                        </div>
+                                    <div class="col-12 col-md-3">
+                                        <label for="ter_provincia" class="form-label small fw-semibold">Provincia</label>
+                                        <input
+                                            type="text"
+                                            class="form-control text-uppercase"
+                                            id="ter_provincia"
+                                            name="provincia"
+                                            maxlength="80"
+                                            placeholder="Ej. Lima"
+                                        >
+                                        <div class="invalid-feedback" data-error-for="provincia"></div>
+                                    </div>
 
-                        <div class="col-12 col-md-4">
-                            <label for="ter_distrito" class="form-label small fw-semibold">Distrito</label>
-                            <input
-                                type="text"
-                                class="form-control"
-                                id="ter_distrito"
-                                name="distrito"
-                                maxlength="80"
-                                placeholder="Ej. Ate"
-                            >
-                            <div class="invalid-feedback" data-error-for="distrito"></div>
+                                    <div class="col-12 col-md-3">
+                                        <label for="ter_distrito" class="form-label small fw-semibold">Distrito</label>
+                                        <input
+                                            type="text"
+                                            class="form-control text-uppercase"
+                                            id="ter_distrito"
+                                            name="distrito"
+                                            maxlength="80"
+                                            placeholder="Ej. Ate"
+                                        >
+                                        <div class="invalid-feedback" data-error-for="distrito"></div>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
 
                         <div class="col-12">

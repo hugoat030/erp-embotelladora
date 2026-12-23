@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Validators\Configuracion;
 
+use App\Core\TextNormalizer;
+
 class SucursalValidator
 {
     public const TIPOS_PERMITIDOS = [
@@ -20,12 +22,11 @@ class SucursalValidator
     public function validateGuardar(array $input, bool $esEdicion = false): array
     {
         $id = (int) ($input['id'] ?? 0);
-        $codigo = strtoupper(trim((string) ($input['codigo'] ?? '')));
+        $codigo = TextNormalizer::upper($input['codigo'] ?? '');
         $codigo = preg_replace('/\s+/', '_', $codigo) ?? $codigo;
-        $nombre = trim((string) ($input['nombre'] ?? ''));
-        $tipo = strtoupper(trim((string) ($input['tipo'] ?? 'PLANTA')));
-        $direccionRaw = trim((string) ($input['direccion'] ?? ''));
-        $direccion = $direccionRaw !== '' ? $direccionRaw : null;
+        $nombre = TextNormalizer::upper($input['nombre'] ?? '');
+        $tipo = TextNormalizer::upper($input['tipo'] ?? 'PLANTA');
+        $direccion = TextNormalizer::upperNullable($input['direccion'] ?? null);
         $telefonoRaw = trim((string) ($input['telefono'] ?? ''));
         $telefono = $telefonoRaw !== '' ? $telefonoRaw : null;
 
@@ -81,7 +82,7 @@ class SucursalValidator
     public function validateEstado(array $input): array
     {
         $id = (int) ($input['id'] ?? 0);
-        $estado = strtoupper(trim((string) ($input['estado'] ?? '')));
+        $estado = TextNormalizer::upper($input['estado'] ?? '');
         $errors = [];
 
         if ($id <= 0) {

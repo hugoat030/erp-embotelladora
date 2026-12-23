@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Validators\Tesoreria;
 
+use App\Core\TextNormalizer;
+
 class CuentaValidator
 {
     /**
@@ -19,28 +21,28 @@ class CuentaValidator
             $errors['id'] = 'Identificador de cuenta inválido.';
         }
 
-        $codigo = strtoupper(trim((string) ($input['codigo'] ?? '')));
+        $codigo = TextNormalizer::upper($input['codigo'] ?? '');
         if ($codigo === '') {
             $errors['codigo'] = 'El código es obligatorio.';
-        } elseif (mb_strlen($codigo) > 30) {
+        } elseif (mb_strlen($codigo, 'UTF-8') > 30) {
             $errors['codigo'] = 'El código no puede exceder 30 caracteres.';
         } elseif (!preg_match('/^[A-Z0-9\-_]+$/', $codigo)) {
             $errors['codigo'] = 'El código solo puede contener letras, números, guiones y guion bajo.';
         }
 
-        $nombre = trim((string) ($input['nombre'] ?? ''));
+        $nombre = TextNormalizer::upper($input['nombre'] ?? '');
         if ($nombre === '') {
             $errors['nombre'] = 'El nombre de la caja o cuenta es obligatorio.';
-        } elseif (mb_strlen($nombre) > 120) {
+        } elseif (mb_strlen($nombre, 'UTF-8') > 120) {
             $errors['nombre'] = 'El nombre no puede exceder 120 caracteres.';
         }
 
-        $tipo = strtoupper(trim((string) ($input['tipo'] ?? 'CAJA_EFECTIVO')));
+        $tipo = TextNormalizer::upper($input['tipo'] ?? 'CAJA_EFECTIVO');
         if (!in_array($tipo, ['CAJA_EFECTIVO', 'CUENTA_BANCARIA', 'BILLETERA_DIGITAL', 'POS_TARJETA'], true)) {
             $errors['tipo'] = 'Tipo de cuenta inválido.';
         }
 
-        $moneda = strtoupper(trim((string) ($input['moneda'] ?? 'PEN')));
+        $moneda = TextNormalizer::upper($input['moneda'] ?? 'PEN');
         if (!in_array($moneda, ['PEN', 'USD'], true)) {
             $errors['moneda'] = 'Moneda inválida (solo PEN o USD).';
         }
@@ -53,9 +55,9 @@ class CuentaValidator
             $errors['sucursal_id'] = 'Sucursal inválida.';
         }
 
-        $bancoNombre = trim((string) ($input['banco_nombre'] ?? ''));
-        $numeroCuenta = trim((string) ($input['numero_cuenta'] ?? ''));
-        $cci = trim((string) ($input['cci'] ?? ''));
+        $bancoNombre = TextNormalizer::upper($input['banco_nombre'] ?? '');
+        $numeroCuenta = TextNormalizer::upper($input['numero_cuenta'] ?? '');
+        $cci = TextNormalizer::upper($input['cci'] ?? '');
 
         if ($tipo === 'CUENTA_BANCARIA' && $bancoNombre === '') {
             $errors['banco_nombre'] = 'Indica el nombre del banco.';

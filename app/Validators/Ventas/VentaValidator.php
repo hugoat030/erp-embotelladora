@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Validators\Ventas;
 
+use App\Core\TextNormalizer;
+
 class VentaValidator
 {
     /**
@@ -32,18 +34,18 @@ class VentaValidator
             $errors['almacen_origen_id'] = 'Almacén origen inválido.';
         }
 
-        $tipoComprobante = strtoupper(trim((string) ($input['tipo_comprobante'] ?? 'NOTA_VENTA')));
+        $tipoComprobante = TextNormalizer::upper($input['tipo_comprobante'] ?? 'NOTA_VENTA');
         if (!in_array($tipoComprobante, ['FACTURA', 'BOLETA', 'GUIA_REMISION', 'NOTA_VENTA'], true)) {
             $errors['tipo_comprobante'] = 'Tipo de comprobante inválido.';
         }
 
-        $serie = strtoupper(trim((string) ($input['serie_comprobante'] ?? '')));
-        if (mb_strlen($serie) > 10) {
+        $serie = TextNormalizer::upper($input['serie_comprobante'] ?? '');
+        if (mb_strlen($serie, 'UTF-8') > 10) {
             $errors['serie_comprobante'] = 'La serie no puede exceder 10 caracteres.';
         }
 
-        $numero = trim((string) ($input['numero_comprobante'] ?? ''));
-        if (mb_strlen($numero) > 20) {
+        $numero = TextNormalizer::upper($input['numero_comprobante'] ?? '');
+        if (mb_strlen($numero, 'UTF-8') > 20) {
             $errors['numero_comprobante'] = 'El número no puede exceder 20 caracteres.';
         }
 
@@ -52,7 +54,7 @@ class VentaValidator
             $errors['fecha_emision'] = 'La fecha de emisión es obligatoria (YYYY-MM-DD).';
         }
 
-        $estadoObj = strtoupper(trim((string) ($input['estado_objetivo'] ?? 'BORRADOR')));
+        $estadoObj = TextNormalizer::upper($input['estado_objetivo'] ?? 'BORRADOR');
         if (!in_array($estadoObj, ['BORRADOR', 'PROFORMA'], true)) {
             $estadoObj = 'BORRADOR';
         }
@@ -69,12 +71,12 @@ class VentaValidator
             }
         }
 
-        $condicionPago = strtoupper(trim((string) ($input['condicion_pago'] ?? 'CONTADO')));
+        $condicionPago = TextNormalizer::upper($input['condicion_pago'] ?? 'CONTADO');
         if (!in_array($condicionPago, ['CONTADO', 'CREDITO'], true)) {
             $errors['condicion_pago'] = 'Condición de pago inválida.';
         }
 
-        $moneda = strtoupper(trim((string) ($input['moneda'] ?? 'PEN')));
+        $moneda = TextNormalizer::upper($input['moneda'] ?? 'PEN');
         if (!in_array($moneda, ['PEN', 'USD'], true)) {
             $errors['moneda'] = 'Moneda inválida (solo PEN o USD).';
         }
@@ -88,17 +90,17 @@ class VentaValidator
             $tc = 1.0;
         }
 
-        $modoIgv = strtoupper(trim((string) ($input['modo_igv'] ?? 'INCLUYE_IGV')));
+        $modoIgv = TextNormalizer::upper($input['modo_igv'] ?? 'INCLUYE_IGV');
         if (!in_array($modoIgv, ['INCLUYE_IGV', 'MAS_IGV', 'EXONERADO'], true)) {
             $errors['modo_igv'] = 'Modo de IGV inválido.';
         }
 
         $observaciones = trim((string) ($input['observaciones'] ?? ''));
-        if (mb_strlen($observaciones) > 1000) {
+        if (mb_strlen($observaciones, 'UTF-8') > 1000) {
             $errors['observaciones'] = 'Las observaciones no pueden exceder 1000 caracteres.';
         }
 
-        $origen = strtoupper(trim((string) ($input['origen'] ?? 'MANUAL')));
+        $origen = TextNormalizer::upper($input['origen'] ?? 'MANUAL');
         if (!in_array($origen, ['MANUAL', 'IA_VOZ', 'IA_IMAGEN', 'IA_CHAT', 'SISTEMA'], true)) {
             $origen = 'MANUAL';
         }
@@ -156,7 +158,7 @@ class VentaValidator
                     break;
                 }
 
-                $lote = strtoupper(trim((string) ($ln['lote_codigo'] ?? '')));
+                $lote = TextNormalizer::upper($ln['lote_codigo'] ?? '');
                 if (mb_strlen($lote) > 50) {
                     $errors['lineas'] = sprintf('Línea %d: el código de lote no puede exceder 50 caracteres.', $i + 1);
                     break;

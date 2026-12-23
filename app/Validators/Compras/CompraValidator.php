@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Validators\Compras;
 
+use App\Core\TextNormalizer;
+
 class CompraValidator
 {
     public const TIPOS_COMPROBANTE = [
@@ -45,23 +47,23 @@ class CompraValidator
         $almacenDestinoRaw = (int) ($input['almacen_destino_id'] ?? 0);
         $almacenDestinoId = $almacenDestinoRaw > 0 ? $almacenDestinoRaw : null;
 
-        $tipoComp = strtoupper(trim((string) ($input['tipo_comprobante'] ?? '')));
+        $tipoComp = TextNormalizer::upper($input['tipo_comprobante'] ?? '');
         if ($tipoComp !== '' && !in_array($tipoComp, self::TIPOS_COMPROBANTE, true)) {
             $errors['tipo_comprobante'] = 'Selecciona un tipo de comprobante válido.';
         }
 
-        $serie = strtoupper(trim((string) ($input['serie_comprobante'] ?? '')));
-        if ($serie !== '' && mb_strlen($serie) > 10) {
+        $serie = TextNormalizer::upper($input['serie_comprobante'] ?? '');
+        if ($serie !== '' && mb_strlen($serie, 'UTF-8') > 10) {
             $errors['serie_comprobante'] = 'La serie no puede superar 10 caracteres.';
         }
 
-        $numero = strtoupper(trim((string) ($input['numero_comprobante'] ?? '')));
-        if ($numero !== '' && mb_strlen($numero) > 20) {
+        $numero = TextNormalizer::upper($input['numero_comprobante'] ?? '');
+        if ($numero !== '' && mb_strlen($numero, 'UTF-8') > 20) {
             $errors['numero_comprobante'] = 'El número de comprobante no puede superar 20 caracteres.';
         }
 
-        $nroGuia = strtoupper(trim((string) ($input['nro_guia_referencia'] ?? '')));
-        if ($nroGuia !== '' && mb_strlen($nroGuia) > 40) {
+        $nroGuia = TextNormalizer::upper($input['nro_guia_referencia'] ?? '');
+        if ($nroGuia !== '' && mb_strlen($nroGuia, 'UTF-8') > 40) {
             $errors['nro_guia_referencia'] = 'La referencia de guía no puede superar 40 caracteres.';
         }
 
@@ -70,7 +72,7 @@ class CompraValidator
             $errors['fecha_emision'] = 'Ingresa una fecha de emisión válida.';
         }
 
-        $condicion = strtoupper(trim((string) ($input['condicion_pago'] ?? 'CONTADO')));
+        $condicion = TextNormalizer::upper($input['condicion_pago'] ?? 'CONTADO');
         if (!in_array($condicion, self::CONDICIONES_PAGO, true)) {
             $errors['condicion_pago'] = 'Selecciona una condición de pago válida.';
         }
@@ -84,7 +86,7 @@ class CompraValidator
             }
         }
 
-        $modoIgv = strtoupper(trim((string) ($input['modo_igv'] ?? 'INCLUYE_IGV')));
+        $modoIgv = TextNormalizer::upper($input['modo_igv'] ?? 'INCLUYE_IGV');
         if (!in_array($modoIgv, self::MODOS_IGV, true)) {
             $errors['modo_igv'] = 'Selecciona un modo de IGV válido.';
         }
@@ -111,7 +113,7 @@ class CompraValidator
             $itemUnidadId = $itemUnidadRaw > 0 ? $itemUnidadRaw : null;
             $cantStr = str_replace(',', '.', trim((string) ($ln['cantidad'] ?? '')));
             $precioStr = str_replace(',', '.', trim((string) ($ln['precio_unitario'] ?? '0')));
-            $lote = trim((string) ($ln['lote_codigo'] ?? ''));
+            $lote = TextNormalizer::upper($ln['lote_codigo'] ?? '');
             $venc = trim((string) ($ln['fecha_vencimiento'] ?? ''));
 
             if ($itemId <= 0) {
@@ -145,7 +147,7 @@ class CompraValidator
                 'item_unidad_id'    => $itemUnidadId,
                 'cantidad'          => round((float) $cantStr, 4),
                 'precio_unitario'   => round((float) $precioStr, 4),
-                'lote_codigo'       => $lote !== '' ? strtoupper($lote) : null,
+                'lote_codigo'       => $lote !== '' ? $lote : null,
                 'fecha_vencimiento' => $venc !== '' ? $venc : null,
             ];
         }
@@ -242,10 +244,10 @@ class CompraValidator
     public function validateCompletarComprobante(array $input): array
     {
         $id = (int) ($input['id'] ?? 0);
-        $tipoComp = strtoupper(trim((string) ($input['tipo_comprobante'] ?? '')));
-        $serie = strtoupper(trim((string) ($input['serie_comprobante'] ?? '')));
-        $numero = strtoupper(trim((string) ($input['numero_comprobante'] ?? '')));
-        $nroGuia = strtoupper(trim((string) ($input['nro_guia_referencia'] ?? '')));
+        $tipoComp = TextNormalizer::upper($input['tipo_comprobante'] ?? '');
+        $serie = TextNormalizer::upper($input['serie_comprobante'] ?? '');
+        $numero = TextNormalizer::upper($input['numero_comprobante'] ?? '');
+        $nroGuia = TextNormalizer::upper($input['nro_guia_referencia'] ?? '');
         $errors = [];
 
         if ($id <= 0) {

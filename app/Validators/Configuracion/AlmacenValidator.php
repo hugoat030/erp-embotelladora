@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Validators\Configuracion;
 
+use App\Core\TextNormalizer;
+
 class AlmacenValidator
 {
     public const TIPOS_INDUSTRIALES = [
@@ -23,14 +25,12 @@ class AlmacenValidator
     {
         $id = (int) ($input['id'] ?? 0);
         $sucursalId = (int) ($input['sucursal_id'] ?? 0);
-        $codigo = strtoupper(trim((string) ($input['codigo'] ?? '')));
+        $codigo = TextNormalizer::upper($input['codigo'] ?? '');
         $codigo = preg_replace('/\s+/', '-', $codigo) ?? $codigo;
-        $nombre = trim((string) ($input['nombre'] ?? ''));
-        $tipo = strtoupper(trim((string) ($input['tipo_industrial'] ?? 'PRODUCTO_TERMINADO')));
-        $respRaw = trim((string) ($input['responsable'] ?? ''));
-        $responsable = $respRaw !== '' ? $respRaw : null;
-        $ubiRaw = trim((string) ($input['ubicacion'] ?? ''));
-        $ubicacion = $ubiRaw !== '' ? $ubiRaw : null;
+        $nombre = TextNormalizer::upper($input['nombre'] ?? '');
+        $tipo = TextNormalizer::upper($input['tipo_industrial'] ?? 'PRODUCTO_TERMINADO');
+        $responsable = TextNormalizer::upperNullable($input['responsable'] ?? null);
+        $ubicacion = TextNormalizer::upperNullable($input['ubicacion'] ?? null);
         $permiteDespacho = true;
 
         $errors = [];
@@ -91,7 +91,7 @@ class AlmacenValidator
     public function validateEstado(array $input): array
     {
         $id = (int) ($input['id'] ?? 0);
-        $estado = strtoupper(trim((string) ($input['estado'] ?? '')));
+        $estado = TextNormalizer::upper($input['estado'] ?? '');
         $errors = [];
 
         if ($id <= 0) {

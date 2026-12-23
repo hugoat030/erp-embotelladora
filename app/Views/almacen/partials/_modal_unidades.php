@@ -60,7 +60,7 @@ $puedeUndEditar = isset($puedeUndEditar) ? (bool) $puedeUndEditar : false;
                             <div class="col-12 col-md-4">
                                 <input
                                     type="text"
-                                    class="form-control form-control-sm"
+                                    class="form-control form-control-sm text-uppercase"
                                     id="und_nombre"
                                     name="nombre"
                                     maxlength="80"
@@ -72,7 +72,7 @@ $puedeUndEditar = isset($puedeUndEditar) ? (bool) $puedeUndEditar : false;
                             <div class="col-7 col-md-2">
                                 <input
                                     type="text"
-                                    class="form-control form-control-sm erp-mono"
+                                    class="form-control form-control-sm erp-mono text-uppercase"
                                     id="und_abreviatura"
                                     name="abreviatura"
                                     maxlength="15"

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Validators\Almacen;
 
+use App\Core\TextNormalizer;
+
 class KardexValidator
 {
     public const TIPOS_OPERACION_REGISTRO = [
@@ -22,12 +24,12 @@ class KardexValidator
     {
         $errors = [];
 
-        $tipo = strtoupper(trim((string) ($input['tipo_operacion'] ?? '')));
+        $tipo = TextNormalizer::upper($input['tipo_operacion'] ?? '');
         if (!in_array($tipo, self::TIPOS_OPERACION_REGISTRO, true)) {
             $errors['tipo_operacion'] = 'Selecciona un tipo de movimiento de Kardex válido.';
         }
 
-        $subtipo = strtoupper(trim((string) ($input['subtipo'] ?? '')));
+        $subtipo = TextNormalizer::upper($input['subtipo'] ?? '');
         if ($subtipo !== '' && mb_strlen($subtipo) > 50) {
             $errors['subtipo'] = 'El subtipo no puede superar 50 caracteres.';
         } elseif (in_array($tipo, ['AJUSTE_POSITIVO', 'AJUSTE_NEGATIVO'], true) && $subtipo === '') {
@@ -76,7 +78,7 @@ class KardexValidator
         $terceroIdRaw = (int) ($input['tercero_id'] ?? 0);
         $terceroId = $terceroIdRaw > 0 ? $terceroIdRaw : null;
 
-        $docRef = trim((string) ($input['documento_referencia'] ?? ''));
+        $docRef = TextNormalizer::upper($input['documento_referencia'] ?? '');
         if (mb_strlen($docRef) > 60) {
             $errors['documento_referencia'] = 'El documento de referencia no puede superar 60 caracteres.';
         }
@@ -107,7 +109,7 @@ class KardexValidator
             $itemUnidadId = $itemUnidadIdRaw > 0 ? $itemUnidadIdRaw : null;
             $cantStr = str_replace(',', '.', trim((string) ($ln['cantidad'] ?? '')));
             $costoStr = str_replace(',', '.', trim((string) ($ln['costo_unitario'] ?? '0')));
-            $lote = trim((string) ($ln['lote_codigo'] ?? ''));
+            $lote = TextNormalizer::upper($ln['lote_codigo'] ?? '');
             $venc = trim((string) ($ln['fecha_vencimiento'] ?? ''));
 
             if ($itemId <= 0) {

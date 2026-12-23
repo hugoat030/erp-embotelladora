@@ -43,7 +43,7 @@ $icons = isset($icons) && is_array($icons) ? $icons : require dirname(__DIR__, 4
                         </label>
                         <input
                             type="text"
-                            class="form-control"
+                            class="form-control text-uppercase"
                             id="cargo_nombre"
                             name="nombre"
                             maxlength="80"

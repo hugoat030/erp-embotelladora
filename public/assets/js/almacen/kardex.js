@@ -330,7 +330,7 @@ if (rootEl) {
             </td>
             <td class="text-end erp-mono small fw-semibold" data-kx-subtotal>S/ 0.00</td>
             <td>
-                <input type="text" maxlength="50" class="form-control form-control-sm erp-mono mb-1"
+                <input type="text" maxlength="50" class="form-control form-control-sm erp-mono text-uppercase mb-1"
                        data-kx-field="lote_codigo" placeholder="Lote (opc.)">
                 <input type="date" class="form-control form-control-sm erp-mono"
                        data-kx-field="fecha_vencimiento" title="Vencimiento (opcional)">

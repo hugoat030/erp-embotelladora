@@ -173,7 +173,7 @@ $permisosUi = [
                     </div>
                     <div class="col-md-8">
                         <label class="form-label small fw-semibold" for="cta_nombre">Nombre de la Caja / Cuenta *</label>
-                        <input type="text" class="form-control" id="cta_nombre" name="nombre" maxlength="120" required placeholder="Ej. BCP Cuenta Corriente Soles">
+                        <input type="text" class="form-control text-uppercase" id="cta_nombre" name="nombre" maxlength="120" required placeholder="Ej. BCP Cuenta Corriente Soles">
                         <div class="invalid-feedback"></div>
                     </div>
                     <div class="col-md-4">
@@ -206,17 +206,17 @@ $permisosUi = [
                     </div>
                     <div class="col-md-4">
                         <label class="form-label small fw-semibold" for="cta_banco_nombre">Banco / Proveedor</label>
-                        <input type="text" class="form-control" id="cta_banco_nombre" name="banco_nombre" maxlength="80" placeholder="Ej. BCP, BBVA, Yape">
+                        <input type="text" class="form-control text-uppercase" id="cta_banco_nombre" name="banco_nombre" maxlength="80" placeholder="Ej. BCP, BBVA, Yape">
                         <div class="invalid-feedback"></div>
                     </div>
                     <div class="col-md-4">
                         <label class="form-label small fw-semibold" for="cta_numero_cuenta">N° de Cuenta / Celular</label>
-                        <input type="text" class="form-control erp-mono" id="cta_numero_cuenta" name="numero_cuenta" maxlength="50">
+                        <input type="text" class="form-control erp-mono text-uppercase" id="cta_numero_cuenta" name="numero_cuenta" maxlength="50">
                         <div class="invalid-feedback"></div>
                     </div>
                     <div class="col-md-4">
                         <label class="form-label small fw-semibold" for="cta_cci">CCI</label>
-                        <input type="text" class="form-control erp-mono" id="cta_cci" name="cci" maxlength="30">
+                        <input type="text" class="form-control erp-mono text-uppercase" id="cta_cci" name="cci" maxlength="30">
                         <div class="invalid-feedback"></div>
                     </div>
                     <div class="col-md-4" id="ctaSaldoInicialGroup">
