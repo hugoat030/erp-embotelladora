@@ -6,7 +6,11 @@ namespace App\Controllers\Ventas;
 
 use App\Core\Response;
 use App\Core\View;
+use App\Repositories\Configuracion\EmpresaRepository;
+use App\Services\Configuracion\BrandingService;
+use App\Services\Ventas\VentaIAService;
 use App\Services\Ventas\VentaService;
+use App\Validators\Ventas\VentaIAValidator;
 use App\Validators\Ventas\VentaValidator;
 use Throwable;
 
@@ -17,6 +21,12 @@ class VentaController
         $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
         $usuarioId = (int) ($_SESSION['user_id'] ?? 0);
         $service = new VentaService();
+        $appConfig = require dirname(__DIR__, 3) . '/config/app.php';
+        $iaConfig = is_array($appConfig['ventas_ia'] ?? null) ? $appConfig['ventas_ia'] : [];
+        $iaHabilitada = (bool) ($iaConfig['enabled'] ?? false)
+            && strtolower(trim((string) ($iaConfig['provider'] ?? 'none'))) !== 'none'
+            && trim((string) ($iaConfig['api_key'] ?? '')) !== '';
+        $iaMaxImageMb = max(1, min(10, (int) ($iaConfig['max_image_mb'] ?? 4)));
 
         View::renderWithLayout('ventas/index', [
             'pageTitle'           => 'Ventas a Clientes',
@@ -27,6 +37,8 @@ class VentaController
             'almacenesPermitidos' => $service->obtenerAlmacenesPermitidos($usuarioId, $empresaId),
             'tiposComprobante'    => VentaService::TIPO_COMPROBANTE_META,
             'modosIgv'            => VentaService::MODO_IGV_META,
+            'ventasIaHabilitada'  => $iaHabilitada,
+            'ventasIaMaxImageMb'  => $iaMaxImageMb,
             'pageStyles'          => ['/assets/css/almacen/almacen.css'],
             'pageScripts'         => ['/assets/js/ventas/ventas.js'],
         ]);
@@ -89,6 +101,52 @@ class VentaController
     public function editar(): void
     {
         $this->guardar(true);
+    }
+
+    /**
+     * Extrae sugerencias de pedido desde texto o imagen usando IA (solo lectura, no guarda ni confirma).
+     */
+    public function extraerConIA(): void
+    {
+        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+        $usuarioId = (int) ($_SESSION['user_id'] ?? 0);
+
+        $iaService = new VentaIAService();
+        $file = is_array($_FILES['imagen'] ?? null) ? $_FILES['imagen'] : null;
+        $val = (new VentaIAValidator())->validarExtraccion($_POST, $file, $iaService->getMaxImageMb());
+
+        if (!$val['ok']) {
+            Response::json(false, $val['message'], [], $val['errors'], null, 422);
+        }
+
+        try {
+            $res = $iaService->extraerSugerenciaPedido(
+                $empresaId,
+                $usuarioId,
+                $val['data']['texto'],
+                $val['data']['imagen_base64'],
+                $val['data']['imagen_mime']
+            );
+
+            Response::json(
+                $res['ok'],
+                $res['message'],
+                $res['data'],
+                [],
+                null,
+                $res['status']
+            );
+        } catch (Throwable $e) {
+            $this->logError('Error inesperado en extraerConIA: ' . $e->getMessage());
+            Response::json(
+                false,
+                'No se pudo procesar la solicitud de IA en este momento. Puedes continuar registrando la venta manualmente.',
+                [],
+                [],
+                null,
+                500
+            );
+        }
     }
 
     public function confirmar(): void
@@ -291,10 +349,15 @@ class VentaController
                 return;
             }
 
+            $branding = (new BrandingService())->obtenerConfiguracion($empresaId);
+            $empresa = (new EmpresaRepository())->buscarPorId($empresaId) ?? [];
+
             View::render($vista, [
                 'venta'    => $res['data']['venta'],
                 'detalles' => $res['data']['detalles'],
                 'formato'  => $formato,
+                'branding' => $branding,
+                'empresa'  => $empresa,
             ]);
         } catch (Throwable $e) {
             $this->logError('Error al imprimir venta/despacho: ' . $e->getMessage());

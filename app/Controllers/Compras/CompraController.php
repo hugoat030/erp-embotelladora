@@ -6,7 +6,9 @@ namespace App\Controllers\Compras;
 
 use App\Core\Response;
 use App\Core\View;
+use App\Repositories\Configuracion\EmpresaRepository;
 use App\Services\Compras\CompraService;
+use App\Services\Configuracion\BrandingService;
 use App\Validators\Compras\CompraValidator;
 use Throwable;
 
@@ -259,10 +261,15 @@ class CompraController
                 return;
             }
 
+            $branding = (new BrandingService())->obtenerConfiguracion($empresaId);
+            $empresa = (new EmpresaRepository())->buscarPorId($empresaId) ?? [];
+
             View::render('compras/imprimir', [
                 'compra'   => $res['data']['compra'],
                 'detalles' => $res['data']['detalles'],
                 'formato'  => $formato,
+                'branding' => $branding,
+                'empresa'  => $empresa,
             ]);
         } catch (Throwable $e) {
             $this->logError('Error al imprimir compra: ' . $e->getMessage());

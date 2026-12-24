@@ -77,6 +77,10 @@ return [
             'handler'    => [VentaController::class, 'crear'],
             'middleware' => $guardPost('ventas.ordenes.crear'),
         ],
+        '/ventas/ia/extraer' => [
+            'handler'    => [VentaController::class, 'extraerConIA'],
+            'middleware' => $guardPost('ventas.ordenes.crear'),
+        ],
         '/ventas/editar' => [
             'handler'    => [VentaController::class, 'editar'],
             'middleware' => $guardPost('ventas.ordenes.editar'),

@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 /** @var array<string, mixed> $venta */
 /** @var array<int, array<string, mixed>> $detalles */
+/** @var array<string, mixed> $empresa */
+/** @var array<string, mixed> $branding */
 /** @var string $formato */
+
 $es80mm = ($formato ?? 'a4') === '80mm';
 $esProforma = ((string) ($venta['estado'] ?? '')) === 'PROFORMA';
 $simbolo = ((string) ($venta['moneda'] ?? 'PEN')) === 'USD' ? '$ ' : 'S/ ';
@@ -12,162 +15,164 @@ $comp = trim(implode('-', array_filter([
     (string) ($venta['serie_comprobante'] ?? ''),
     (string) ($venta['numero_comprobante'] ?? ''),
 ])));
+$empresa = is_array($empresa ?? null) ? $empresa : [];
+$branding = is_array($branding ?? null) ? $branding : [];
+$logoUrl = trim((string) ($branding['logo_url'] ?? ''));
+$observaciones = trim((string) ($venta['observaciones'] ?? ''));
+$direccionCliente = trim((string) ($venta['cliente_direccion'] ?? ''));
+
 $esc = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
+$assetUrl = static function (string $relativePath): string {
+    $fullPath = dirname(__DIR__, 3) . '/public' . $relativePath;
+    $version = is_file($fullPath) ? (int) @filemtime($fullPath) : 0;
+    return BASE_URL . $relativePath . ($version > 0 ? '?v=' . $version : '');
+};
+
+$docTipo = $esProforma ? 'PROFORMA DE COTIZACIÓN' : 'NOTA DE VENTA';
+$docNumero = (string) $venta['codigo_venta'];
+$docEstado = (string) $venta['estado'];
+$docAvisoPie = $esProforma
+    ? 'PROFORMA DE COTIZACIÓN — No válido como comprobante de pago ni salida de almacén.'
+    : 'Documento interno de control y despacho — No reemplaza comprobante electrónico SUNAT.';
 ?>
 <!DOCTYPE html>
 <html lang="es">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><?= $esProforma ? 'Proforma' : 'Nota de Venta' ?> <?= $esc((string) $venta['codigo_venta']) ?></title>
-    <style>
-        * { box-sizing: border-box; }
-        body {
-            font-family: Arial, Helvetica, sans-serif;
-            margin: 0;
-            padding: 16px;
-            color: #111827;
-            background: #f3f4f6;
-            font-size: <?= $es80mm ? '11px' : '12px' ?>;
-        }
-        .toolbar {
-            max-width: <?= $es80mm ? '320px' : '820px' ?>;
-            margin: 0 auto 12px;
-            display: flex;
-            gap: 8px;
-            justify-content: space-between;
-            align-items: center;
-        }
-        .toolbar a, .toolbar button {
-            padding: 6px 12px;
-            border: 1px solid #cbd5e1;
-            border-radius: 6px;
-            background: #fff;
-            color: #0f172a;
-            text-decoration: none;
-            font-size: 12px;
-            cursor: pointer;
-        }
-        .toolbar .btn-primary {
-            background: #0f4c81;
-            color: #fff;
-            border-color: #0f4c81;
-            font-weight: bold;
-        }
-        .sheet {
-            width: <?= $es80mm ? '80mm' : '210mm' ?>;
-            max-width: 100%;
-            margin: 0 auto;
-            background: #fff;
-            padding: <?= $es80mm ? '10px' : '20px 24px' ?>;
-            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
-        }
-        .hdr { border-bottom: 2px solid #0f4c81; padding-bottom: 8px; margin-bottom: 10px; }
-        .hdr h1 { margin: 0 0 2px; font-size: <?= $es80mm ? '13px' : '17px' ?>; color: #0f4c81; }
-        .vigencia {
-            margin-top: 6px;
-            padding: 5px 8px;
-            background: #eff6ff;
-            border: 1px solid #bfdbfe;
-            color: #1e3a8a;
-            font-weight: bold;
-            font-size: 11px;
-        }
-        .mono { font-family: "Courier New", monospace; }
-        .muted { color: #64748b; font-size: 10px; }
-        .meta { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
-        .meta td { padding: 3px 4px; vertical-align: top; }
-        .det { width: 100%; border-collapse: collapse; margin-top: 6px; }
-        .det th { background: #0f4c81; color: #fff; padding: 5px 4px; text-align: left; font-size: <?= $es80mm ? '10px' : '11px' ?>; }
-        .det td { border-bottom: 1px solid #e2e8f0; padding: 5px 4px; vertical-align: top; }
-        .num { text-align: right; }
-        .totales { width: <?= $es80mm ? '100%' : '260px' ?>; margin-left: auto; margin-top: 10px; border-collapse: collapse; }
-        .totales td { padding: 3px 4px; }
-        .totales tr.grand td { border-top: 2px solid #0f4c81; font-weight: bold; font-size: <?= $es80mm ? '12px' : '14px' ?>; color: #0f4c81; }
-        @media print {
-            body { background: #fff; padding: 0; }
-            .toolbar { display: none !important; }
-            .sheet { box-shadow: none; width: <?= $es80mm ? '76mm' : '100%' ?>; padding: 0; }
-        }
-    </style>
+    <title><?= $esProforma ? 'Proforma' : 'Nota de Venta' ?> <?= $esc($docNumero) ?></title>
+    <link href="<?= $esc($assetUrl('/assets/css/core/tokens.css')) ?>" rel="stylesheet">
+    <link href="<?= $esc($assetUrl('/assets/css/core/print.css')) ?>" rel="stylesheet">
 </head>
-<body>
-    <div class="toolbar">
-        <div>
-            <a href="?id=<?= (int) $venta['id'] ?>&formato=a4" <?= !$es80mm ? 'style="font-weight:bold;border-color:#0f4c81;"' : '' ?>>Formato A4 / A5</a>
-            <a href="?id=<?= (int) $venta['id'] ?>&formato=80mm" <?= $es80mm ? 'style="font-weight:bold;border-color:#0f4c81;"' : '' ?>>Ticket 80mm</a>
+<body class="erp-print-body <?= $es80mm ? 'is-80mm' : '' ?>">
+    <div class="erp-print-toolbar">
+        <div class="erp-print-toolbar-group">
+            <a class="erp-print-btn <?= !$es80mm ? 'is-active' : '' ?>" href="?id=<?= (int) $venta['id'] ?>&formato=a4">Formato A4 / A5</a>
+            <a class="erp-print-btn <?= $es80mm ? 'is-active' : '' ?>" href="?id=<?= (int) $venta['id'] ?>&formato=80mm">Ticket 80mm</a>
         </div>
-        <div>
-            <button type="button" class="btn-primary" onclick="window.print()">Imprimir</button>
+        <div class="erp-print-toolbar-group">
+            <button type="button" class="erp-print-btn erp-print-btn-primary" onclick="window.print()">Imprimir</button>
         </div>
     </div>
 
-    <div class="sheet">
-        <div class="hdr">
-            <h1><?= $esProforma ? 'PROFORMA DE COTIZACIÓN — No válido como comprobante' : 'NOTA DE VENTA' ?></h1>
-            <div class="mono"><strong><?= $esc((string) $venta['codigo_venta']) ?></strong><?= $comp !== '' ? ' · ' . $esc($comp) : '' ?> · <?= $esc((string) $venta['estado']) ?></div>
-            <div class="muted">Fecha de emisión/actualización: <?= $esc(date('d/m/Y', strtotime((string) $venta['fecha_emision']))) ?></div>
+    <div class="erp-print-sheet">
+        <?php if (!$es80mm): ?>
+            <div class="erp-print-accent-bar">
+                <span class="erp-print-accent-primary"></span>
+                <span class="erp-print-accent-secondary"></span>
+            </div>
+        <?php endif; ?>
+
+        <div class="erp-print-content">
+            <?php if (!$es80mm && $logoUrl !== ''): ?>
+                <div class="erp-print-watermark" aria-hidden="true">
+                    <img src="<?= $esc($logoUrl) ?>" alt="">
+                </div>
+            <?php endif; ?>
+
+            <?php require dirname(__DIR__) . '/components/print_header.php'; ?>
+
             <?php if ($esProforma && (string) ($venta['fecha_vencimiento'] ?? '') !== ''): ?>
-                <div class="vigencia">
+                <div class="erp-doc-notice <?= !empty($venta['proforma_vencida']) ? 'erp-doc-notice-danger' : '' ?>">
                     Válido hasta: <?= $esc(date('d/m/Y', strtotime((string) $venta['fecha_vencimiento']))) ?>
                     <?= !empty($venta['proforma_vencida']) ? ' (VENCIDA)' : '' ?>
                 </div>
             <?php endif; ?>
-        </div>
 
-        <table class="meta">
-            <tr>
-                <td><strong>Cliente:</strong><br><?= $esc((string) $venta['cliente_nombre']) ?> (<?= $esc((string) $venta['cliente_documento']) ?>)</td>
+            <section class="erp-doc-meta-card">
+                <div class="erp-doc-meta-item <?= !$es80mm ? 'is-span-2' : '' ?>">
+                    <div class="erp-doc-meta-label">Cliente</div>
+                    <div class="erp-doc-meta-value"><?= $esc((string) $venta['cliente_nombre']) ?></div>
+                </div>
+                <div class="erp-doc-meta-item">
+                    <div class="erp-doc-meta-label">DNI / RUC</div>
+                    <div class="erp-doc-meta-value erp-mono"><?= $esc((string) $venta['cliente_documento']) ?></div>
+                </div>
+                <div class="erp-doc-meta-item">
+                    <div class="erp-doc-meta-label">Fecha Emisión</div>
+                    <div class="erp-doc-meta-value erp-mono"><?= $esc(date('d/m/Y', strtotime((string) $venta['fecha_emision']))) ?></div>
+                </div>
                 <?php if (!$es80mm): ?>
-                    <td><strong>Comprobante:</strong><br><?= $esc((string) $venta['tipo_etiqueta']) ?><?= $comp !== '' ? ' · ' . $esc($comp) : '' ?></td>
+                    <div class="erp-doc-meta-item">
+                        <div class="erp-doc-meta-label">Comprobante</div>
+                        <div class="erp-doc-meta-value"><?= $esc((string) $venta['tipo_etiqueta']) ?><?= $comp !== '' ? ' · ' . $esc($comp) : '' ?></div>
+                    </div>
+                    <div class="erp-doc-meta-item">
+                        <div class="erp-doc-meta-label">Moneda / IGV</div>
+                        <div class="erp-doc-meta-value"><?= $esc((string) $venta['moneda']) ?> · <?= $esc((string) $venta['modo_igv_etiqueta']) ?></div>
+                    </div>
                 <?php endif; ?>
-            </tr>
-            <tr>
-                <td><strong>Condición:</strong> <?= $esc((string) $venta['condicion_pago']) ?> (<?= $esc((string) ($venta['estado_pago'] ?? 'PENDIENTE')) ?>)</td>
-                <?php if (!$es80mm): ?>
-                    <td><strong>Moneda:</strong> <?= $esc((string) $venta['moneda']) ?> · <?= $esc((string) $venta['modo_igv_etiqueta']) ?></td>
+                <div class="erp-doc-meta-item">
+                    <div class="erp-doc-meta-label">Condición</div>
+                    <div class="erp-doc-meta-value"><?= $esc((string) $venta['condicion_pago']) ?> (<?= $esc((string) ($venta['estado_pago'] ?? 'PENDIENTE')) ?>)</div>
+                </div>
+                <?php if (!$es80mm && $direccionCliente !== ''): ?>
+                    <div class="erp-doc-meta-item is-span-2">
+                        <div class="erp-doc-meta-label">Dirección</div>
+                        <div class="erp-doc-meta-value"><?= $esc($direccionCliente) ?></div>
+                    </div>
                 <?php endif; ?>
-            </tr>
-        </table>
+            </section>
 
-        <table class="det">
-            <thead>
-                <tr>
-                    <th>Ítem</th>
-                    <th class="num">Cant.</th>
-                    <?php if (!$es80mm): ?><th class="num">P. Unit.</th><?php endif; ?>
-                    <th class="num">Importe</th>
-                </tr>
-            </thead>
-            <tbody>
-                <?php foreach ($detalles as $d): ?>
+            <table class="erp-doc-table">
+                <thead>
                     <tr>
-                        <td>
-                            <strong><?= $esc((string) $d['item_nombre']) ?></strong>
-                            <div class="muted mono"><?= $esc((string) $d['sku']) ?> · <?= $esc((string) $d['unidad_abrev']) ?></div>
-                        </td>
-                        <!-- En la Nota de Venta al cliente se muestra únicamente la cantidad cobrada (sin bonificación). -->
-                        <td class="num mono"><?= number_format((float) $d['cantidad'], 2) ?></td>
-                        <?php if (!$es80mm): ?>
-                            <td class="num mono"><?= $simbolo . number_format((float) $d['precio_unitario_ingresado'], 2) ?></td>
-                        <?php endif; ?>
-                        <td class="num mono"><?= $simbolo . number_format((float) $d['total_linea'], 2) ?></td>
+                        <?php if (!$es80mm): ?><th class="center" style="width: 42px;">N°</th><?php endif; ?>
+                        <th>Descripción del Producto / Servicio</th>
+                        <th class="num">Cant.</th>
+                        <?php if (!$es80mm): ?><th class="num">P. Unit.</th><?php endif; ?>
+                        <th class="num">Importe</th>
                     </tr>
-                <?php endforeach; ?>
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    <?php foreach ($detalles as $idx => $d): ?>
+                        <tr>
+                            <?php if (!$es80mm): ?>
+                                <td class="center erp-mono"><?= $idx + 1 ?></td>
+                            <?php endif; ?>
+                            <td>
+                                <div class="erp-doc-item-name"><?= $esc((string) $d['item_nombre']) ?></div>
+                                <div class="erp-doc-item-sub erp-mono"><?= $esc((string) $d['sku']) ?> · <?= $esc((string) $d['unidad_abrev']) ?></div>
+                            </td>
+                            <!-- En la Nota de Venta al cliente se muestra únicamente la cantidad cobrada (sin bonificación). -->
+                            <td class="num erp-mono"><?= number_format((float) $d['cantidad'], 2) ?></td>
+                            <?php if (!$es80mm): ?>
+                                <td class="num erp-mono"><?= $simbolo . number_format((float) $d['precio_unitario_ingresado'], 2) ?></td>
+                            <?php endif; ?>
+                            <td class="num erp-mono"><strong><?= $simbolo . number_format((float) $d['total_linea'], 2) ?></strong></td>
+                        </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
 
-        <table class="totales">
-            <tr><td>Subtotal Neto</td><td class="num mono"><?= $simbolo . number_format((float) $venta['subtotal_neto'], 2) ?></td></tr>
-            <tr><td>IGV (18%)</td><td class="num mono"><?= $simbolo . number_format((float) $venta['igv_monto'], 2) ?></td></tr>
-            <tr class="grand"><td>TOTAL (<?= $esc((string) $venta['moneda']) ?>)</td><td class="num mono"><?= $simbolo . number_format((float) $venta['total'], 2) ?></td></tr>
-        </table>
-        <div class="muted" style="margin-top: 12px; border-top: 1px dashed #cbd5e1; padding-top: 6px; text-align: center;">
-            <?= $esProforma
-                ? 'PROFORMA DE COTIZACIÓN — No válido como comprobante de pago ni salida de almacén.'
-                : 'NOTA DE VENTA — Documento de control interno y despacho.' ?>
+            <div class="erp-doc-bottom-grid">
+                <?php if ($observaciones !== ''): ?>
+                    <div class="erp-doc-obs">
+                        <div class="erp-doc-obs-title">Observaciones</div>
+                        <div><?= nl2br($esc($observaciones)) ?></div>
+                    </div>
+                <?php endif; ?>
+
+                <table class="erp-doc-totals">
+                    <tr>
+                        <td class="label">Subtotal Neto</td>
+                        <td class="val"><?= $simbolo . number_format((float) $venta['subtotal_neto'], 2) ?></td>
+                    </tr>
+                    <tr>
+                        <td class="label">IGV (18%)</td>
+                        <td class="val"><?= $simbolo . number_format((float) $venta['igv_monto'], 2) ?></td>
+                    </tr>
+                    <tr class="grand">
+                        <td>TOTAL (<?= $esc((string) $venta['moneda']) ?>)</td>
+                        <td class="val"><?= $simbolo . number_format((float) $venta['total'], 2) ?></td>
+                    </tr>
+                </table>
+            </div>
+
+            <?php require dirname(__DIR__) . '/components/print_footer.php'; ?>
         </div>
     </div>
+
     <script>window.addEventListener('load', () => { setTimeout(() => window.print(), 250); });</script>
 </body>
 </html>

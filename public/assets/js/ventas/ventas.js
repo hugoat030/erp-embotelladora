@@ -8,6 +8,7 @@ import { renderIcon } from '../core/icons.js';
 import { createRemoteSelect, refreshRemoteSelectExcluded } from '../core/select.js';
 import { createServerTable, escapeHtml } from '../core/table.js';
 import { confirmarAccion, mostrarAlerta, mostrarToast } from '../core/ui.js';
+import { createVentaIAController } from './venta_ia.js';
 
 const rootEl = document.getElementById('erpVentasApp');
 
@@ -74,6 +75,91 @@ if (rootEl) {
     const adjuntosCtrl = createAdjuntosController({
         baseUrl,
         onChanged: () => tableCtrl?.reload(),
+    });
+
+    async function aplicarSugerenciaIA(data) {
+        const terceroId = Number(data?.tercero_id || 0);
+        const obs = String(data?.observaciones || '').trim();
+        const lineas = Array.isArray(data?.lineas) ? data.lineas : [];
+
+        if (terceroId > 0 && clienteModalSelect) {
+            try {
+                const queryCli = String(data?.tercero_nombre || '').trim();
+                const resCli = await apiFetch(
+                    `${baseUrl}/directorio/terceros/buscar?rol=CLIENTE&q=${encodeURIComponent(queryCli)}&limit=20`,
+                    { method: 'GET' }
+                );
+                const foundCli = (resCli?.data?.items ?? []).find((c) => Number(c.value ?? c.id) === terceroId);
+                if (foundCli) {
+                    clienteModalSelect.addOption(foundCli);
+                    clienteModalSelect.setValue(String(foundCli.value), true);
+                } else if (data?.tercero_nombre) {
+                    clienteModalSelect.addOption({
+                        value: String(terceroId),
+                        label: String(data.tercero_nombre),
+                        sublabel: '',
+                    });
+                    clienteModalSelect.setValue(String(terceroId), true);
+                }
+                await cargarPreciosCliente(terceroId);
+                isDirty = true;
+            } catch {
+                // Si falla la precarga del cliente, el usuario puede elegirlo manualmente.
+            }
+        }
+
+        const obsInput = document.getElementById('vnt_observaciones');
+        if (obsInput && obs) {
+            obsInput.value = obs;
+            isDirty = true;
+        }
+
+        if (lineas.length > 0) {
+            // Consolidar defensivamente por item_id para evitar filas duplicadas
+            const mapaUnico = new Map();
+            for (const ln of lineas) {
+                const itemId = Number(ln?.item_id || 0);
+                const cant = Number(ln?.cantidad || 0);
+                if (itemId <= 0 || cant <= 0) continue;
+                if (mapaUnico.has(itemId)) {
+                    const prev = mapaUnico.get(itemId);
+                    prev.cantidad = Math.round((prev.cantidad + cant) * 10000) / 10000;
+                } else {
+                    mapaUnico.set(itemId, {
+                        item_id: itemId,
+                        sku: String(ln.sku || ''),
+                        cantidad: Math.round(cant * 10000) / 10000,
+                    });
+                }
+            }
+
+            const lineasUnicas = Array.from(mapaUnico.values());
+            if (lineasUnicas.length > 0) {
+                limpiarLineas();
+                for (const ln of lineasUnicas) {
+                    await agregarFilaLinea({
+                        item_id: ln.item_id,
+                        sku: ln.sku,
+                        cantidad: ln.cantidad,
+                        precio_unitario_ingresado: '0',
+                    });
+                    const lastRow = lineasBody?.querySelector('tr[data-vnt-row]:last-child');
+                    if (lastRow) {
+                        // Resolver precio y reglas estrictamente desde catálogo / lista / tarifa cliente del ERP
+                        actualizarEstadoPrecioFila(lastRow, { forzarSugerido: true });
+                    }
+                }
+                // Sincronizar exclusiones en todos los selectores Tom Select tras precarga silenciosa
+                sincronizarExclusionesLineas();
+                isDirty = true;
+                recalcularTotales();
+            }
+        }
+    }
+
+    const ventaIaCtrl = createVentaIAController({
+        baseUrl,
+        onApplySuggestion: aplicarSugerenciaIA,
     });
 
     const ESTADO_BADGE = Object.freeze({
@@ -463,26 +549,23 @@ if (rootEl) {
             const ids = [];
             lineasBody?.querySelectorAll('tr[data-vnt-row]').forEach((otraTr) => {
                 if (otraTr === trActual) return;
-                const val = otraTr.querySelector('[data-vnt-field="item_id"]')?.value || '';
-                if (val !== '') ids.push(String(val));
+                const inst = rowItemMeta.get(otraTr);
+                const val = String(inst?.getValue?.() || otraTr.querySelector('[data-vnt-field="item_id"]')?.value || '');
+                if (val !== '') ids.push(val);
             });
             return ids;
         };
 
         const refrescarSelectoresLineas = () => {
-            lineasBody?.querySelectorAll('tr[data-vnt-row]').forEach((otraTr) => {
-                const inst = rowItemMeta.get(otraTr);
-                if (inst) {
-                    refreshRemoteSelectExcluded(inst, obtenerItemsExcluidos(otraTr));
-                }
-            });
+            sincronizarExclusionesLineas();
         };
 
         const itemSelect = createRemoteSelect(selItem, {
             endpoint: `${baseUrl}/almacen/items/buscar?solo_vendibles=1`,
-            placeholder: 'Buscar SKU o ítem vendible...',
+            placeholder: 'Buscar producto...',
             wrapperClass: 'erp-ts-modal-sm',
             dropdownParent: 'body',
+            formatLabel: (it) => String(it?.nombre || '').trim() || String(it?.label || '').replace(/^[^—]+—\s*/, ''),
             getExcludedValues: () => obtenerItemsExcluidos(tr),
             onChange: (val, optParam) => {
                 isDirty = true;
@@ -593,6 +676,22 @@ if (rootEl) {
             rowItemMeta.get(tr)?.destroy?.();
         });
         if (lineasBody) lineasBody.innerHTML = '';
+    }
+
+    function sincronizarExclusionesLineas() {
+        const rows = Array.from(lineasBody?.querySelectorAll('tr[data-vnt-row]') ?? []);
+        rows.forEach((trActual) => {
+            const inst = rowItemMeta.get(trActual);
+            if (!inst) return;
+            const ids = [];
+            rows.forEach((otraTr) => {
+                if (otraTr === trActual) return;
+                const otraInst = rowItemMeta.get(otraTr);
+                const val = String(otraInst?.getValue?.() || otraTr.querySelector('[data-vnt-field="item_id"]')?.value || '');
+                if (val !== '') ids.push(val);
+            });
+            refreshRemoteSelectExcluded(inst, ids);
+        });
     }
 
     const clienteFilterSelect = createRemoteSelect(filterCliente, {
@@ -772,6 +871,8 @@ if (rootEl) {
         if (selectMoneda) selectMoneda.value = 'PEN';
         await actualizarEstadoTipoCambio();
         setEstadoObjetivo('BORRADOR');
+        ventaIaCtrl.setVisible(true);
+        ventaIaCtrl.reset();
         await agregarFilaLinea();
         isDirty = false;
         modal?.show();
@@ -975,6 +1076,7 @@ if (rootEl) {
         form?.reset();
         limpiarLineas();
         clienteModalSelect?.clear(true);
+        ventaIaCtrl.setVisible(false);
 
         try {
             const res = await apiFetch(`${baseUrl}/ventas/detalle?id=${id}`, { method: 'GET' });

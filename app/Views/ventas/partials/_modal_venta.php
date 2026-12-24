@@ -10,6 +10,8 @@ $almacenesPermitidos = isset($almacenesPermitidos) && is_array($almacenesPermiti
 $tiposComprobante = isset($tiposComprobante) && is_array($tiposComprobante) ? $tiposComprobante : [];
 /** @var array<string, string> $modosIgv */
 $modosIgv = isset($modosIgv) && is_array($modosIgv) ? $modosIgv : [];
+$ventasIaHabilitada = isset($ventasIaHabilitada) ? (bool) $ventasIaHabilitada : false;
+$ventasIaMaxImageMb = isset($ventasIaMaxImageMb) ? max(1, (int) $ventasIaMaxImageMb) : 4;
 ?>
 <div class="modal fade" id="modalVenta" tabindex="-1" aria-labelledby="modalVentaTitle" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
@@ -40,6 +42,103 @@ $modosIgv = isset($modosIgv) && is_array($modosIgv) ? $modosIgv : [];
                 <?php else: ?>
                     <input type="hidden" name="estado_objetivo" value="BORRADOR">
                 <?php endif; ?>
+
+                <div
+                    class="border rounded-3 p-2 mb-3 bg-light-subtle"
+                    id="vntIaPanelWrap"
+                    data-ia-enabled="<?= $ventasIaHabilitada ? '1' : '0' ?>"
+                    data-ia-max-mb="<?= (int) $ventasIaMaxImageMb ?>"
+                >
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                        <button
+                            type="button"
+                            class="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1"
+                            id="btnToggleVentaIA"
+                            data-bs-toggle="collapse"
+                            data-bs-target="#vntIaCollapse"
+                            aria-expanded="false"
+                            aria-controls="vntIaCollapse"
+                        >
+                            <i class="<?= htmlspecialchars($icons['ia'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
+                            <span>Autocompletar con IA</span>
+                        </button>
+                        <span class="small text-secondary">
+                            <?= $ventasIaHabilitada
+                                ? 'Solo sugiere datos; tú revisas y guardas.'
+                                : 'Asistente IA deshabilitado (configurar IA_* en .env).'; ?>
+                        </span>
+                    </div>
+
+                    <div class="collapse mt-2" id="vntIaCollapse">
+                        <div class="row g-2">
+                            <div class="col-12 col-md-7">
+                                <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
+                                    <label for="vntIaTexto" class="form-label small fw-semibold mb-0">Texto del pedido (WhatsApp / mensaje)</label>
+                                    <button
+                                        type="button"
+                                        class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1 py-0 px-2"
+                                        id="btnDictarVentaIA"
+                                        title="Dictar pedido por voz (es-PE)"
+                                        aria-label="Dictar pedido por voz"
+                                        aria-pressed="false"
+                                    >
+                                        <i class="<?= htmlspecialchars($icons['microfono'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
+                                        <span id="btnDictarVentaIALabel">Dictar</span>
+                                    </button>
+                                </div>
+                                <textarea
+                                    class="form-control form-control-sm"
+                                    id="vntIaTexto"
+                                    rows="3"
+                                    maxlength="4000"
+                                    placeholder="Ej: Hola, soy Distribuidora Norte, mándame 10 bidones de 20L para mañana temprano..."
+                                ></textarea>
+                            </div>
+                            <div class="col-12 col-md-5">
+                                <label for="vntIaImagen" class="form-label small fw-semibold mb-1">
+                                    Captura / foto del pedido (opcional, máx. <?= (int) $ventasIaMaxImageMb ?> MB)
+                                </label>
+                                <input
+                                    type="file"
+                                    class="form-control form-control-sm"
+                                    id="vntIaImagen"
+                                    accept="image/jpeg,image/png,image/webp"
+                                >
+                                <div class="d-none mt-2 align-items-center gap-2" id="vntIaPreviewWrap">
+                                    <img
+                                        id="vntIaPreviewImg"
+                                        alt="Vista previa del pedido"
+                                        class="rounded border"
+                                        style="max-height: 64px; max-width: 120px; object-fit: cover;"
+                                    >
+                                    <button type="button" class="btn btn-sm btn-outline-danger" id="btnQuitarVentaIaImg">
+                                        Quitar imagen
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="d-flex flex-wrap align-items-center justify-content-end gap-2 mt-2">
+                            <button type="button" class="btn btn-sm btn-outline-secondary" id="btnLimpiarVentaIA">
+                                <i class="<?= htmlspecialchars($icons['limpiar'] ?? '', ENT_QUOTES, 'UTF-8') ?> me-1" aria-hidden="true"></i>
+                                <span>Limpiar</span>
+                            </button>
+                            <button
+                                type="button"
+                                class="btn btn-sm btn-primary d-inline-flex align-items-center gap-1"
+                                id="btnExtraerVentaIA"
+                                <?= $ventasIaHabilitada ? '' : 'disabled' ?>
+                            >
+                                <i class="<?= htmlspecialchars($icons['ia'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
+                                <span>Extraer sugerencia</span>
+                            </button>
+                        </div>
+
+                        <div class="small mt-2 d-none" id="vntIaStatusBox" role="status" aria-live="polite"></div>
+                    </div>
+                </div>
+
+                <div class="alert alert-warning py-2 px-3 small mb-3 d-none" id="vntIaAvisoBox" role="alert"></div>
 
                 <div class="row g-3 mb-3">
                     <div class="col-12 col-md-5">
@@ -129,7 +228,7 @@ $modosIgv = isset($modosIgv) && is_array($modosIgv) ? $modosIgv : [];
                         <table class="table table-sm align-middle mb-0">
                             <thead class="table-light small">
                                 <tr>
-                                    <th style="min-width: 225px;">Ítem (SKU / Nombre)</th>
+                                    <th style="min-width: 225px;">Ítem</th>
                                     <th style="min-width: 170px;">Unidad</th>
                                     <th style="min-width: 90px;" class="text-end">Cantidad</th>
                                     <?php if (isset($tienePermiso) && (bool) $tienePermiso('ventas.ordenes.bonificar')): ?>

@@ -7,6 +7,68 @@ import { apiFetch } from './api.js';
 import { escapeHtml } from './table.js';
 
 /**
+ * Mantiene el desplegable de Tom Select pegado a su control cuando se usa `dropdownParent: 'body'`
+ * y el usuario hace scroll dentro de un modal, tabla horizontal o ventana.
+ * Si el control sale del área visible de `.modal-body`, cierra el desplegable limpiamente.
+ *
+ * @param {any} instance
+ * @param {HTMLElement} selectEl
+ * @param {string|HTMLElement|null|undefined} dropdownParent
+ */
+function attachDropdownReposition(instance, selectEl, dropdownParent) {
+    if (!instance || dropdownParent !== 'body') {
+        return;
+    }
+
+    let rafId = null;
+    let listenersAttached = false;
+    const modalBodyEl = selectEl.closest('.modal-body');
+
+    const repositionNow = () => {
+        rafId = null;
+        if (!instance || !instance.isOpen || !instance.wrapper) {
+            return;
+        }
+        if (modalBodyEl) {
+            const ctrlRect = instance.wrapper.getBoundingClientRect();
+            const bodyRect = modalBodyEl.getBoundingClientRect();
+            if (ctrlRect.bottom < bodyRect.top || ctrlRect.top > bodyRect.bottom) {
+                instance.close();
+                return;
+            }
+        }
+        instance.positionDropdown();
+    };
+
+    const scheduleReposition = () => {
+        if (rafId !== null) return;
+        rafId = window.requestAnimationFrame(repositionNow);
+    };
+
+    const attach = () => {
+        if (listenersAttached) return;
+        listenersAttached = true;
+        window.addEventListener('scroll', scheduleReposition, { capture: true, passive: true });
+        window.addEventListener('resize', scheduleReposition, { passive: true });
+    };
+
+    const detach = () => {
+        if (!listenersAttached) return;
+        listenersAttached = false;
+        window.removeEventListener('scroll', scheduleReposition, { capture: true });
+        window.removeEventListener('resize', scheduleReposition);
+        if (rafId !== null) {
+            window.cancelAnimationFrame(rafId);
+            rafId = null;
+        }
+    };
+
+    instance.on('dropdown_open', attach);
+    instance.on('dropdown_close', detach);
+    instance.on('destroy', detach);
+}
+
+/**
  * Inicializa un selector Tom Select con búsqueda local sobre las opciones ya presentes en el `<select>`.
  *
  * @param {HTMLSelectElement|null} selectEl
@@ -81,6 +143,8 @@ export function createSearchSelect(selectEl, options = {}) {
         resolvedWrapperClass.split(/\s+/).filter(Boolean).forEach((cls) => instance.wrapper.classList.add(cls));
     }
 
+    attachDropdownReposition(instance, selectEl, dropdownParent);
+
     return instance;
 }
 
@@ -125,8 +189,16 @@ export function createRemoteSelect(selectEl, options) {
         preload = 'focus',
         dropdownParent = 'body',
         getExcludedValues = null,
+        formatLabel = null,
         onChange = null,
     } = options;
+
+    const resolveLabel = (item) => {
+        if (typeof formatLabel === 'function') {
+            return String(formatLabel(item) ?? '');
+        }
+        return String(item?.label ?? '');
+    };
     const resolvedWrapperClass = wrapperClass && String(wrapperClass).trim() !== ''
         ? String(wrapperClass)
         : defaultWrapperClass;
@@ -183,13 +255,13 @@ export function createRemoteSelect(selectEl, options) {
                     : '';
                 return `
                     <div>
-                        <div class="erp-ts-option-title">${escapeHtml(item.label ?? '')}</div>
+                        <div class="erp-ts-option-title">${escapeHtml(resolveLabel(item))}</div>
                         ${sub}
                     </div>
                 `;
             },
             item(item) {
-                return `<div>${escapeHtml(item.label ?? '')}</div>`;
+                return `<div>${escapeHtml(resolveLabel(item))}</div>`;
             },
             no_results(data) {
                 const q = String(data.input ?? '').trim();
@@ -236,6 +308,8 @@ export function createRemoteSelect(selectEl, options) {
     if (resolvedWrapperClass && instance.wrapper) {
         resolvedWrapperClass.split(/\s+/).filter(Boolean).forEach((cls) => instance.wrapper.classList.add(cls));
     }
+
+    attachDropdownReposition(instance, selectEl, dropdownParent);
 
     return instance;
 }
@@ -382,6 +456,8 @@ export function createMultiSelect(selectEl, options = {}) {
     if (wrapperClass && instance.wrapper) {
         wrapperClass.split(/\s+/).filter(Boolean).forEach((cls) => instance.wrapper.classList.add(cls));
     }
+
+    attachDropdownReposition(instance, selectEl, dropdownParent);
 
     return instance;
 }

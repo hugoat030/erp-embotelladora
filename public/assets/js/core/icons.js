@@ -122,6 +122,9 @@ export const ICONS = Object.freeze({
     copiar: 'bi bi-clipboard-check',
     whatsapp: 'bi bi-whatsapp',
     enviar: 'bi bi-send',
+    ia: 'bi bi-stars',
+    microfono: 'bi bi-mic',
+    detener: 'bi bi-stop-circle',
 });
 
 /**
