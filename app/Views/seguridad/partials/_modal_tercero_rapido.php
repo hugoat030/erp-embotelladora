@@ -9,25 +9,19 @@ $icons = isset($icons) && is_array($icons) ? $icons : require dirname(__DIR__, 4
     <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
         <form id="formTerceroRapido" class="modal-content" novalidate>
             <div class="modal-header">
-                <h2 class="modal-title h6 fw-bold d-flex align-items-center gap-2" id="modalTerceroRapidoTitle">
+                <h2 class="modal-title h6 fw-bold d-flex flex-wrap align-items-center gap-2" id="modalTerceroRapidoTitle">
                     <i class="<?= htmlspecialchars($icons['empleado'] ?? '', ENT_QUOTES, 'UTF-8') ?> text-primary" aria-hidden="true"></i>
-                    <span>Nuevo colaborador en Terceros</span>
-                    <span class="badge erp-badge-success ms-1">Rol: Empleado</span>
+                    <span id="modalTerceroRapidoTitleText">Nuevo colaborador</span>
+                    <span class="badge erp-badge-success">Empleado</span>
                 </h2>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
             </div>
 
             <div class="modal-body">
+                <input type="hidden" id="trap_id" name="id" value="">
                 <input type="hidden" id="trap_origen_datos" name="origen_datos" value="MANUAL">
                 <input type="hidden" id="trap_estado_sunat" name="estado_sunat" value="">
                 <input type="hidden" id="trap_condicion_sunat" name="condicion_sunat" value="">
-
-                <div class="erp-usr-inline-notice is-info mb-3">
-                    <i class="<?= htmlspecialchars($icons['info'] ?? '', ENT_QUOTES, 'UTF-8') ?> flex-shrink-0 mt-1" aria-hidden="true"></i>
-                    <span>
-                        Se registrará como <strong>Persona natural</strong> con rol <strong>Empleado</strong> en el Directorio de Terceros y quedará seleccionado automáticamente para crear su cuenta de acceso.
-                    </span>
-                </div>
 
                 <!-- Identificación + Consulta Decolecta -->
                 <div class="row g-3 mb-3">
@@ -65,13 +59,11 @@ $icons = isset($icons) && is_array($icons) ? $icons : require dirname(__DIR__, 4
                                 class="btn btn-outline-primary d-inline-flex align-items-center gap-1"
                                 id="btnConsultarDocRapido"
                                 title="Consultar padrón RENIEC / SUNAT vía Decolecta (DNI o RUC natural)"
+                                aria-label="Buscar documento"
                             >
                                 <i class="<?= htmlspecialchars($icons['buscar'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
-                                <span>Buscar</span>
+                                <span class="d-none d-sm-inline">Buscar</span>
                             </button>
-                        </div>
-                        <div class="form-text small" id="trapDocHelp">
-                            Ingresa 8 dígitos numéricos para DNI y pulsa «Buscar» para autocompletar desde el padrón.
                         </div>
                         <div class="invalid-feedback d-block" data-error-for="numero_documento"></div>
                         <div id="trapLookupFeedback" class="d-none mt-2" role="status" aria-live="polite"></div>
@@ -140,7 +132,6 @@ $icons = isset($icons) && is_array($icons) ? $icons : require dirname(__DIR__, 4
                             maxlength="25"
                             placeholder="+51999999999"
                         >
-                        <div class="form-text small">Celulares peruanos de 9 dígitos se normalizan a +51 para WhatsApp.</div>
                         <div class="invalid-feedback" data-error-for="telefono"></div>
                     </div>
 
@@ -160,13 +151,13 @@ $icons = isset($icons) && is_array($icons) ? $icons : require dirname(__DIR__, 4
             </div>
 
             <div class="modal-footer">
-                <button type="button" class="btn btn-outline-secondary d-inline-flex align-items-center gap-1" data-bs-dismiss="modal">
+                <button type="button" class="btn btn-outline-secondary flex-fill flex-sm-grow-0 d-inline-flex align-items-center justify-content-center gap-1" data-bs-dismiss="modal">
                     <i class="<?= htmlspecialchars($icons['volver'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
-                    <span>Volver a usuario</span>
+                    <span>Volver</span>
                 </button>
-                <button type="submit" class="btn btn-primary d-inline-flex align-items-center gap-2" id="btnGuardarTerceroRapido">
+                <button type="submit" class="btn btn-primary flex-fill flex-sm-grow-0 d-inline-flex align-items-center justify-content-center gap-2" id="btnGuardarTerceroRapido">
                     <i class="<?= htmlspecialchars($icons['guardar'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
-                    <span>Guardar y seleccionar</span>
+                    <span id="btnGuardarTerceroRapidoText">Guardar y seleccionar</span>
                 </button>
             </div>
         </form>

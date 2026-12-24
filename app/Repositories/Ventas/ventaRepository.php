@@ -32,7 +32,7 @@ class VentaRepository extends BaseRepository
         $stmtTotal = $this->pdo->prepare(
             "SELECT COUNT(*)
              FROM ventas v
-             INNER JOIN terceros t ON t.id = v.tercero_id
+             LEFT JOIN terceros t ON t.id = v.tercero_id AND t.deleted_at IS NULL
              LEFT JOIN almacenes a ON a.id = v.almacen_origen_id
              WHERE {$whereSql}"
         );
@@ -44,9 +44,9 @@ class VentaRepository extends BaseRepository
 
         $sql = "SELECT
                     v.*,
-                    t.nombre_completo AS cliente_nombre,
-                    t.tipo_documento AS cliente_tipo_doc,
-                    t.numero_documento AS cliente_documento,
+                    COALESCE(t.nombre_completo, v.prospecto_nombre) AS cliente_nombre,
+                    COALESCE(t.tipo_documento, v.prospecto_tipo_doc) AS cliente_tipo_doc,
+                    COALESCE(t.numero_documento, v.prospecto_documento) AS cliente_documento,
                     a.codigo AS almacen_codigo,
                     a.nombre AS almacen_nombre,
                     kd.codigo_documento AS kardex_codigo,
@@ -55,7 +55,7 @@ class VentaRepository extends BaseRepository
                     u.usuario AS actor_usuario,
                     CONCAT(COALESCE(ut.nombres, u.nombres), ' ', COALESCE(ut.apellido_paterno, u.apellidos)) AS actor_nombre
                 FROM ventas v
-                INNER JOIN terceros t ON t.id = v.tercero_id
+                LEFT JOIN terceros t ON t.id = v.tercero_id AND t.deleted_at IS NULL
                 LEFT JOIN almacenes a ON a.id = v.almacen_origen_id
                 LEFT JOIN kardex_documentos kd ON kd.id = v.kardex_documento_id
                 LEFT JOIN (
@@ -138,14 +138,14 @@ class VentaRepository extends BaseRepository
 
         $sql = "SELECT
                     v.*,
-                    t.nombre_completo AS cliente_nombre,
-                    t.tipo_documento AS cliente_tipo_doc,
-                    t.numero_documento AS cliente_documento,
+                    COALESCE(t.nombre_completo, v.prospecto_nombre) AS cliente_nombre,
+                    COALESCE(t.tipo_documento, v.prospecto_tipo_doc) AS cliente_tipo_doc,
+                    COALESCE(t.numero_documento, v.prospecto_documento) AS cliente_documento,
                     a.codigo AS almacen_codigo,
                     a.nombre AS almacen_nombre,
                     kd.codigo_documento AS kardex_codigo
                 FROM ventas v
-                INNER JOIN terceros t ON t.id = v.tercero_id
+                LEFT JOIN terceros t ON t.id = v.tercero_id AND t.deleted_at IS NULL
                 LEFT JOIN almacenes a ON a.id = v.almacen_origen_id
                 LEFT JOIN kardex_documentos kd ON kd.id = v.kardex_documento_id
                 WHERE {$whereSql}
@@ -153,7 +153,6 @@ class VentaRepository extends BaseRepository
                 LIMIT :limit";
 
         $stmt = $this->pdo->prepare($sql);
-        $stmt->bindValue(':adj_emp', $empresaId, PDO::PARAM_INT);
         foreach ($params as $k => $v) {
             $stmt->bindValue(':' . $k, $v);
         }
@@ -171,10 +170,10 @@ class VentaRepository extends BaseRepository
         $lock = $forUpdate ? ' FOR UPDATE' : '';
         $sql = "SELECT
                     v.*,
-                    t.nombre_completo AS cliente_nombre,
-                    t.tipo_documento AS cliente_tipo_doc,
-                    t.numero_documento AS cliente_documento,
-                    t.direccion AS cliente_direccion,
+                    COALESCE(t.nombre_completo, v.prospecto_nombre) AS cliente_nombre,
+                    COALESCE(t.tipo_documento, v.prospecto_tipo_doc) AS cliente_tipo_doc,
+                    COALESCE(t.numero_documento, v.prospecto_documento) AS cliente_documento,
+                    COALESCE(t.direccion, '') AS cliente_direccion,
                     a.codigo AS almacen_codigo,
                     a.nombre AS almacen_nombre,
                     s.nombre AS sucursal_nombre,
@@ -184,7 +183,7 @@ class VentaRepository extends BaseRepository
                     uc.usuario AS confirmado_usuario,
                     ua.usuario AS anulado_usuario
                 FROM ventas v
-                INNER JOIN terceros t ON t.id = v.tercero_id
+                LEFT JOIN terceros t ON t.id = v.tercero_id AND t.deleted_at IS NULL
                 INNER JOIN sucursales s ON s.id = v.sucursal_id
                 LEFT JOIN almacenes a ON a.id = v.almacen_origen_id
                 LEFT JOIN kardex_documentos kd ON kd.id = v.kardex_documento_id
@@ -308,14 +307,18 @@ class VentaRepository extends BaseRepository
     public function crear(array $data): int
     {
         $sql = "INSERT INTO ventas (
-                    empresa_id, sucursal_id, almacen_origen_id, tercero_id, codigo_venta,
+                    empresa_id, sucursal_id, almacen_origen_id, tercero_id,
+                    prospecto_tipo_doc, prospecto_documento, prospecto_nombre, prospecto_datos_json,
+                    codigo_venta,
                     tipo_comprobante, serie_comprobante, numero_comprobante,
                     fecha_emision, fecha_vencimiento, condicion_pago, estado_pago, monto_pagado,
                     moneda, tipo_cambio_snapshot,
                     modo_igv, igv_porcentaje, subtotal_neto, igv_monto, total, total_pen, peso_total_kg,
                     observaciones, origen, estado, created_by, updated_by
                 ) VALUES (
-                    :empresa_id, :sucursal_id, :almacen_origen_id, :tercero_id, :codigo_venta,
+                    :empresa_id, :sucursal_id, :almacen_origen_id, :tercero_id,
+                    :prospecto_tipo_doc, :prospecto_documento, :prospecto_nombre, :prospecto_datos_json,
+                    :codigo_venta,
                     :tipo_comprobante, :serie_comprobante, :numero_comprobante,
                     :fecha_emision, :fecha_vencimiento, :condicion_pago, :estado_pago, :monto_pagado,
                     :moneda, :tipo_cambio_snapshot,
@@ -329,6 +332,10 @@ class VentaRepository extends BaseRepository
             'sucursal_id'          => $data['sucursal_id'],
             'almacen_origen_id'    => $data['almacen_origen_id'],
             'tercero_id'           => $data['tercero_id'],
+            'prospecto_tipo_doc'   => $data['prospecto_tipo_doc'] ?? null,
+            'prospecto_documento'  => $data['prospecto_documento'] ?? null,
+            'prospecto_nombre'     => $data['prospecto_nombre'] ?? null,
+            'prospecto_datos_json' => $data['prospecto_datos_json'] ?? null,
             'codigo_venta'         => $data['codigo_venta'],
             'tipo_comprobante'     => $data['tipo_comprobante'],
             'serie_comprobante'    => $data['serie_comprobante'],
@@ -366,6 +373,10 @@ class VentaRepository extends BaseRepository
                     sucursal_id = :sucursal_id,
                     almacen_origen_id = :almacen_origen_id,
                     tercero_id = :tercero_id,
+                    prospecto_tipo_doc = :prospecto_tipo_doc,
+                    prospecto_documento = :prospecto_documento,
+                    prospecto_nombre = :prospecto_nombre,
+                    prospecto_datos_json = :prospecto_datos_json,
                     tipo_comprobante = :tipo_comprobante,
                     serie_comprobante = :serie_comprobante,
                     numero_comprobante = :numero_comprobante,
@@ -393,6 +404,10 @@ class VentaRepository extends BaseRepository
             'sucursal_id'          => $data['sucursal_id'],
             'almacen_origen_id'    => $data['almacen_origen_id'],
             'tercero_id'           => $data['tercero_id'],
+            'prospecto_tipo_doc'   => $data['prospecto_tipo_doc'] ?? null,
+            'prospecto_documento'  => $data['prospecto_documento'] ?? null,
+            'prospecto_nombre'     => $data['prospecto_nombre'] ?? null,
+            'prospecto_datos_json' => $data['prospecto_datos_json'] ?? null,
             'tipo_comprobante'     => $data['tipo_comprobante'],
             'serie_comprobante'    => $data['serie_comprobante'],
             'numero_comprobante'   => $data['numero_comprobante'],
@@ -545,6 +560,26 @@ class VentaRepository extends BaseRepository
     /**
      * @param array<string, mixed> $data
      */
+    public function vincularTercero(int $id, int $empresaId, int $terceroId, int $actorId): void
+    {
+        $stmt = $this->pdo->prepare(
+            "UPDATE ventas SET
+                tercero_id = :tercero_id,
+                prospecto_tipo_doc = NULL,
+                prospecto_documento = NULL,
+                prospecto_nombre = NULL,
+                prospecto_datos_json = NULL,
+                updated_by = :updated_by
+             WHERE id = :id AND empresa_id = :empresa_id AND estado IN ('BORRADOR', 'PROFORMA') AND deleted_at IS NULL"
+        );
+        $stmt->execute([
+            'tercero_id' => $terceroId,
+            'updated_by' => $actorId,
+            'id'         => $id,
+            'empresa_id' => $empresaId,
+        ]);
+    }
+
     public function actualizarRevalidacionProforma(int $id, int $empresaId, array $data): void
     {
         $stmt = $this->pdo->prepare(
@@ -557,7 +592,7 @@ class VentaRepository extends BaseRepository
                 total_pen = :total_pen,
                 peso_total_kg = :peso_total_kg,
                 updated_by = :updated_by
-             WHERE id = :id AND empresa_id = :empresa_id AND estado = 'PROFORMA' AND deleted_at IS NULL"
+             WHERE id = :id AND empresa_id = :empresa_id AND estado IN ('BORRADOR', 'PROFORMA') AND deleted_at IS NULL"
         );
         $stmt->execute([
             'fecha_emision'     => $data['fecha_emision'],
@@ -592,8 +627,8 @@ class VentaRepository extends BaseRepository
         if ($q !== '') {
             $where[] = "(v.codigo_venta LIKE :q_cod
                 OR CONCAT(COALESCE(v.serie_comprobante, ''), '-', COALESCE(v.numero_comprobante, '')) LIKE :q_comp
-                OR t.nombre_completo LIKE :q_cli
-                OR t.numero_documento LIKE :q_doc)";
+                OR COALESCE(t.nombre_completo, v.prospecto_nombre, '') LIKE :q_cli
+                OR COALESCE(t.numero_documento, v.prospecto_documento, '') LIKE :q_doc)";
             $like = '%' . $q . '%';
             $params['q_cod'] = $like;
             $params['q_comp'] = $like;

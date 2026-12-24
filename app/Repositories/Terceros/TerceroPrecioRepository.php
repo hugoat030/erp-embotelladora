@@ -135,6 +135,20 @@ class TerceroPrecioRepository
         string $precioPactado,
         int $usuarioId
     ): void {
+        $stmtPrev = $this->pdo->prepare(
+            'SELECT precio_pactado FROM tercero_item_precios
+             WHERE empresa_id = :empresa_id AND tercero_id = :tercero_id AND item_id = :item_id
+             LIMIT 1'
+        );
+        $stmtPrev->execute([
+            'empresa_id' => $empresaId,
+            'tercero_id' => $terceroId,
+            'item_id'    => $itemId,
+        ]);
+        $prevRaw = $stmtPrev->fetchColumn();
+        $precioAnterior = $prevRaw !== false ? (float) $prevRaw : null;
+        $precioNuevoFloat = (float) $precioPactado;
+
         $sql = "INSERT INTO tercero_item_precios (
                     empresa_id, tercero_id, item_id, precio_pactado, created_by, updated_by
                 ) VALUES (
@@ -152,6 +166,26 @@ class TerceroPrecioRepository
             'created_by'     => $usuarioId,
             'updated_by'     => $usuarioId,
         ]);
+
+        if ($precioAnterior === null || abs($precioAnterior - $precioNuevoFloat) > 0.00001) {
+            $stmtHist = $this->pdo->prepare(
+                "INSERT INTO precios_historial (
+                    empresa_id, origen, lista_precio_id, tercero_id, item_id,
+                    cantidad_minima, precio_anterior, precio_nuevo, created_by
+                 ) VALUES (
+                    :empresa_id, 'CLIENTE', NULL, :tercero_id, :item_id,
+                    1.0000, :precio_anterior, :precio_nuevo, :created_by
+                 )"
+            );
+            $stmtHist->execute([
+                'empresa_id'      => $empresaId,
+                'tercero_id'      => $terceroId,
+                'item_id'         => $itemId,
+                'precio_anterior' => $precioAnterior !== null ? number_format($precioAnterior, 4, '.', '') : null,
+                'precio_nuevo'    => $precioPactado,
+                'created_by'      => $usuarioId,
+            ]);
+        }
     }
 
     public function eliminar(int $empresaId, int $terceroId, int $itemId): void

@@ -48,7 +48,7 @@ class ListaPrecioRepository extends BaseRepository
                     COALESCE(ter.terceros_count, 0) AS terceros_count
                 FROM listas_precios lp
                 LEFT JOIN (
-                    SELECT lista_precio_id, COUNT(*) AS items_count
+                    SELECT lista_precio_id, COUNT(DISTINCT item_id) AS items_count
                     FROM lista_precio_items
                     WHERE empresa_id = :emp_lpi
                     GROUP BY lista_precio_id
@@ -60,7 +60,7 @@ class ListaPrecioRepository extends BaseRepository
                     GROUP BY lista_precio_id
                 ) ter ON ter.lista_precio_id = lp.id
                 WHERE {$whereSql}
-                ORDER BY lp.estado ASC, lp.nombre ASC
+                ORDER BY lp.es_default DESC, lp.estado ASC, lp.nombre ASC
                 LIMIT :limit OFFSET :offset";
 
         $stmt = $this->pdo->prepare($sql);
@@ -85,14 +85,26 @@ class ListaPrecioRepository extends BaseRepository
     public function listarActivas(int $empresaId): array
     {
         $stmt = $this->pdo->prepare(
-            "SELECT id, codigo, nombre
+            "SELECT id, codigo, nombre, es_default
              FROM listas_precios
              WHERE empresa_id = :empresa_id AND estado = 'ACTIVO' AND deleted_at IS NULL
-             ORDER BY nombre ASC"
+             ORDER BY es_default DESC, nombre ASC"
         );
         $stmt->execute(['empresa_id' => $empresaId]);
 
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public function desmarcarDefaultEmpresa(int $empresaId, ?int $excluirId = null): void
+    {
+        $sql = 'UPDATE listas_precios SET es_default = 0 WHERE empresa_id = :empresa_id AND es_default = 1';
+        $params = ['empresa_id' => $empresaId];
+        if ($excluirId !== null && $excluirId > 0) {
+            $sql .= ' AND id <> :excluir_id';
+            $params['excluir_id'] = $excluirId;
+        }
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute($params);
     }
 
     /**
@@ -143,14 +155,15 @@ class ListaPrecioRepository extends BaseRepository
     public function crear(array $data): int
     {
         $stmt = $this->pdo->prepare(
-            "INSERT INTO listas_precios (empresa_id, codigo, nombre, descripcion, estado, created_by, updated_by)
-             VALUES (:empresa_id, :codigo, :nombre, :descripcion, 'ACTIVO', :created_by, :updated_by)"
+            "INSERT INTO listas_precios (empresa_id, codigo, nombre, descripcion, es_default, estado, created_by, updated_by)
+             VALUES (:empresa_id, :codigo, :nombre, :descripcion, :es_default, 'ACTIVO', :created_by, :updated_by)"
         );
         $stmt->execute([
             'empresa_id'  => $data['empresa_id'],
             'codigo'      => $data['codigo'],
             'nombre'      => $data['nombre'],
             'descripcion' => $data['descripcion'],
+            'es_default'  => !empty($data['es_default']) ? 1 : 0,
             'created_by'  => $data['created_by'],
             'updated_by'  => $data['created_by'],
         ]);
@@ -168,6 +181,7 @@ class ListaPrecioRepository extends BaseRepository
              SET codigo = :codigo,
                  nombre = :nombre,
                  descripcion = :descripcion,
+                 es_default = :es_default,
                  updated_by = :updated_by
              WHERE id = :id AND empresa_id = :empresa_id AND deleted_at IS NULL"
         );
@@ -175,6 +189,7 @@ class ListaPrecioRepository extends BaseRepository
             'codigo'      => $data['codigo'],
             'nombre'      => $data['nombre'],
             'descripcion' => $data['descripcion'],
+            'es_default'  => !empty($data['es_default']) ? 1 : 0,
             'updated_by'  => $data['updated_by'],
             'id'          => $id,
             'empresa_id'  => $empresaId,
@@ -214,6 +229,7 @@ class ListaPrecioRepository extends BaseRepository
                 lpi.id,
                 lpi.lista_precio_id,
                 lpi.item_id,
+                lpi.cantidad_minima,
                 lpi.precio_unitario,
                 i.sku,
                 i.nombre AS item_nombre,
@@ -224,18 +240,39 @@ class ListaPrecioRepository extends BaseRepository
              INNER JOIN items i ON i.id = lpi.item_id AND i.deleted_at IS NULL
              INNER JOIN unidades_medida u ON u.id = i.unidad_base_id
              WHERE lpi.empresa_id = :empresa_id AND lpi.lista_precio_id = :lista_id
-             ORDER BY i.nombre ASC"
+             ORDER BY i.nombre ASC, lpi.cantidad_minima ASC"
         );
         $stmt->execute(['empresa_id' => $empresaId, 'lista_id' => $listaId]);
 
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
-    public function guardarItemPrecio(int $empresaId, int $listaId, int $itemId, string $precio, int $actorId): void
-    {
+    public function guardarItemPrecio(
+        int $empresaId,
+        int $listaId,
+        int $itemId,
+        string $precio,
+        int $actorId,
+        string $cantidadMinima = '1.0000'
+    ): void {
+        $stmtPrev = $this->pdo->prepare(
+            'SELECT precio_unitario FROM lista_precio_items
+             WHERE empresa_id = :empresa_id AND lista_precio_id = :lista_id AND item_id = :item_id AND cantidad_minima = :cant_min
+             LIMIT 1'
+        );
+        $stmtPrev->execute([
+            'empresa_id' => $empresaId,
+            'lista_id'   => $listaId,
+            'item_id'    => $itemId,
+            'cant_min'   => $cantidadMinima,
+        ]);
+        $prevRaw = $stmtPrev->fetchColumn();
+        $precioAnterior = $prevRaw !== false ? (float) $prevRaw : null;
+        $precioNuevoFloat = (float) $precio;
+
         $stmt = $this->pdo->prepare(
-            "INSERT INTO lista_precio_items (empresa_id, lista_precio_id, item_id, precio_unitario, created_by, updated_by)
-             VALUES (:empresa_id, :lista_id, :item_id, :precio, :created_by, :updated_by)
+            "INSERT INTO lista_precio_items (empresa_id, lista_precio_id, item_id, cantidad_minima, precio_unitario, created_by, updated_by)
+             VALUES (:empresa_id, :lista_id, :item_id, :cant_min, :precio, :created_by, :updated_by)
              ON DUPLICATE KEY UPDATE
                 precio_unitario = VALUES(precio_unitario),
                 updated_by = VALUES(updated_by)"
@@ -244,14 +281,49 @@ class ListaPrecioRepository extends BaseRepository
             'empresa_id' => $empresaId,
             'lista_id'   => $listaId,
             'item_id'    => $itemId,
+            'cant_min'   => $cantidadMinima,
             'precio'     => $precio,
             'created_by' => $actorId,
             'updated_by' => $actorId,
         ]);
+
+        if ($precioAnterior === null || abs($precioAnterior - $precioNuevoFloat) > 0.00001) {
+            $this->registrarHistorial(
+                $empresaId,
+                'LISTA',
+                $listaId,
+                null,
+                $itemId,
+                $cantidadMinima,
+                $precioAnterior !== null ? number_format($precioAnterior, 4, '.', '') : null,
+                $precio,
+                $actorId
+            );
+        }
     }
 
-    public function eliminarItemPrecio(int $empresaId, int $listaId, int $itemId): void
+    public function eliminarItemPrecio(int $empresaId, int $listaId, int $itemId, ?int $tramoId = null, ?string $cantidadMinima = null): void
     {
+        if ($tramoId !== null && $tramoId > 0) {
+            $stmt = $this->pdo->prepare(
+                'DELETE FROM lista_precio_items WHERE id = :id AND empresa_id = :empresa_id AND lista_precio_id = :lista_id'
+            );
+            $stmt->execute(['id' => $tramoId, 'empresa_id' => $empresaId, 'lista_id' => $listaId]);
+            return;
+        }
+        if ($cantidadMinima !== null) {
+            $stmt = $this->pdo->prepare(
+                'DELETE FROM lista_precio_items
+                 WHERE empresa_id = :empresa_id AND lista_precio_id = :lista_id AND item_id = :item_id AND cantidad_minima = :cant_min'
+            );
+            $stmt->execute([
+                'empresa_id' => $empresaId,
+                'lista_id'   => $listaId,
+                'item_id'    => $itemId,
+                'cant_min'   => $cantidadMinima,
+            ]);
+            return;
+        }
         $stmt = $this->pdo->prepare(
             "DELETE FROM lista_precio_items
              WHERE empresa_id = :empresa_id AND lista_precio_id = :lista_id AND item_id = :item_id"
@@ -259,19 +331,134 @@ class ListaPrecioRepository extends BaseRepository
         $stmt->execute(['empresa_id' => $empresaId, 'lista_id' => $listaId, 'item_id' => $itemId]);
     }
 
+    public function registrarHistorial(
+        int $empresaId,
+        string $origen,
+        ?int $listaPrecioId,
+        ?int $terceroId,
+        int $itemId,
+        string $cantidadMinima,
+        ?string $precioAnterior,
+        string $precioNuevo,
+        ?int $actorId
+    ): void {
+        $stmt = $this->pdo->prepare(
+            "INSERT INTO precios_historial (
+                empresa_id, origen, lista_precio_id, tercero_id, item_id,
+                cantidad_minima, precio_anterior, precio_nuevo, created_by
+             ) VALUES (
+                :empresa_id, :origen, :lista_precio_id, :tercero_id, :item_id,
+                :cantidad_minima, :precio_anterior, :precio_nuevo, :created_by
+             )"
+        );
+        $stmt->execute([
+            'empresa_id'      => $empresaId,
+            'origen'          => $origen,
+            'lista_precio_id' => $listaPrecioId,
+            'tercero_id'      => $terceroId,
+            'item_id'         => $itemId,
+            'cantidad_minima' => $cantidadMinima,
+            'precio_anterior' => $precioAnterior,
+            'precio_nuevo'    => $precioNuevo,
+            'created_by'      => $actorId,
+        ]);
+    }
+
     /**
-     * Obtiene el nombre de la lista asignada al tercero y su mapa de precios [item_id => float].
+     * @return array<int, array<string, mixed>>
+     */
+    public function listarHistorial(
+        int $empresaId,
+        string $origen,
+        int $itemId,
+        ?int $listaPrecioId = null,
+        ?int $terceroId = null,
+        int $limit = 50
+    ): array {
+        $where = [
+            'ph.empresa_id = :empresa_id',
+            'ph.origen = :origen',
+            'ph.item_id = :item_id',
+        ];
+        $params = [
+            'empresa_id' => $empresaId,
+            'origen'     => $origen === 'CLIENTE' ? 'CLIENTE' : 'LISTA',
+            'item_id'    => $itemId,
+        ];
+        if ($origen === 'LISTA' && $listaPrecioId !== null && $listaPrecioId > 0) {
+            $where[] = 'ph.lista_precio_id = :lista_id';
+            $params['lista_id'] = $listaPrecioId;
+        } elseif ($origen === 'CLIENTE' && $terceroId !== null && $terceroId > 0) {
+            $where[] = 'ph.tercero_id = :tercero_id';
+            $params['tercero_id'] = $terceroId;
+        }
+
+        $sql = sprintf(
+            "SELECT
+                ph.id,
+                ph.origen,
+                ph.cantidad_minima,
+                ph.precio_anterior,
+                ph.precio_nuevo,
+                ph.created_at,
+                COALESCE(u.usuario, 'Sistema') AS usuario_nombre
+             FROM precios_historial ph
+             LEFT JOIN usuarios u ON u.id = ph.created_by
+             WHERE %s
+             ORDER BY ph.created_at DESC, ph.id DESC
+             LIMIT :limit",
+            implode(' AND ', $where)
+        );
+
+        $stmt = $this->pdo->prepare($sql);
+        foreach ($params as $k => $v) {
+            $stmt->bindValue(':' . $k, $v);
+        }
+        $stmt->bindValue(':limit', max(1, min(200, $limit)), PDO::PARAM_INT);
+        $stmt->execute();
+
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /**
+     * Obtiene la lista por defecto activa de la empresa y sus tramos por volumen.
      *
-     * @return array{lista_id: ?int, lista_nombre: ?string, precios: array<int, float>}
+     * @return array{lista_id: ?int, lista_nombre: ?string, precios: array<int, float>, tramos: array<int, array<int, array{cantidad_minima: float, precio_unitario: float}>>}
+     */
+    public function obtenerListaDefault(int $empresaId): array
+    {
+        $stmt = $this->pdo->prepare(
+            "SELECT id, nombre
+             FROM listas_precios
+             WHERE empresa_id = :empresa_id AND es_default = 1 AND estado = 'ACTIVO' AND deleted_at IS NULL
+             LIMIT 1"
+        );
+        $stmt->execute(['empresa_id' => $empresaId]);
+        $lista = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$lista) {
+            return ['lista_id' => null, 'lista_nombre' => null, 'precios' => [], 'tramos' => []];
+        }
+
+        $data = $this->cargarTramosDeLista($empresaId, (int) $lista['id']);
+        return [
+            'lista_id'     => (int) $lista['id'],
+            'lista_nombre' => (string) $lista['nombre'],
+            'precios'      => $data['precios'],
+            'tramos'       => $data['tramos'],
+        ];
+    }
+
+    /**
+     * @return array{lista_id: ?int, lista_nombre: ?string, es_default: bool, precios: array<int, float>, tramos: array<int, array<int, array{cantidad_minima: float, precio_unitario: float}>>}
      */
     public function obtenerPreciosListaDeTercero(int $empresaId, int $terceroId): array
     {
         if ($terceroId <= 0) {
-            return ['lista_id' => null, 'lista_nombre' => null, 'precios' => []];
+            return ['lista_id' => null, 'lista_nombre' => null, 'es_default' => false, 'precios' => [], 'tramos' => []];
         }
 
         $stmt = $this->pdo->prepare(
-            "SELECT lp.id, lp.nombre
+            "SELECT lp.id, lp.nombre, lp.es_default
              FROM terceros t
              INNER JOIN listas_precios lp ON lp.id = t.lista_precio_id AND lp.estado = 'ACTIVO' AND lp.deleted_at IS NULL
              WHERE t.id = :tercero_id AND t.empresa_id = :empresa_id AND t.deleted_at IS NULL
@@ -280,26 +467,72 @@ class ListaPrecioRepository extends BaseRepository
         $stmt->execute(['tercero_id' => $terceroId, 'empresa_id' => $empresaId]);
         $lista = $stmt->fetch(PDO::FETCH_ASSOC);
         if (!$lista) {
-            return ['lista_id' => null, 'lista_nombre' => null, 'precios' => []];
+            return ['lista_id' => null, 'lista_nombre' => null, 'es_default' => false, 'precios' => [], 'tramos' => []];
         }
 
         $listaId = (int) $lista['id'];
-        $stmtItems = $this->pdo->prepare(
-            "SELECT item_id, precio_unitario
-             FROM lista_precio_items
-             WHERE empresa_id = :empresa_id AND lista_precio_id = :lista_id"
-        );
-        $stmtItems->execute(['empresa_id' => $empresaId, 'lista_id' => $listaId]);
-
-        $precios = [];
-        foreach ($stmtItems->fetchAll(PDO::FETCH_ASSOC) as $r) {
-            $precios[(int) $r['item_id']] = (float) $r['precio_unitario'];
-        }
+        $data = $this->cargarTramosDeLista($empresaId, $listaId);
 
         return [
             'lista_id'     => $listaId,
             'lista_nombre' => (string) $lista['nombre'],
-            'precios'      => $precios,
+            'es_default'   => (bool) ($lista['es_default'] ?? false),
+            'precios'      => $data['precios'],
+            'tramos'       => $data['tramos'],
         ];
+    }
+
+    public function resolverPrecioPorCantidad(int $empresaId, int $listaId, int $itemId, float $cantidad): ?float
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT precio_unitario
+             FROM lista_precio_items
+             WHERE empresa_id = :empresa_id
+               AND lista_precio_id = :lista_id
+               AND item_id = :item_id
+               AND cantidad_minima <= :cantidad
+             ORDER BY cantidad_minima DESC
+             LIMIT 1'
+        );
+        $stmt->execute([
+            'empresa_id' => $empresaId,
+            'lista_id'   => $listaId,
+            'item_id'    => $itemId,
+            'cantidad'   => number_format(max(0.0001, $cantidad), 4, '.', ''),
+        ]);
+        $val = $stmt->fetchColumn();
+
+        return $val !== false ? (float) $val : null;
+    }
+
+    /**
+     * @return array{precios: array<int, float>, tramos: array<int, array<int, array{cantidad_minima: float, precio_unitario: float}>>}
+     */
+    private function cargarTramosDeLista(int $empresaId, int $listaId): array
+    {
+        $stmtItems = $this->pdo->prepare(
+            'SELECT item_id, cantidad_minima, precio_unitario
+             FROM lista_precio_items
+             WHERE empresa_id = :empresa_id AND lista_precio_id = :lista_id
+             ORDER BY item_id ASC, cantidad_minima ASC'
+        );
+        $stmtItems->execute(['empresa_id' => $empresaId, 'lista_id' => $listaId]);
+
+        $precios = [];
+        $tramos = [];
+        foreach ($stmtItems->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $itemId = (int) $r['item_id'];
+            $precio = (float) $r['precio_unitario'];
+            $cantMin = (float) $r['cantidad_minima'];
+            if (!isset($precios[$itemId])) {
+                $precios[$itemId] = $precio;
+            }
+            $tramos[$itemId][] = [
+                'cantidad_minima' => $cantMin,
+                'precio_unitario' => $precio,
+            ];
+        }
+
+        return ['precios' => $precios, 'tramos' => $tramos];
     }
 }

@@ -12,7 +12,7 @@ class ItemRepository extends BaseRepository
     /**
      * Lista ítems paginados con categoría, unidad base, stock consolidado y conteo de referencias (sin N+1).
      *
-     * @param array{q?: string, tipo_item?: string, categoria_id?: int, estado?: string, solo_retornables?: bool} $filtros
+     * @param array{q?: string, tipo_item?: string, categoria_id?: int, comportamiento?: string, estado?: string, solo_retornables?: bool} $filtros
      * @return array{
      *     items: array<int, array<string, mixed>>,
      *     meta: array{page: int, per_page: int, total: int, last_page: int},
@@ -58,6 +58,19 @@ class ItemRepository extends BaseRepository
 
         if (!empty($filtros['solo_retornables'])) {
             $where[] = 'i.es_envase_retornable = 1';
+        }
+
+        $comportamiento = strtoupper(trim((string) ($filtros['comportamiento'] ?? '')));
+        $colComportamiento = match ($comportamiento) {
+            'VENDIBLE'       => 'i.es_vendible',
+            'COMPRABLE'      => 'i.es_comprable',
+            'PRODUCIDO'      => 'i.es_producido',
+            'CONTROLA_STOCK' => 'i.controla_stock',
+            'RETORNABLE'     => 'i.es_envase_retornable',
+            default          => null,
+        };
+        if ($colComportamiento !== null) {
+            $where[] = $colComportamiento . ' = 1';
         }
 
         $whereSql = implode(' AND ', $where);

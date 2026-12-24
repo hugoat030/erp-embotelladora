@@ -85,7 +85,7 @@ $assetUrl = static function (string $relativePath): string {
                 <div class="erp-login-form-box">
                     <div class="text-center">
                         <h1 class="erp-login-title">Bienvenido</h1>
-                        <p class="erp-login-subtitle">Inicia sesión con tu usuario para continuar</p>
+                        <p class="erp-login-subtitle">Inicia sesión con tu usuario o DNI para continuar</p>
                     </div>
 
                     <?php if (!empty($error)): ?>
@@ -109,7 +109,7 @@ $assetUrl = static function (string $relativePath): string {
                         <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
 
                         <div class="mb-3">
-                            <label for="usuario" class="visually-hidden">Usuario</label>
+                            <label for="usuario" class="visually-hidden">Usuario o DNI</label>
                             <div class="erp-login-pill-group">
                                 <span class="erp-login-pill-icon" aria-hidden="true">
                                     <i class="<?= htmlspecialchars($icons['mi_cuenta'], ENT_QUOTES, 'UTF-8') ?>"></i>
@@ -120,12 +120,12 @@ $assetUrl = static function (string $relativePath): string {
                                     id="usuario"
                                     name="usuario"
                                     value="<?= htmlspecialchars($oldUsuario, ENT_QUOTES, 'UTF-8') ?>"
-                                    placeholder="Usuario (ej. admin)"
+                                    placeholder="Ingresa tu usuario o DNI"
                                     autocomplete="username"
                                     autocapitalize="none"
                                     autocorrect="off"
                                     spellcheck="false"
-                                    maxlength="50"
+                                    maxlength="120"
                                     required
                                     <?= $oldUsuario === '' ? 'autofocus' : '' ?>
                                 >
@@ -133,8 +133,8 @@ $assetUrl = static function (string $relativePath): string {
                                     type="button"
                                     class="erp-login-icon-btn d-none"
                                     id="btnLimpiarUsuario"
-                                    aria-label="Limpiar usuario"
-                                    title="Limpiar usuario"
+                                    aria-label="Limpiar usuario o DNI"
+                                    title="Limpiar usuario o DNI"
                                 >
                                     <i class="<?= htmlspecialchars($icons['cerrar'], ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
                                 </button>

@@ -2,7 +2,7 @@
  * Módulo Almacén — Catálogo de Ítems, Conversiones y Categorías.
  */
 import { apiFetch } from '../core/api.js';
-import { formatQty, formatUnitCostPen } from '../core/formatters.js';
+import { formatQty } from '../core/formatters.js';
 import { renderIcon } from '../core/icons.js';
 import { createSearchSelect, replaceSelectOptions } from '../core/select.js';
 import { createServerTable, escapeHtml } from '../core/table.js';
@@ -31,6 +31,7 @@ if (rootEl) {
     const searchInput = document.getElementById('itemsSearch');
     const filterTipo = document.getElementById('itemsFilterTipo');
     const filterCategoria = document.getElementById('itemsFilterCategoria');
+    const filterComportamiento = document.getElementById('itemsFilterComportamiento');
     const filterEstado = document.getElementById('itemsFilterEstado');
     const btnLimpiar = document.getElementById('btnLimpiarFiltrosItems');
     const btnNuevo = document.getElementById('btnNuevoItem');
@@ -43,7 +44,6 @@ if (rootEl) {
     const modalTitle = document.getElementById('modalItemTitleText');
     const btnGuardar = document.getElementById('btnGuardarItem');
     const inputSku = document.getElementById('item_sku');
-    const skuHelp = document.getElementById('itemSkuHelp');
     const selectTipo = document.getElementById('item_tipo_item');
     const selectUnidadBase = document.getElementById('item_unidad_base_id');
     const selectCategoriaModal = document.getElementById('item_categoria_id');
@@ -135,34 +135,40 @@ if (rootEl) {
         }
     }
 
+    function resetSwitchesItem() {
+        [
+            'item_controla_stock',
+            'item_controla_lote',
+            'item_es_envase_retornable',
+            'item_es_producido',
+            'item_es_comprable',
+            'item_es_vendible',
+        ].forEach((id) => {
+            const chk = document.getElementById(id);
+            if (chk) {
+                chk.checked = false;
+                chk.disabled = false;
+            }
+        });
+    }
+
     function sincronizarSwitchesPorTipo() {
         const tipo = selectTipo?.value ?? '';
         const chkStock = document.getElementById('item_controla_stock');
         const chkLote = document.getElementById('item_controla_lote');
         const chkRet = document.getElementById('item_es_envase_retornable');
-        const chkProd = document.getElementById('item_es_producido');
-        const chkVend = document.getElementById('item_es_vendible');
 
         if (tipo === 'SERVICIO') {
             if (chkStock) { chkStock.checked = false; chkStock.disabled = true; }
             if (chkLote) { chkLote.checked = false; chkLote.disabled = true; }
             if (chkRet) { chkRet.checked = false; chkRet.disabled = true; }
-            if (chkVend) chkVend.checked = true;
         } else {
-            if (chkStock) { chkStock.disabled = false; chkStock.checked = true; }
+            if (chkStock) chkStock.disabled = tipo === 'ENVASE_RETORNABLE';
             if (chkLote) chkLote.disabled = false;
-            if (chkRet) {
-                chkRet.disabled = tipo === 'ENVASE_RETORNABLE';
-                if (tipo === 'ENVASE_RETORNABLE') chkRet.checked = true;
-            }
-            if (tipo === 'PRODUCTO_TERMINADO' || tipo === 'SEMIELABORADO') {
-                if (chkProd) chkProd.checked = true;
-                if (tipo === 'PRODUCTO_TERMINADO' && chkVend) chkVend.checked = true;
-            } else if (tipo === 'INSUMO_GENERAL' || tipo === 'MATERIA_PRIMA') {
-                const chkComp = document.getElementById('item_es_comprable');
-                if (chkComp) chkComp.checked = true;
-                if (chkProd) chkProd.checked = false;
-                if (chkVend) chkVend.checked = false;
+            if (chkRet) chkRet.disabled = tipo === 'ENVASE_RETORNABLE';
+            if (tipo === 'ENVASE_RETORNABLE') {
+                if (chkStock) chkStock.checked = true;
+                if (chkRet) chkRet.checked = true;
             }
         }
     }
@@ -170,7 +176,7 @@ if (rootEl) {
     function renderEmptyConvRow() {
         convBody.innerHTML = `
             <tr id="itemConversionesEmpty">
-                <td colspan="5" class="text-center small text-muted py-2">
+                <td colspan="3" class="text-center small text-muted py-2">
                     Sin conversiones adicionales. Este ítem operará con su unidad base.
                 </td>
             </tr>
@@ -196,19 +202,11 @@ if (rootEl) {
                 <select class="form-select form-select-sm" data-conv-field="unidad_id" required>${optionsHtml}</select>
             </td>
             <td>
-                <input type="text" maxlength="60" class="form-control form-control-sm text-uppercase"
-                       data-conv-field="etiqueta" value="${escapeHtml(data.etiqueta ?? '')}" placeholder="Ej. Caja chica, Exportación">
-            </td>
-            <td>
                 <input type="number" step="0.0001" min="0.0001" class="form-control form-control-sm erp-mono text-end"
                        data-conv-field="factor_conversion" value="${escapeHtml(data.factor_conversion ?? '')}" placeholder="Ej. 12" required>
             </td>
-            <td>
-                <input type="text" maxlength="60" class="form-control form-control-sm erp-mono text-uppercase"
-                       data-conv-field="codigo_barras" value="${escapeHtml(data.codigo_barras ?? '')}" placeholder="Opcional">
-            </td>
             <td class="text-end">
-                <button type="button" class="btn btn-sm btn-outline-danger" data-remove-conv="true" title="Quitar conversión">
+                <button type="button" class="btn btn-sm btn-outline-danger" data-remove-conv="true" title="Quitar conversión" aria-label="Quitar conversión">
                     ${renderIcon('eliminar')}
                 </button>
             </td>
@@ -220,9 +218,7 @@ if (rootEl) {
         const rows = convBody.querySelectorAll('tr[data-conv-row="true"]');
         return Array.from(rows).map((tr) => ({
             unidad_id: Number(tr.querySelector('[data-conv-field="unidad_id"]')?.value || 0),
-            etiqueta: tr.querySelector('[data-conv-field="etiqueta"]')?.value?.trim() ?? '',
             factor_conversion: tr.querySelector('[data-conv-field="factor_conversion"]')?.value ?? '',
-            codigo_barras: tr.querySelector('[data-conv-field="codigo_barras"]')?.value?.trim() ?? '',
         }));
     }
 
@@ -281,6 +277,7 @@ if (rootEl) {
         extraFilters: [
             { name: 'tipo_item', element: filterTipo },
             { name: 'categoria_id', element: filterCategoria },
+            { name: 'comportamiento', element: filterComportamiento },
             { name: 'estado', element: filterEstado },
         ],
         emptyTitle: 'Sin ítems en el catálogo',
@@ -309,7 +306,8 @@ if (rootEl) {
             if (item.controla_lote) flags.push(`<span class="erp-alm-pill-flag">${renderIcon('lote')}Lote</span>`);
             if (item.conversiones_count > 0) flags.push(`<span class="erp-alm-pill-flag">${renderIcon('conversion')}+${item.conversiones_count} und</span>`);
             if (item.peso_unitario_kg !== null && Number(item.peso_unitario_kg) > 0) {
-                flags.push(`<span class="erp-alm-pill-flag erp-mono">${Number(item.peso_unitario_kg).toFixed(4)} kg/${escapeHtml(item.unidad_abrev)}</span>`);
+                const pesoLimpio = Number(Number(item.peso_unitario_kg).toFixed(4));
+                flags.push(`<span class="erp-alm-pill-flag erp-mono">${pesoLimpio} kg/${escapeHtml(item.unidad_abrev)}</span>`);
             }
 
             const stockTxt = item.controla_stock
@@ -349,7 +347,6 @@ if (rootEl) {
                     </td>
                     <td class="text-end erp-mono fw-semibold ${stockBajo ? 'text-danger' : 'text-dark'}">${stockTxt}</td>
                     <td class="text-end erp-mono small text-secondary">${formatQty(item.stock_minimo)}</td>
-                    <td class="text-end erp-mono small text-secondary">${formatUnitCostPen(item.costo_referencial)}</td>
                     <td class="text-center">${badgeEstado}</td>
                     <td class="text-end"><div class="erp-alm-actions">${btns.join('')}</div></td>
                 </tr>
@@ -363,11 +360,8 @@ if (rootEl) {
         document.getElementById('item_id').value = '';
         if (inputSku) inputSku.readOnly = false;
         if (selectUnidadBase) selectUnidadBase.disabled = false;
-        if (skuHelp) skuHelp.textContent = 'Editable mientras el ítem no tenga movimientos de inventario.';
-        document.getElementById('item_controla_stock').checked = true;
-        document.getElementById('item_es_comprable').checked = true;
+        resetSwitchesItem();
         renderEmptyConvRow();
-        sincronizarSwitchesPorTipo();
         actualizarLabelUnidadBase();
         modalTitle.textContent = 'Nuevo ítem industrial';
         isDirty = false;
@@ -383,7 +377,6 @@ if (rootEl) {
         const payload = {
             id,
             sku: document.getElementById('item_sku').value.trim().toUpperCase(),
-            codigo_barras: document.getElementById('item_codigo_barras').value.trim(),
             nombre: document.getElementById('item_nombre').value.trim(),
             descripcion: document.getElementById('item_descripcion').value.trim(),
             tipo_item: document.getElementById('item_tipo_item').value,
@@ -397,8 +390,6 @@ if (rootEl) {
             es_vendible: document.getElementById('item_es_vendible').checked,
             stock_minimo: document.getElementById('item_stock_minimo').value || '0',
             stock_maximo: document.getElementById('item_stock_maximo').value,
-            costo_referencial: document.getElementById('item_costo_referencial').value || '0',
-            precio_referencial: document.getElementById('item_precio_referencial').value || '0',
             peso_unitario_kg: document.getElementById('item_peso_unitario_kg')?.value?.trim() ?? '',
             conversiones: leerConversiones(),
         };
@@ -448,7 +439,6 @@ if (rootEl) {
                 clearErrors();
                 document.getElementById('item_id').value = String(it.id);
                 document.getElementById('item_sku').value = it.sku;
-                document.getElementById('item_codigo_barras').value = it.codigo_barras ?? '';
                 document.getElementById('item_nombre').value = it.nombre;
                 document.getElementById('item_descripcion').value = it.descripcion ?? '';
                 document.getElementById('item_tipo_item').value = it.tipo_item;
@@ -456,10 +446,9 @@ if (rootEl) {
                 document.getElementById('item_unidad_base_id').value = String(it.unidad_base_id);
                 document.getElementById('item_stock_minimo').value = it.stock_minimo;
                 document.getElementById('item_stock_maximo').value = it.stock_maximo ?? '';
-                document.getElementById('item_costo_referencial').value = it.costo_referencial;
-                document.getElementById('item_precio_referencial').value = it.precio_referencial;
                 const pesoInp = document.getElementById('item_peso_unitario_kg');
                 if (pesoInp) pesoInp.value = it.peso_unitario_kg ?? '';
+                resetSwitchesItem();
                 document.getElementById('item_controla_stock').checked = Boolean(it.controla_stock);
                 document.getElementById('item_controla_lote').checked = Boolean(it.controla_lote);
                 document.getElementById('item_es_envase_retornable').checked = Boolean(it.es_envase_retornable);
@@ -470,11 +459,6 @@ if (rootEl) {
                 const tieneUso = Number(it.referencias_total ?? 0) > 0;
                 if (inputSku) inputSku.readOnly = tieneUso;
                 if (selectUnidadBase) selectUnidadBase.disabled = tieneUso;
-                if (skuHelp) {
-                    skuHelp.textContent = tieneUso
-                        ? `SKU y unidad base bloqueados: existen ${it.referencias_total} movimiento(s) o saldo(s) en inventario.`
-                        : 'Editable mientras el ítem no tenga movimientos de inventario.';
-                }
 
                 renderEmptyConvRow();
                 convs.forEach((c) => agregarFilaConversion(c));

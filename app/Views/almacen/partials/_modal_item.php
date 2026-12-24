@@ -26,7 +26,7 @@ $categoriasActivas = isset($categoriasActivas) && is_array($categoriasActivas) ?
                     <input type="hidden" id="item_id" name="id" value="">
 
                     <div class="row g-3 mb-3">
-                        <div class="col-12 col-md-3">
+                        <div class="col-12 col-md-4">
                             <label for="item_sku" class="form-label small fw-semibold">
                                 Código SKU <span class="text-danger">*</span>
                             </label>
@@ -39,24 +39,10 @@ $categoriasActivas = isset($categoriasActivas) && is_array($categoriasActivas) ?
                                 placeholder="Ej. PT-AGUA-625"
                                 required
                             >
-                            <div class="form-text small" id="itemSkuHelp">Editable mientras el ítem no tenga movimientos de inventario.</div>
                             <div class="invalid-feedback" data-error-for="sku"></div>
                         </div>
 
-                        <div class="col-12 col-md-3">
-                            <label for="item_codigo_barras" class="form-label small fw-semibold">Código de barras / EAN</label>
-                            <input
-                                type="text"
-                                class="form-control erp-mono text-uppercase"
-                                id="item_codigo_barras"
-                                name="codigo_barras"
-                                maxlength="60"
-                                placeholder="Opcional"
-                            >
-                            <div class="invalid-feedback" data-error-for="codigo_barras"></div>
-                        </div>
-
-                        <div class="col-12 col-md-6">
+                        <div class="col-12 col-md-8">
                             <label for="item_nombre" class="form-label small fw-semibold">
                                 Nombre del ítem <span class="text-danger">*</span>
                             </label>
@@ -111,14 +97,12 @@ $categoriasActivas = isset($categoriasActivas) && is_array($categoriasActivas) ?
                                     </option>
                                 <?php endforeach; ?>
                             </select>
-                            <div class="form-text small" id="itemUnidadHelp">Unidad en la que se expresa el stock y el Kardex.</div>
                             <div class="invalid-feedback" data-error-for="unidad_base_id"></div>
                         </div>
 
                         <div class="col-6 col-md-4">
                             <label for="item_stock_minimo" class="form-label small fw-semibold">Stock mínimo alerta</label>
                             <input type="number" step="0.0001" min="0" class="form-control erp-mono text-end" id="item_stock_minimo" name="stock_minimo" value="0">
-                            <div class="form-text small">En 0 desactiva la alerta de reposición.</div>
                             <div class="invalid-feedback" data-error-for="stock_minimo"></div>
                         </div>
 
@@ -131,20 +115,7 @@ $categoriasActivas = isset($categoriasActivas) && is_array($categoriasActivas) ?
                         <div class="col-12 col-md-4">
                             <label for="item_peso_unitario_kg" class="form-label small fw-semibold">Peso unitario (kg)</label>
                             <input type="number" step="0.0001" min="0" class="form-control erp-mono text-end" id="item_peso_unitario_kg" name="peso_unitario_kg" placeholder="Ej. 0.0240">
-                            <div class="form-text small">Kg por 1 unidad base (para reportes en toneladas).</div>
                             <div class="invalid-feedback" data-error-for="peso_unitario_kg"></div>
-                        </div>
-
-                        <div class="col-6 col-md-6">
-                            <label for="item_costo_referencial" class="form-label small fw-semibold">Costo ref. (S/)</label>
-                            <input type="number" step="0.0001" min="0" class="form-control erp-mono text-end" id="item_costo_referencial" name="costo_referencial" value="0.0000">
-                            <div class="invalid-feedback" data-error-for="costo_referencial"></div>
-                        </div>
-
-                        <div class="col-6 col-md-6">
-                            <label for="item_precio_referencial" class="form-label small fw-semibold">Precio venta ref. (S/)</label>
-                            <input type="number" step="0.01" min="0" class="form-control erp-mono text-end" id="item_precio_referencial" name="precio_referencial" value="0.00">
-                            <div class="invalid-feedback" data-error-for="precio_referencial"></div>
                         </div>
 
                         <div class="col-12">
@@ -158,7 +129,7 @@ $categoriasActivas = isset($categoriasActivas) && is_array($categoriasActivas) ?
                         <div class="row g-2">
                             <div class="col-6 col-md-4">
                                 <div class="form-check form-switch">
-                                    <input class="form-check-input" type="checkbox" id="item_controla_stock" name="controla_stock" value="1" checked>
+                                    <input class="form-check-input" type="checkbox" id="item_controla_stock" name="controla_stock" value="1">
                                     <label class="form-check-label small" for="item_controla_stock">Controla stock físico</label>
                                 </div>
                             </div>
@@ -182,7 +153,7 @@ $categoriasActivas = isset($categoriasActivas) && is_array($categoriasActivas) ?
                             </div>
                             <div class="col-6 col-md-4">
                                 <div class="form-check form-switch">
-                                    <input class="form-check-input" type="checkbox" id="item_es_comprable" name="es_comprable" value="1" checked>
+                                    <input class="form-check-input" type="checkbox" id="item_es_comprable" name="es_comprable" value="1">
                                     <label class="form-check-label small" for="item_es_comprable">Es comprable a proveedores</label>
                                 </div>
                             </div>
@@ -197,13 +168,11 @@ $categoriasActivas = isset($categoriasActivas) && is_array($categoriasActivas) ?
 
                     <div class="erp-alm-section-box">
                         <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-                            <div>
-                                <div class="erp-alm-section-title mb-0">Conversiones de unidades (presentaciones alternas)</div>
-                                <div class="small text-muted">Puedes registrar varias presentaciones de la misma unidad si tienen distinto equivalente (ej. Caja chica = 12, Caja grande = 24).</div>
-                            </div>
+                            <div class="erp-alm-section-title mb-0">Conversiones de unidades</div>
                             <button type="button" class="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1" id="btnAgregarConversion">
                                 <i class="<?= htmlspecialchars($icons['crear'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
-                                <span>Agregar conversión</span>
+                                <span class="d-sm-none">Agregar</span>
+                                <span class="d-none d-sm-inline">Agregar conversión</span>
                             </button>
                         </div>
 
@@ -211,16 +180,14 @@ $categoriasActivas = isset($categoriasActivas) && is_array($categoriasActivas) ?
                             <table class="table table-sm align-middle erp-alm-conv-table mb-0">
                                 <thead>
                                     <tr class="small text-secondary">
-                                        <th style="min-width: 190px;">Unidad alterna</th>
-                                        <th style="min-width: 170px;">Etiqueta / presentación (opc.)</th>
-                                        <th style="min-width: 145px;">Equivale a (<span id="lblUnidadBaseConv">und base</span>)</th>
-                                        <th style="min-width: 150px;">Código barras (opc.)</th>
+                                        <th>Unidad alterna</th>
+                                        <th style="width: 35%; min-width: 145px;">Equivale a (<span id="lblUnidadBaseConv">und base</span>)</th>
                                         <th class="text-end" style="width: 44px;"></th>
                                     </tr>
                                 </thead>
                                 <tbody id="itemConversionesBody">
                                     <tr id="itemConversionesEmpty">
-                                        <td colspan="5" class="text-center small text-muted py-2">
+                                        <td colspan="3" class="text-center small text-muted py-2">
                                             Sin conversiones adicionales. Este ítem operará con su unidad base.
                                         </td>
                                     </tr>
@@ -232,8 +199,8 @@ $categoriasActivas = isset($categoriasActivas) && is_array($categoriasActivas) ?
                 </div>
 
                 <div class="modal-footer">
-                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
-                    <button type="submit" class="btn btn-primary d-inline-flex align-items-center gap-2" id="btnGuardarItem">
+                    <button type="button" class="btn btn-outline-secondary flex-fill flex-sm-grow-0" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-primary flex-fill flex-sm-grow-0 d-inline-flex align-items-center justify-content-center gap-2" id="btnGuardarItem">
                         <i class="<?= htmlspecialchars($icons['guardar'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
                         <span>Guardar ítem</span>
                     </button>

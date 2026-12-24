@@ -38,11 +38,6 @@ class ItemValidator
             $errors['sku'] = 'El SKU debe tener entre 2 y 40 caracteres (A-Z, 0-9, guion, punto o guion bajo).';
         }
 
-        $codigoBarras = TextNormalizer::upper($input['codigo_barras'] ?? '');
-        if ($codigoBarras !== '' && mb_strlen($codigoBarras, 'UTF-8') > 60) {
-            $errors['codigo_barras'] = 'El código de barras no puede superar 60 caracteres.';
-        }
-
         $nombre = TextNormalizer::upper($input['nombre'] ?? '');
         if ($nombre === '') {
             $errors['nombre'] = 'El nombre del ítem es obligatorio.';
@@ -65,11 +60,11 @@ class ItemValidator
         $categoriaIdRaw = (int) ($input['categoria_id'] ?? 0);
         $categoriaId = $categoriaIdRaw > 0 ? $categoriaIdRaw : null;
 
-        $controlaStock = filter_var($input['controla_stock'] ?? true, FILTER_VALIDATE_BOOLEAN);
+        $controlaStock = filter_var($input['controla_stock'] ?? false, FILTER_VALIDATE_BOOLEAN);
         $controlaLote = filter_var($input['controla_lote'] ?? false, FILTER_VALIDATE_BOOLEAN);
         $esRetornable = filter_var($input['es_envase_retornable'] ?? false, FILTER_VALIDATE_BOOLEAN);
         $esProducido = filter_var($input['es_producido'] ?? false, FILTER_VALIDATE_BOOLEAN);
-        $esComprable = filter_var($input['es_comprable'] ?? true, FILTER_VALIDATE_BOOLEAN);
+        $esComprable = filter_var($input['es_comprable'] ?? false, FILTER_VALIDATE_BOOLEAN);
         $esVendible = filter_var($input['es_vendible'] ?? false, FILTER_VALIDATE_BOOLEAN);
 
         if ($tipoItem === 'SERVICIO') {
@@ -98,16 +93,6 @@ class ItemValidator
             }
         }
 
-        $costoRef = $this->parseDecimal($input['costo_referencial'] ?? '0', 4, false);
-        if ($costoRef === null) {
-            $errors['costo_referencial'] = 'El costo referencial debe ser un número mayor o igual a 0.';
-        }
-
-        $precioRef = $this->parseDecimal($input['precio_referencial'] ?? '0', 2, false);
-        if ($precioRef === null) {
-            $errors['precio_referencial'] = 'El precio referencial debe ser un número mayor o igual a 0.';
-        }
-
         $pesoRaw = trim((string) ($input['peso_unitario_kg'] ?? ''));
         $pesoUnitKg = null;
         if ($pesoRaw !== '') {
@@ -128,7 +113,6 @@ class ItemValidator
             }
             $uId = (int) ($conv['unidad_id'] ?? 0);
             $factorStr = $this->parseDecimal($conv['factor_conversion'] ?? '', 4, true);
-            $etiqueta = TextNormalizer::upper($conv['etiqueta'] ?? '');
 
             if ($uId <= 0) {
                 $errors['conversiones'] = sprintf('Fila %d de conversiones: selecciona una unidad válida.', $idx + 1);
@@ -142,10 +126,6 @@ class ItemValidator
                 $errors['conversiones'] = sprintf('Fila %d de conversiones: el factor debe ser mayor a 0.', $idx + 1);
                 break;
             }
-            if (mb_strlen($etiqueta) > 60) {
-                $errors['conversiones'] = sprintf('Fila %d de conversiones: la etiqueta no puede superar 60 caracteres.', $idx + 1);
-                break;
-            }
 
             $claveComb = $uId . ':' . $factorStr;
             if (isset($combinacionesUsadas[$claveComb])) {
@@ -154,14 +134,13 @@ class ItemValidator
             }
 
             $combinacionesUsadas[$claveComb] = true;
-            $cbConv = TextNormalizer::upper($conv['codigo_barras'] ?? '');
 
             $conversionesLimp[] = [
                 'unidad_id'          => $uId,
-                'etiqueta'           => $etiqueta !== '' ? $etiqueta : null,
+                'etiqueta'           => null,
                 'factor_conversion'  => $factorStr,
                 'es_factor_variable' => false,
-                'codigo_barras'      => $cbConv !== '' ? mb_substr($cbConv, 0, 60, 'UTF-8') : null,
+                'codigo_barras'      => null,
                 'es_compra'          => true,
                 'es_venta'           => true,
             ];
@@ -185,7 +164,7 @@ class ItemValidator
                 'id'                   => $id,
                 'categoria_id'         => $categoriaId,
                 'sku'                  => $sku,
-                'codigo_barras'        => $codigoBarras !== '' ? $codigoBarras : null,
+                'codigo_barras'        => null,
                 'nombre'               => $nombre,
                 'descripcion'          => $descripcion !== '' ? $descripcion : null,
                 'tipo_item'            => $tipoItem,
@@ -198,8 +177,8 @@ class ItemValidator
                 'es_vendible'          => $esVendible,
                 'stock_minimo'         => $stockMin ?? '0.0000',
                 'stock_maximo'         => $stockMax,
-                'costo_referencial'      => $costoRef ?? '0.0000',
-                'precio_referencial'     => $precioRef ?? '0.00',
+                'costo_referencial'      => '0.0000',
+                'precio_referencial'     => '0.00',
                 'peso_unitario_kg'       => $pesoUnitKg,
                 'conversiones'           => $conversionesLimp,
                 'conversiones_proveedor' => $convProvLimp,

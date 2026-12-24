@@ -26,17 +26,20 @@ $assetUrl = static function (string $relativePath): string {
     return BASE_URL . $relativePath . ($version > 0 ? '?v=' . $version : '');
 };
 
-$docTipo = 'ORDEN DE DESPACHO';
+$esBorrador = in_array((string) ($venta['estado'] ?? ''), ['BORRADOR', 'PROFORMA'], true);
+$docTipo = $esBorrador ? 'PRE-DESPACHO (POR CONFIRMAR)' : 'ORDEN DE DESPACHO';
 $docNumero = (string) $venta['codigo_venta'];
 $docEstado = (string) $venta['estado'];
-$docAvisoPie = 'Documento interno de control de despacho y entrega — No reemplaza guía electrónica SUNAT.';
+$docAvisoPie = $esBorrador
+    ? 'PRE-DESPACHO referencial — pendiente de confirmación y salida de Kardex.'
+    : 'Documento interno de control de despacho y entrega — No reemplaza guía electrónica SUNAT.';
 ?>
 <!DOCTYPE html>
 <html lang="es">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Orden de Despacho <?= $esc($docNumero) ?></title>
+    <title><?= $esBorrador ? 'Pre-Despacho' : 'Orden de Despacho' ?> <?= $esc($docNumero) ?></title>
     <link href="<?= $esc($assetUrl('/assets/css/core/tokens.css')) ?>" rel="stylesheet">
     <link href="<?= $esc($assetUrl('/assets/css/core/print.css')) ?>" rel="stylesheet">
 </head>

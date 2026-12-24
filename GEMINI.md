@@ -80,7 +80,7 @@ Todo el código fuente debe respetar simétricamente la separación de responsab
 3. **Gestión Interna de Contraseñas y RBAC:**
    - **Login y Clave Temporal:** Acceso con `usuario` y `password`. El Administrador crea usuarios internamente (guardando `correo` y `telefono` con prefijo `+51` para etapas futuras) y puede restablecer su contraseña asignando una clave temporal que activa `debe_cambiar_clave = 1` y cierra todas sus sesiones activas. `ForcePasswordChangeMiddleware` obliga al usuario a cambiar su clave al ingresar.
    - **Opción Fija "Mi Cuenta":** Todo usuario autenticado ve en la parte inferior del Sidebar la opción fija **"Mi Cuenta"** para ver sus datos, cambiar su contraseña actual y cerrar sesión en todos los dispositivos. En el Login, "¿Olvidaste tu contraseña?" muestra los datos de soporte configurados en Branding para contactar al Administrador.
-   - **RBAC + Alcance por Almacén:** `SidebarService` construye el menú lateral según los permisos del cargo, `PermissionMiddleware` bloquea el acceso directo por URL devolviendo `403`, y los servicios de Almacén validan que el usuario tenga asignado el almacén físico sobre el que intenta operar.
+   - **Centralización RBAC:** Todo control de acceso a módulos, acciones y visibilidad del sidebar se gestiona exclusivamente desde Cargos/Permisos (`PermisoResolverService` / `SidebarService`, con `PermissionMiddleware` bloqueando accesos directos por URL con HTTP `403`). No agregar switches de permisos o alcances dispersos en formularios de usuarios u otros maestros salvo indicación explícita.
 
 ---
 
@@ -101,6 +101,8 @@ Todo el código fuente debe respetar simétricamente la separación de responsab
   - Buscador en vivo con *debounce* de `300ms`, filtros escalables vía `js/core/select.js` (Tom Select remoto para catálogos no acotados, Tom Select local con cascada para catálogos dependientes como Entidad → Acción o Sucursal → Almacén, y `<select>` nativo para estados fijos) y botón `"Limpiar filtros"`.
   - Manejo explícito de 3 estados visuales: **Cargando**, **Vacío** y **Error**.
   - Prevención de doble envío (deshabilitar botón + spinner al guardar) y alerta de **cambios sin guardar** (`forms.js`) antes de cerrar modales/formularios editados.
+  - **Modales Mobile-First sin ruido visual:** No incluir subtítulos de ayuda (`form-text`) debajo de inputs cuando `label` y `placeholder` ya son claros. Evitar recuadros o banners informativos extensos dentro de modales.
+  - **Acciones compactas en móvil (`< 576px`):** Usar íconos o textos cortos en botones auxiliares de formularios (`d-none d-sm-inline` / variante corta en `d-sm-none`) y botones de footer expandibles equitativamente (`flex-fill flex-sm-grow-0`).
   - **Regla de sucursal única:** Ocultar selectores y etiquetas visuales de sucursal en formularios y tablas mientras solo exista **1 sucursal activa** (preseleccionándola automáticamente cuando corresponda); mostrarlos automáticamente cuando existan **2 o más sucursales activas**.
   - **Convención de colores en botones de Acciones:** Editar en azul (`primary` / `btn-outline-primary`), Desactivar/Inactivar en ámbar (`warning` / `btn-outline-warning`), Activar en verde (`success` / `btn-outline-success`) y Eliminar en rojo (`danger` / `btn-outline-danger`).
   - Exportaciones a Excel (`PhpSpreadsheet`) sanitizadas contra inyección de fórmulas (`=`, `+`, `-`, `@`).

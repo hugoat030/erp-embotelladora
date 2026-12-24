@@ -64,13 +64,43 @@ if (rootEl) {
     const btnDetImprimir = document.getElementById('btnVentaDetImprimir');
     const btnDetDespacho = document.getElementById('btnVentaDetDespacho');
     const tcWrap = document.getElementById('vntTcWrap');
-    const vigenciaWrap = document.getElementById('vntVigenciaWrap');
-    const inputVigencia = document.getElementById('vnt_fecha_vencimiento');
-    const radioDocVenta = document.getElementById('vnt_doc_venta');
-    const radioDocProforma = document.getElementById('vnt_doc_proforma');
+    const clienteWrap = document.getElementById('vntClienteWrap');
+    const clienteSelectWrap = document.getElementById('vntClienteSelectWrap');
+    const chkProspecto = document.getElementById('vnt_es_prospecto');
+    const prospectoWrap = document.getElementById('vntProspectoWrap');
+    const selectProspectoTipoDoc = document.getElementById('vnt_prospecto_tipo_doc');
+    const inputProspectoDoc = document.getElementById('vnt_prospecto_documento');
+    const btnBuscarProspectoDoc = document.getElementById('btnBuscarProspectoDoc');
+    const inputProspectoNombre = document.getElementById('vnt_prospecto_nombre');
+    const inputProspectoDatosJson = document.getElementById('vnt_prospecto_datos_json');
+    const obsWrap = document.getElementById('vntObsWrap');
+    const thLote = document.getElementById('vntThLote');
     const btnGuardarText = document.getElementById('btnGuardarVentaText');
     const pesoTotalEl = document.getElementById('vntPesoTotal');
     const pesoAlertaEl = document.getElementById('vntPesoAlerta');
+    const almacenesDisponibles = parseJsonSafe(modalEl?.dataset?.almacenes, []);
+
+    // Modal rápido de Cliente Prospecto al confirmar venta
+    const modalCpEl = document.getElementById('modalClienteProspecto');
+    const modalCp = modalCpEl ? new window.bootstrap.Modal(modalCpEl) : null;
+    const formCp = document.getElementById('formClienteProspecto');
+    const cpVentaId = document.getElementById('cp_venta_id');
+    const cpEstadoSunat = document.getElementById('cp_estado_sunat');
+    const cpCondicionSunat = document.getElementById('cp_condicion_sunat');
+    const cpTipoDoc = document.getElementById('cp_tipo_documento');
+    const cpNumDoc = document.getElementById('cp_numero_documento');
+    const cpJuridicaWrap = document.getElementById('cpJuridicaWrap');
+    const cpNaturalWrap = document.getElementById('cpNaturalWrap');
+    const cpRazonSocial = document.getElementById('cp_razon_social');
+    const cpNombres = document.getElementById('cp_nombres');
+    const cpApePat = document.getElementById('cp_ape_pat');
+    const cpApeMat = document.getElementById('cp_ape_mat');
+    const cpTelefono = document.getElementById('cp_telefono');
+    const cpCorreo = document.getElementById('cp_correo');
+    const cpDireccion = document.getElementById('cp_direccion');
+    const btnGuardarCp = document.getElementById('btnGuardarClienteProspecto');
+    let prospectoLookupCache = null;
+    let pendienteConfirmarItem = null;
 
     const adjuntosCtrl = createAdjuntosController({
         baseUrl,
@@ -175,11 +205,45 @@ if (rootEl) {
     const rowItemMeta = new WeakMap();
     const preciosClienteMap = new Map();
     const listaPreciosMap = new Map();
+    const listaTramosMap = new Map();
+    const defaultTramosMap = new Map();
     let listaNombreCliente = null;
+    let defaultListaCargada = false;
+
+    function buscarTramoPorCantidad(mapaTramos, itemId, cantidad) {
+        const tramos = mapaTramos.get(Number(itemId));
+        if (!Array.isArray(tramos) || tramos.length === 0) return null;
+        const cant = Math.max(0.0001, Number(cantidad || 1));
+        let elegido = null;
+        for (const t of tramos) {
+            if (Number(t.cantidad_minima) <= cant) {
+                elegido = t;
+            }
+        }
+        return elegido;
+    }
+
+    async function cargarListaDefault() {
+        if (defaultListaCargada) return;
+        try {
+            const res = await apiFetch(`${baseUrl}/ventas/listas-precios/default`, { method: 'GET' });
+            defaultTramosMap.clear();
+            const tramosObj = res?.data?.tramos || {};
+            Object.entries(tramosObj).forEach(([itemId, arr]) => {
+                if (Array.isArray(arr)) {
+                    defaultTramosMap.set(Number(itemId), arr);
+                }
+            });
+            defaultListaCargada = true;
+        } catch {
+            // Silencioso si no hay lista default configurada
+        }
+    }
 
     async function cargarPreciosCliente(terceroId) {
         preciosClienteMap.clear();
         listaPreciosMap.clear();
+        listaTramosMap.clear();
         listaNombreCliente = null;
         if (!terceroId) return;
         try {
@@ -192,6 +256,12 @@ if (rootEl) {
             const listaPreciosObj = res?.data?.lista_precios || {};
             Object.entries(listaPreciosObj).forEach(([itemId, precio]) => {
                 listaPreciosMap.set(Number(itemId), Number(precio));
+            });
+            const listaTramosObj = res?.data?.lista_tramos || {};
+            Object.entries(listaTramosObj).forEach(([itemId, arr]) => {
+                if (Array.isArray(arr)) {
+                    listaTramosMap.set(Number(itemId), arr);
+                }
             });
         } catch {
             // Silencioso si no hay tarifas
@@ -207,35 +277,56 @@ if (rootEl) {
         if (!inpPrecio) return;
 
         const itemId = Number(tr.querySelector('[data-vnt-field="item_id"]')?.value || 0);
+        const cantidad = Number(tr.querySelector('[data-vnt-field="cantidad"]')?.value || 1);
         const costoRef = Number(tr.dataset.costoRef || 0);
         const precioCat = Number(tr.dataset.precioRef || 0);
         const precioCliente = preciosClienteMap.has(itemId) ? preciosClienteMap.get(itemId) : null;
-        const precioLista = listaPreciosMap.has(itemId) ? listaPreciosMap.get(itemId) : null;
+        const tramoLista = buscarTramoPorCantidad(listaTramosMap, itemId, cantidad);
+        const tramoDefault = buscarTramoPorCantidad(defaultTramosMap, itemId, cantidad);
+        const precioListaSimple = listaPreciosMap.has(itemId) ? listaPreciosMap.get(itemId) : null;
 
         let origen = 'CATALOGO';
         let precioSugerido = precioCat;
+        let cantMinAplicada = null;
+
         if (precioCliente !== null && precioCliente > 0) {
             origen = 'CLIENTE';
             precioSugerido = precioCliente;
-        } else if (precioLista !== null && precioLista > 0) {
+        } else if (tramoLista && Number(tramoLista.precio_unitario) > 0) {
             origen = 'LISTA';
-            precioSugerido = precioLista;
+            precioSugerido = Number(tramoLista.precio_unitario);
+            cantMinAplicada = Number(tramoLista.cantidad_minima);
+        } else if (precioListaSimple !== null && precioListaSimple > 0) {
+            origen = 'LISTA';
+            precioSugerido = precioListaSimple;
+        } else if (tramoDefault && Number(tramoDefault.precio_unitario) > 0) {
+            origen = 'DEFAULT';
+            precioSugerido = Number(tramoDefault.precio_unitario);
+            cantMinAplicada = Number(tramoDefault.cantidad_minima);
         }
 
         if (forzarSugerido && precioSugerido > 0) {
             inpPrecio.value = precioSugerido.toFixed(2);
         }
 
-        if (badgeEl) {
-            if (itemId <= 0) {
-                badgeEl.innerHTML = '';
-            } else if (origen === 'CLIENTE') {
-                badgeEl.innerHTML = '<span class="badge bg-info-subtle text-info-emphasis border">Tarifa cliente</span>';
+        const cantTxt = cantMinAplicada !== null ? ` (≥${Number(cantMinAplicada.toFixed(4))})` : '';
+        let origenTitle = '';
+        if (itemId > 0) {
+            if (origen === 'CLIENTE') {
+                origenTitle = 'Origen: Tarifa cliente';
             } else if (origen === 'LISTA') {
-                badgeEl.innerHTML = `<span class="badge bg-primary-subtle text-primary border">${escapeHtml(listaNombreCliente ? `Lista: ${listaNombreCliente}` : 'Lista de precios')}</span>`;
+                origenTitle = listaNombreCliente
+                    ? `Origen: Lista ${listaNombreCliente}${cantTxt}`
+                    : `Origen: Lista de precios${cantTxt}`;
+            } else if (origen === 'DEFAULT') {
+                origenTitle = `Origen: Tarifa general${cantTxt}`;
             } else {
-                badgeEl.innerHTML = '<span class="badge bg-light text-secondary border">Catálogo</span>';
+                origenTitle = 'Origen: Catálogo';
             }
+        }
+        inpPrecio.title = origenTitle;
+        if (badgeEl) {
+            badgeEl.innerHTML = '';
         }
 
         const valActual = Number(inpPrecio.value || 0);
@@ -244,7 +335,7 @@ if (rootEl) {
             warnEl.classList.toggle('d-none', !bajoCosto);
         }
 
-        const clienteActivo = Number(selectCliente?.value || 0) > 0;
+        const clienteActivo = Number(selectCliente?.value || 0) > 0 && !chkProspecto?.checked;
         const modificado = itemId > 0 && clienteActivo && valActual > 0 && Math.abs(valActual - precioSugerido) > 0.0001;
         if (updWrap) {
             updWrap.classList.toggle('d-none', !modificado);
@@ -312,31 +403,270 @@ if (rootEl) {
         return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`;
     }
 
-    function obtenerEstadoObjetivo() {
-        if (radioDocProforma?.checked) return 'PROFORMA';
-        return 'BORRADOR';
+    function syncProspectoUi() {
+        const esProspecto = Boolean(chkProspecto?.checked);
+        clienteSelectWrap?.classList.toggle('d-none', esProspecto);
+        prospectoWrap?.classList.toggle('d-none', !esProspecto);
+        if (esProspecto) {
+            clearErrors();
+            preciosClienteMap.clear();
+            listaPreciosMap.clear();
+            listaNombreCliente = null;
+        }
     }
 
-    function setEstadoObjetivo(estado) {
-        if (radioDocVenta) radioDocVenta.checked = estado !== 'PROFORMA';
-        if (radioDocProforma) radioDocProforma.checked = estado === 'PROFORMA';
-        syncModoDocumento();
+    function syncTipoPersonaCp() {
+        const tipo = cpTipoDoc?.value || 'DNI';
+        const num = (cpNumDoc?.value || '').trim();
+        const esJuridica = tipo === 'RUC' && num.startsWith('20');
+        cpJuridicaWrap?.classList.toggle('d-none', !esJuridica);
+        cpNaturalWrap?.classList.toggle('d-none', esJuridica);
     }
 
-    function syncModoDocumento() {
-        const esProforma = obtenerEstadoObjetivo() === 'PROFORMA';
-        const esEdicion = Number(document.getElementById('vnt_id')?.value || 0) > 0;
-        vigenciaWrap?.classList.toggle('d-none', !esProforma);
-        if (esProforma && inputVigencia && !inputVigencia.value) {
-            const base = document.getElementById('vnt_fecha_emision')?.value || hoyIso();
-            inputVigencia.value = fechaMasDiasIso(base, 7);
+    function abrirModalClienteProspecto(item) {
+        if (!modalCp || !formCp) return;
+        formCp.reset();
+        formCp.querySelectorAll('.is-invalid').forEach((el) => el.classList.remove('is-invalid'));
+        formCp.querySelectorAll('[data-error-for]').forEach((el) => { el.textContent = ''; });
+
+        pendienteConfirmarItem = item;
+        if (cpVentaId) cpVentaId.value = String(item.id);
+        const tipoDoc = ['DNI', 'RUC', 'CE', 'PASAPORTE'].includes(String(item.prospecto_tipo_doc || '').toUpperCase())
+            ? String(item.prospecto_tipo_doc).toUpperCase()
+            : ((String(item.prospecto_documento || '').length === 11) ? 'RUC' : 'DNI');
+        const numDoc = String(item.prospecto_documento || '').trim();
+        const nombre = String(item.prospecto_nombre || item.cliente_nombre || '').trim();
+        const datosJson = (item.prospecto_datos_json && typeof item.prospecto_datos_json === 'object')
+            ? item.prospecto_datos_json
+            : null;
+        prospectoLookupCache = datosJson;
+        const esJuridica = tipoDoc === 'RUC' && numDoc.startsWith('20');
+
+        if (cpTipoDoc) cpTipoDoc.value = tipoDoc;
+        if (cpNumDoc) cpNumDoc.value = numDoc;
+        if (cpEstadoSunat) cpEstadoSunat.value = String(datosJson?.estado_sunat || '');
+        if (cpCondicionSunat) cpCondicionSunat.value = String(datosJson?.condicion_sunat || '');
+        if (cpDireccion) cpDireccion.value = String(datosJson?.direccion || '');
+        syncTipoPersonaCp();
+
+        if (esJuridica) {
+            if (cpRazonSocial) cpRazonSocial.value = String(datosJson?.razon_social || nombre);
+        } else if (datosJson && (datosJson.nombres || datosJson.apellido_paterno)) {
+            if (cpNombres) cpNombres.value = String(datosJson.nombres || '');
+            if (cpApePat) cpApePat.value = String(datosJson.apellido_paterno || '');
+            if (cpApeMat) cpApeMat.value = String(datosJson.apellido_materno || '');
+        } else {
+            const partes = nombre.split(/\s+/).filter(Boolean);
+            if (cpNombres) cpNombres.value = partes.length >= 3 ? partes.slice(0, partes.length - 2).join(' ') : (partes[0] || '');
+            if (cpApePat) cpApePat.value = partes.length >= 3 ? partes[partes.length - 2] : (partes[1] || '');
+            if (cpApeMat) cpApeMat.value = partes.length >= 3 ? partes[partes.length - 1] : '';
         }
-        if (!esEdicion && modalTitleText) {
-            modalTitleText.textContent = esProforma ? 'Nueva Proforma / Cotización' : 'Nueva Venta (Borrador)';
+        modalCp.show();
+    }
+
+    function syncProspectoDocInput() {
+        const tipoDoc = selectProspectoTipoDoc?.value || 'DNI';
+        if (!inputProspectoDoc) return;
+        if (tipoDoc === 'DNI') {
+            inputProspectoDoc.maxLength = 8;
+            inputProspectoDoc.setAttribute('inputmode', 'numeric');
+            inputProspectoDoc.placeholder = 'DNI (8 dígitos)';
+            inputProspectoDoc.value = inputProspectoDoc.value.replace(/\D+/g, '').slice(0, 8);
+        } else if (tipoDoc === 'RUC') {
+            inputProspectoDoc.maxLength = 11;
+            inputProspectoDoc.setAttribute('inputmode', 'numeric');
+            inputProspectoDoc.placeholder = 'RUC (11 dígitos)';
+            inputProspectoDoc.value = inputProspectoDoc.value.replace(/\D+/g, '').slice(0, 11);
+        } else {
+            inputProspectoDoc.maxLength = 20;
+            inputProspectoDoc.setAttribute('inputmode', 'text');
+            inputProspectoDoc.placeholder = 'Nro. documento';
         }
-        if (btnGuardarText) {
-            btnGuardarText.textContent = esProforma ? 'Guardar Proforma' : 'Guardar borrador';
+    }
+
+    async function buscarDocumentoProspecto() {
+        const tipoDoc = selectProspectoTipoDoc?.value || 'DNI';
+        const numero = (inputProspectoDoc?.value || '').replace(/\D+/g, '').trim();
+        if (inputProspectoDoc) inputProspectoDoc.value = numero;
+        if (!['DNI', 'RUC'].includes(tipoDoc)) {
+            mostrarToast({ mensaje: 'La búsqueda SUNAT/RENIEC aplica para DNI o RUC.', tipo: 'info' });
+            return;
         }
+        if (tipoDoc === 'DNI' && !/^\d{8}$/.test(numero)) {
+            mostrarToast({ mensaje: 'El DNI debe tener exactamente 8 dígitos numéricos.', tipo: 'advertencia' });
+            inputProspectoDoc?.focus();
+            return;
+        }
+        if (tipoDoc === 'RUC' && !/^(10|15|17|20)\d{9}$/.test(numero)) {
+            mostrarToast({ mensaje: 'El RUC debe tener 11 dígitos y empezar con 10, 15, 17 o 20.', tipo: 'advertencia' });
+            inputProspectoDoc?.focus();
+            return;
+        }
+        if (btnBuscarProspectoDoc) btnBuscarProspectoDoc.disabled = true;
+        try {
+            const res = await apiFetch(`${baseUrl}/directorio/terceros/consultar-documento`, {
+                method: 'POST',
+                bodyJson: { tipo_documento: tipoDoc, numero_documento: numero },
+            });
+            const data = res?.data ?? {};
+            if (data.estado_consulta === 'YA_REGISTRADO' && data.existente) {
+                const ex = data.existente;
+                if (chkProspecto) chkProspecto.checked = false;
+                syncProspectoUi();
+                if (clienteModalSelect) {
+                    clienteModalSelect.addOption({
+                        value: String(ex.id),
+                        label: String(ex.nombre_completo || ''),
+                        sublabel: `${ex.tipo_documento || ''} ${ex.numero_documento || ''}`.trim(),
+                    });
+                    clienteModalSelect.setValue(String(ex.id), true);
+                    await cargarPreciosCliente(Number(ex.id));
+                }
+                mostrarToast({ mensaje: 'Este cliente ya está registrado', tipo: 'info' });
+                return;
+            }
+            if (data.estado_consulta === 'ENCONTRADO' && data.datos) {
+                prospectoLookupCache = data.datos;
+                if (inputProspectoDatosJson) {
+                    inputProspectoDatosJson.value = JSON.stringify(data.datos);
+                }
+                const nombre = String(data.datos.razon_social || data.datos.nombre_completo || [data.datos.nombres, data.datos.apellido_paterno, data.datos.apellido_materno].filter(Boolean).join(' ')).trim();
+                if (inputProspectoNombre && nombre) inputProspectoNombre.value = nombre;
+                isDirty = true;
+                mostrarToast({ mensaje: 'Datos encontrados en el padrón.', tipo: 'exito' });
+                return;
+            }
+            mostrarToast({ mensaje: data.mensaje || 'No se encontraron datos automáticos. Ingrésalos manualmente.', tipo: 'info' });
+        } catch {
+            mostrarToast({ mensaje: 'No se pudo consultar SUNAT/RENIEC en este momento.', tipo: 'advertencia' });
+        } finally {
+            if (btnBuscarProspectoDoc) btnBuscarProspectoDoc.disabled = false;
+        }
+    }
+
+    async function ejecutarConfirmacionVenta(item, terceroIdOverride = null) {
+        let modoPrecio = 'MANTENER';
+        try {
+            const preRes = await apiFetch(`${baseUrl}/ventas/prevalidar-proforma?id=${item.id}`, { method: 'GET' });
+            if (preRes?.success) {
+                const cambios = Array.isArray(preRes.data?.cambios_precio) ? preRes.data.cambios_precio : [];
+                if (cambios.length > 0 && window.Swal) {
+                    const listaHtml = cambios
+                        .map((c) => `<li><strong>${escapeHtml(c.sku)}</strong>: ${Number(c.precio_cotizado).toFixed(2)} → ${Number(c.precio_actual).toFixed(2)}</li>`)
+                        .join('');
+                    const sw = await window.Swal.fire({
+                        icon: 'warning',
+                        title: `Cambios de precio en ${item.codigo_venta}`,
+                        html: `<p class="small text-start mb-2">Los siguientes ítems variaron respecto a la tarifa vigente:</p><ul class="small text-start mb-0">${listaHtml}</ul>`,
+                        showCancelButton: true,
+                        showDenyButton: true,
+                        confirmButtonText: 'Actualizar a precios actuales',
+                        denyButtonText: 'Mantener precio anterior',
+                        cancelButtonText: 'Cancelar',
+                    });
+                    if (sw.isDismissed) return;
+                    modoPrecio = sw.isConfirmed ? 'ACTUALIZAR' : 'MANTENER';
+                }
+            }
+        } catch {
+            // Si no se pudo prevalidar tarifas, continuar con confirmación normal
+        }
+
+        let almacenOrigenId = null;
+        if (!item.almacen_codigo) {
+            almacenOrigenId = await pedirAlmacenConfirmacion(
+                `Confirmar ${item.codigo_venta}`,
+                'Al confirmar, la venta quedará inmutable y se emitirá la salida automática en Kardex.'
+            );
+            if (!almacenOrigenId) return;
+        } else if (modoPrecio === 'MANTENER') {
+            const ok = await confirmarAccion({
+                titulo: `Confirmar ${item.codigo_venta}`,
+                texto: 'Al confirmar, la venta quedará inmutable y generará la salida automática de stock en Kardex. ¿Deseas continuar?',
+                textoConfirmar: 'Confirmar y emitir salida',
+                icono: 'question',
+            });
+            if (!ok) return;
+        }
+
+        try {
+            const res = await apiFetch(`${baseUrl}/ventas/confirmar`, {
+                method: 'POST',
+                bodyJson: {
+                    id: item.id,
+                    almacen_origen_id: almacenOrigenId,
+                    tercero_id: terceroIdOverride,
+                    modo_precio: modoPrecio,
+                },
+            });
+            if (!res.success) {
+                await mostrarAlerta({ titulo: 'No se pudo confirmar', texto: res.message || 'Verifica el stock disponible en el almacén.', icono: 'warning' });
+                return;
+            }
+            mostrarToast({ mensaje: res.message || 'Venta confirmada.', tipo: 'exito' });
+            tableCtrl.reload();
+        } catch (err) {
+            await mostrarAlerta({ titulo: 'Error', texto: err.message || 'No se pudo confirmar la venta.', icono: 'error' });
+        }
+    }
+
+    function syncColumnaLote() {
+        const rows = Array.from(lineasBody?.querySelectorAll('tr[data-vnt-row]') ?? []);
+        const mostrarLote = rows.some((tr) => tr.dataset.controlaLote === '1');
+        thLote?.classList.toggle('d-none', !mostrarLote);
+        rows.forEach((tr) => {
+            const tdLote = tr.querySelector('td[data-vnt-col="lote"]');
+            tdLote?.classList.toggle('d-none', !mostrarLote);
+        });
+    }
+
+    async function pedirAlmacenConfirmacion(titulo, texto) {
+        if (!window.Swal) return null;
+        if (!Array.isArray(almacenesDisponibles) || almacenesDisponibles.length === 0) {
+            await mostrarAlerta({
+                titulo: 'Sin almacenes disponibles',
+                texto: 'No tienes almacenes activos autorizados para despachar esta venta.',
+                icono: 'warning',
+            });
+            return null;
+        }
+        if (almacenesDisponibles.length === 1) {
+            const alm = almacenesDisponibles[0];
+            const ok = await confirmarAccion({
+                titulo,
+                texto: `${texto} Almacén asignado: ${alm.codigo} — ${alm.nombre}.`,
+                textoConfirmar: 'Confirmar y emitir salida',
+                icono: 'question',
+            });
+            return ok ? Number(alm.id) : null;
+        }
+        const optionsHtml = almacenesDisponibles
+            .map((a) => `<option value="${Number(a.id)}">${escapeHtml(a.codigo)} — ${escapeHtml(a.nombre)}</option>`)
+            .join('');
+        const resSwal = await window.Swal.fire({
+            icon: 'question',
+            title: titulo,
+            html: `
+                <p class="small text-secondary mb-2">${escapeHtml(texto)}</p>
+                <label for="swalAlmacenOrigen" class="form-label small fw-semibold text-start d-block mb-1">Almacén de salida (Kardex)</label>
+                <select id="swalAlmacenOrigen" class="form-select">
+                    <option value="">Selecciona un almacén...</option>
+                    ${optionsHtml}
+                </select>
+            `,
+            showCancelButton: true,
+            confirmButtonText: 'Confirmar y emitir salida',
+            cancelButtonText: 'Cancelar',
+            preConfirm: () => {
+                const val = Number(document.getElementById('swalAlmacenOrigen')?.value || 0);
+                if (val <= 0) {
+                    window.Swal.showValidationMessage('Debes seleccionar un almacén de salida.');
+                    return false;
+                }
+                return val;
+            },
+        });
+        return resSwal.isConfirmed ? Number(resSwal.value || 0) : null;
     }
 
     async function actualizarEstadoTipoCambio() {
@@ -413,12 +743,15 @@ if (rootEl) {
     }
 
     function recalcularTotales() {
-        const modoIgv = selectModoIgv?.value || 'INCLUYE_IGV';
+        const modoIgv = selectModoIgv?.value || 'EXONERADO';
         const sim = simboloMoneda();
+        const mostrarDesgloseIgv = modoIgv !== 'EXONERADO';
+        document.getElementById('vntSubtotalWrap')?.classList.toggle('d-none', !mostrarDesgloseIgv);
+        document.getElementById('vntIgvWrapSummary')?.classList.toggle('d-none', !mostrarDesgloseIgv);
         if (colPrecioLabel) {
-            colPrecioLabel.textContent = modoIgv === 'INCLUYE_IGV'
-                ? `Precio unit. base c/IGV (${sim.trim()})`
-                : (modoIgv === 'MAS_IGV' ? `Valor unit. base s/IGV (${sim.trim()})` : `Precio unit. base (${sim.trim()})`);
+            colPrecioLabel.textContent = modoIgv === 'MAS_IGV'
+                ? `Valor unit. (${sim.trim()})`
+                : `Precio unit. (${sim.trim()})`;
         }
 
         let subtotalDoc = 0;
@@ -428,7 +761,9 @@ if (rootEl) {
         let haySinPeso = false;
         const rows = lineasBody?.querySelectorAll('tr[data-vnt-row]') ?? [];
 
-        rows.forEach((tr) => {
+        rows.forEach((tr, idx) => {
+            const numEl = tr.querySelector('[data-vnt-row-num]');
+            if (numEl) numEl.textContent = String(idx + 1);
             const und = obtenerOpcionUnidadActiva(tr);
             const abrev = tr.dataset.unidadBaseAbrev || 'und';
             const cant = Number(tr.querySelector('[data-vnt-field="cantidad"]')?.value || 0);
@@ -471,15 +806,13 @@ if (rootEl) {
 
             const cantBaseEl = tr.querySelector('[data-vnt-calc="cant_base"]');
             const totalLineaEl = tr.querySelector('[data-vnt-calc="total_linea"]');
-            const pesoLineaEl = tr.querySelector('[data-vnt-calc="peso_linea"]');
             if (cantBaseEl) {
-                cantBaseEl.textContent = cantBase > 0 ? `${formatQty(cantBase)} ${abrev}` : '—';
+                const mostrarEquiv = hasItem && Math.abs(factor - 1) > 0.0001 && cantBase > 0;
+                cantBaseEl.textContent = mostrarEquiv ? `= ${formatQty(cantBase)} ${abrev}` : '';
+                cantBaseEl.classList.toggle('d-none', !mostrarEquiv);
             }
             if (totalLineaEl) {
                 totalLineaEl.textContent = formatMontoMoneda(totalLinea);
-            }
-            if (pesoLineaEl) {
-                pesoLineaEl.textContent = pesoLineaKg > 0 ? `${pesoLineaKg.toFixed(2)} kg` : '0.00 kg';
             }
         });
 
@@ -498,41 +831,42 @@ if (rootEl) {
         const tr = document.createElement('tr');
         tr.dataset.vntRow = rowId;
         tr.dataset.pesoUnitKg = String(prefill?.peso_unitario_kg ?? 0);
+        tr.dataset.controlaLote = prefill?.controla_lote ? '1' : '0';
+        if (perms.bonificar) {
+            tr.classList.add('has-bonif');
+        }
         const colBonifHtml = perms.bonificar
-            ? `<td><input type="number" step="0.0001" min="0" class="form-control form-control-sm text-end erp-mono" data-vnt-field="cantidad_bonificada" value="${prefill?.cantidad_bonificada ?? '0'}" placeholder="0"></td>`
+            ? `<td data-vnt-col="bonif" data-label="Bonif."><input type="number" step="0.0001" min="0" class="form-control form-control-sm text-end erp-mono" data-vnt-field="cantidad_bonificada" value="${prefill?.cantidad_bonificada ?? '0'}" placeholder="0"></td>`
             : '';
 
         tr.innerHTML = `
-            <td>
+            <td data-vnt-col="num" class="text-center small erp-mono text-secondary" data-vnt-row-num></td>
+            <td data-vnt-col="item" data-label="Ítem">
                 <select class="form-select form-select-sm" id="${rowId}-item" data-vnt-field="item_id" aria-label="Ítem"></select>
             </td>
-            <td>
+            <td data-vnt-col="unidad" data-label="Unidad">
                 <select class="form-select form-select-sm" data-vnt-field="unidad_id" aria-label="Unidad" disabled>
                     <option value="">—</option>
                 </select>
+                <div class="small text-muted erp-mono mt-1 d-none" data-vnt-calc="cant_base"></div>
             </td>
-            <td>
-                <input type="number" step="0.0001" min="0.0001" class="form-control form-control-sm text-end erp-mono" data-vnt-field="cantidad" value="${prefill?.cantidad ?? '1'}" placeholder="0.0000">
+            <td data-vnt-col="cantidad" data-label="Cantidad">
+                <input type="number" step="0.0001" min="0.0001" class="form-control form-control-sm text-end erp-mono" data-vnt-field="cantidad" value="${prefill?.cantidad ?? '1'}" placeholder="0">
             </td>
             ${colBonifHtml}
-            <td class="text-end small erp-mono text-secondary" data-vnt-calc="cant_base">—</td>
-            <td>
-                <input type="number" step="0.0001" min="0" class="form-control form-control-sm text-end erp-mono" data-vnt-field="precio_unitario" value="${prefill?.precio_unitario_ingresado ?? '0'}" placeholder="0.0000">
-                <div class="d-flex flex-wrap align-items-center justify-content-between gap-1 mt-1">
-                    <span data-vnt-precio-badge></span>
-                    <span class="small text-warning-emphasis d-none" data-vnt-precio-warn title="Precio por debajo del costo referencial">⚠ Bajo costo</span>
-                </div>
+            <td data-vnt-col="precio" data-label="Precio unit.">
+                <input type="number" step="0.0001" min="0" class="form-control form-control-sm text-end erp-mono" data-vnt-field="precio_unitario" value="${prefill?.precio_unitario_ingresado ?? '0'}" placeholder="0.00">
+                <div class="small text-warning-emphasis mt-1 d-none" data-vnt-precio-warn title="Precio por debajo del costo referencial">⚠ Bajo costo</div>
                 <div class="form-check mt-1 d-none" data-vnt-precio-upd-wrap>
                     <input class="form-check-input" type="checkbox" id="${rowId}-upd-cli" data-vnt-field="actualizar_precio_cliente" value="1">
-                    <label class="form-check-label small text-muted" for="${rowId}-upd-cli">Actualizar precio habitual de este cliente</label>
+                    <label class="form-check-label small text-muted" for="${rowId}-upd-cli">Actualizar tarifa cliente</label>
                 </div>
             </td>
-            <td class="text-end small erp-mono fw-semibold" data-vnt-calc="total_linea">S/ 0.00</td>
-            <td class="text-end small erp-mono text-info-emphasis" data-vnt-calc="peso_linea">0.00 kg</td>
-            <td>
-                <input type="text" class="form-control form-control-sm erp-mono text-uppercase" data-vnt-field="lote_codigo" value="${escapeHtml(prefill?.lote_codigo ?? '')}" placeholder="Opcional" maxlength="50">
+            <td data-vnt-col="total" data-label="Total línea" class="text-end small erp-mono fw-semibold" data-vnt-calc="total_linea">S/ 0.00</td>
+            <td data-vnt-col="lote" data-label="Lote" class="d-none">
+                <input type="text" class="form-control form-control-sm erp-mono text-uppercase" data-vnt-field="lote_codigo" value="${escapeHtml(prefill?.lote_codigo ?? '')}" placeholder="Lote" maxlength="50">
             </td>
-            <td class="text-end">
+            <td data-vnt-col="remove" class="text-end">
                 <button type="button" class="btn btn-sm btn-outline-danger" data-vnt-remove title="Quitar línea" aria-label="Quitar línea">
                     ${renderIcon('eliminar')}
                 </button>
@@ -573,7 +907,9 @@ if (rootEl) {
                 if (!val || !opt) {
                     tr.dataset.unidadBaseAbrev = 'und';
                     tr.dataset.pesoUnitKg = '0';
+                    tr.dataset.controlaLote = '0';
                     poblarUnidadesLinea(tr, null);
+                    syncColumnaLote();
                     recalcularTotales();
                     refrescarSelectoresLineas();
                     return;
@@ -596,7 +932,9 @@ if (rootEl) {
                     itemSelect.clear(true);
                     tr.dataset.unidadBaseAbrev = 'und';
                     tr.dataset.pesoUnitKg = '0';
+                    tr.dataset.controlaLote = '0';
                     poblarUnidadesLinea(tr, null);
+                    syncColumnaLote();
                     recalcularTotales();
                     filaDuplicada.querySelector('[data-vnt-field="cantidad"]')?.focus();
                     return;
@@ -606,11 +944,14 @@ if (rootEl) {
                 tr.dataset.pesoUnitKg = String(opt.peso_unitario_kg ?? 0);
                 tr.dataset.costoRef = String(opt.costo_referencial ?? 0);
                 tr.dataset.precioRef = String(opt.precio_referencial ?? 0);
+                tr.dataset.controlaLote = opt.controla_lote ? '1' : '0';
+                tr.dataset.precioManual = '0';
                 poblarUnidadesLinea(tr, opt);
                 actualizarEstadoPrecioFila(tr, { forzarSugerido: true });
                 if (inpLote) {
                     inpLote.placeholder = opt.controla_lote ? 'Requerido' : 'Opcional';
                 }
+                syncColumnaLote();
                 recalcularTotales();
                 refrescarSelectoresLineas();
             },
@@ -626,7 +967,11 @@ if (rootEl) {
             inp.addEventListener('input', () => {
                 isDirty = true;
                 if (inp.dataset.vntField === 'precio_unitario') {
+                    tr.dataset.precioManual = '1';
                     actualizarEstadoPrecioFila(tr, { forzarSugerido: false });
+                } else if (inp.dataset.vntField === 'cantidad') {
+                    const forzarPorVolumen = tr.dataset.precioManual !== '1';
+                    actualizarEstadoPrecioFila(tr, { forzarSugerido: forzarPorVolumen });
                 }
                 recalcularTotales();
             });
@@ -639,6 +984,7 @@ if (rootEl) {
             isDirty = true;
             itemSelect?.destroy?.();
             tr.remove();
+            syncColumnaLote();
             recalcularTotales();
             refrescarSelectoresLineas();
         });
@@ -654,6 +1000,7 @@ if (rootEl) {
                     tr.dataset.pesoUnitKg = String(found.peso_unitario_kg ?? prefill.peso_unitario_kg ?? 0);
                     tr.dataset.costoRef = String(found.costo_referencial ?? 0);
                     tr.dataset.precioRef = String(found.precio_referencial ?? 0);
+                    tr.dataset.controlaLote = found.controla_lote ? '1' : '0';
                     poblarUnidadesLinea(tr, found, {
                         selectedItemUnidadId: prefill.item_unidad_id ?? null,
                         selectedUnidadId: prefill.unidad_id ?? null,
@@ -668,6 +1015,7 @@ if (rootEl) {
             }
         }
 
+        syncColumnaLote();
         recalcularTotales();
     }
 
@@ -676,6 +1024,7 @@ if (rootEl) {
             rowItemMeta.get(tr)?.destroy?.();
         });
         if (lineasBody) lineasBody.innerHTML = '';
+        syncColumnaLote();
     }
 
     function sincronizarExclusionesLineas() {
@@ -719,18 +1068,17 @@ if (rootEl) {
     function renderAcciones(v) {
         const btns = [
             `<button type="button" class="btn btn-outline-secondary" data-action="ver" data-id="${v.id}" title="Ver detalle">${renderIcon('ver')}</button>`,
+            `<a href="${baseUrl}/ventas/imprimir?id=${v.id}" target="_blank" rel="noopener" class="btn btn-outline-dark" title="${v.estado === 'CONFIRMADO' ? 'Imprimir Nota de Venta' : 'Imprimir Proforma / Cotización'}">${renderIcon('imprimir')}</a>`,
         ];
-        if (v.estado === 'CONFIRMADO' || v.estado === 'PROFORMA') {
-            btns.push(`<a href="${baseUrl}/ventas/imprimir?id=${v.id}" target="_blank" rel="noopener" class="btn btn-outline-dark" title="Imprimir">${renderIcon('imprimir')}</a>`);
-        }
 
         const menuItems = [];
-        if (v.estado === 'BORRADOR') {
+        if (v.estado === 'BORRADOR' || v.estado === 'PROFORMA') {
+            menuItems.push(`<li><a class="dropdown-item d-flex align-items-center gap-2" href="${baseUrl}/ventas/despacho?id=${v.id}" target="_blank" rel="noopener">${renderIcon('despacho')}Orden de Despacho (Pre-Despacho)</a></li>`);
             if (perms.editar) {
                 menuItems.push(`<li><button type="button" class="dropdown-item d-flex align-items-center gap-2" data-action="editar" data-id="${v.id}">${renderIcon('editar')}Editar borrador</button></li>`);
             }
             if (perms.confirmar) {
-                menuItems.push(`<li><button type="button" class="dropdown-item d-flex align-items-center gap-2 text-success" data-action="confirmar" data-id="${v.id}">${renderIcon('confirmar')}Confirmar Venta</button></li>`);
+                menuItems.push(`<li><button type="button" class="dropdown-item d-flex align-items-center gap-2 text-success fw-semibold" data-action="confirmar" data-id="${v.id}">${renderIcon('confirmar')}Confirmar Venta</button></li>`);
             }
             if (perms.adjuntos_ver) {
                 menuItems.push(`<li><button type="button" class="dropdown-item d-flex align-items-center gap-2" data-action="adjuntos" data-id="${v.id}">${renderIcon('adjunto')}Adjuntos / Evidencias</button></li>`);
@@ -738,18 +1086,6 @@ if (rootEl) {
             if (perms.eliminar) {
                 menuItems.push(`<li><hr class="dropdown-divider"></li>`);
                 menuItems.push(`<li><button type="button" class="dropdown-item d-flex align-items-center gap-2 text-danger" data-action="eliminar" data-id="${v.id}">${renderIcon('eliminar')}Eliminar borrador</button></li>`);
-            }
-        } else if (v.estado === 'PROFORMA') {
-            if (perms.editar) {
-                menuItems.push(`<li><button type="button" class="dropdown-item d-flex align-items-center gap-2" data-action="editar" data-id="${v.id}">${renderIcon('editar')}Editar / Renovar</button></li>`);
-            }
-            if (perms.proformas) {
-                menuItems.push(`<li><button type="button" class="dropdown-item d-flex align-items-center gap-2 text-success fw-semibold" data-action="convertir" data-id="${v.id}">${renderIcon('confirmar')}Convertir a Venta</button></li>`);
-                menuItems.push(`<li><button type="button" class="dropdown-item d-flex align-items-center gap-2 text-warning-emphasis" data-action="rechazar" data-id="${v.id}">${renderIcon('cancelar')}Anular / Rechazar</button></li>`);
-            }
-            if (perms.eliminar) {
-                menuItems.push(`<li><hr class="dropdown-divider"></li>`);
-                menuItems.push(`<li><button type="button" class="dropdown-item d-flex align-items-center gap-2 text-danger" data-action="eliminar" data-id="${v.id}">${renderIcon('eliminar')}Eliminar</button></li>`);
             }
         } else if (v.estado === 'CONFIRMADO') {
             if (perms.adjuntos_ver) {
@@ -789,7 +1125,7 @@ if (rootEl) {
             : '';
         const almTxt = v.almacen_codigo
             ? `<div class="small fw-semibold erp-mono">${escapeHtml(v.almacen_codigo)}</div><div class="small text-secondary erp-mono">${escapeHtml(v.kardex_codigo || 'Pendiente Kardex')}</div>`
-            : '<span class="small text-secondary">Solo servicios</span>';
+            : '<span class="small text-secondary">Pend. despacho</span>';
 
         return `
             <tr>
@@ -833,7 +1169,6 @@ if (rootEl) {
             { name: 'tercero_id', element: filterCliente },
             { name: 'fecha_desde', element: filterDesde },
             { name: 'fecha_hasta', element: filterHasta },
-            { name: 'tipo_doc', getValue: () => document.querySelector('input[name="ventasQuickTipo"]:checked')?.value || '' },
         ],
         emptyTitle: 'Sin ventas registradas',
         emptyMessage: 'No hay ventas registradas para los filtros actuales.',
@@ -849,14 +1184,8 @@ if (rootEl) {
         renderRow,
     });
 
-    document.querySelectorAll('input[name="ventasQuickTipo"]').forEach((r) => {
-        r.addEventListener('change', () => tableCtrl.reload());
-    });
-
     btnLimpiar?.addEventListener('click', () => {
         clienteFilterSelect?.clear(true);
-        const rTodas = document.getElementById('vntQuickTodas');
-        if (rTodas) rTodas.checked = true;
     });
 
     async function abrirNuevaVenta() {
@@ -864,13 +1193,20 @@ if (rootEl) {
         form?.reset();
         limpiarLineas();
         clienteModalSelect?.clear(true);
+        prospectoLookupCache = null;
+        if (inputProspectoDatosJson) inputProspectoDatosJson.value = '';
+        if (chkProspecto) chkProspecto.checked = false;
+        syncProspectoUi();
         document.getElementById('vnt_id').value = '';
         document.getElementById('vnt_fecha_emision').value = hoyIso();
-        if (inputVigencia) inputVigencia.value = '';
         document.getElementById('vnt_tipo_comprobante').value = 'NOTA_VENTA';
         if (selectMoneda) selectMoneda.value = 'PEN';
+        if (selectModoIgv) selectModoIgv.value = 'EXONERADO';
+        syncProspectoDocInput();
         await actualizarEstadoTipoCambio();
-        setEstadoObjetivo('BORRADOR');
+        await cargarListaDefault();
+        if (modalTitleText) modalTitleText.textContent = 'Nueva Venta (Borrador)';
+        if (btnGuardarText) btnGuardarText.textContent = 'Guardar borrador';
         ventaIaCtrl.setVisible(true);
         ventaIaCtrl.reset();
         await agregarFilaLinea();
@@ -935,20 +1271,23 @@ if (rootEl) {
             });
         });
 
-        const estadoObj = obtenerEstadoObjetivo();
+        const esProspecto = Boolean(chkProspecto?.checked);
         const payload = {
             id,
-            tercero_id: Number(selectCliente?.value || 0),
-            almacen_origen_id: document.getElementById('vnt_almacen_origen_id')?.value || null,
+            es_prospecto: esProspecto,
+            tercero_id: esProspecto ? null : Number(selectCliente?.value || 0),
+            prospecto_tipo_doc: esProspecto ? (selectProspectoTipoDoc?.value || '') : '',
+            prospecto_documento: esProspecto ? (inputProspectoDoc?.value?.trim() || '') : '',
+            prospecto_nombre: esProspecto ? (inputProspectoNombre?.value?.trim() || '') : '',
+            prospecto_datos_json: esProspecto ? (inputProspectoDatosJson?.value || '') : '',
             fecha_emision: document.getElementById('vnt_fecha_emision')?.value || '',
-            fecha_vencimiento: estadoObj === 'PROFORMA' ? (inputVigencia?.value || '') : '',
             tipo_comprobante: document.getElementById('vnt_tipo_comprobante')?.value || 'NOTA_VENTA',
             condicion_pago: 'CONTADO',
             marcar_pagado: false,
-            estado_objetivo: estadoObj,
+            estado_objetivo: 'BORRADOR',
             moneda: selectMoneda?.value || 'PEN',
             tipo_cambio_snapshot: selectMoneda?.value === 'USD' ? (inputTc?.value || '1') : '1',
-            modo_igv: selectModoIgv?.value || 'INCLUYE_IGV',
+            modo_igv: selectModoIgv?.value || 'EXONERADO',
             observaciones: document.getElementById('vnt_observaciones')?.value || '',
             lineas,
         };
@@ -1088,18 +1427,27 @@ if (rootEl) {
             const dets = res.data.detalles ?? [];
 
             document.getElementById('vnt_id').value = String(v.id);
-            document.getElementById('vnt_almacen_origen_id').value = v.almacen_origen_id ? String(v.almacen_origen_id) : '';
             document.getElementById('vnt_fecha_emision').value = v.fecha_emision || hoyIso();
-            if (inputVigencia) inputVigencia.value = v.fecha_vencimiento || '';
             document.getElementById('vnt_tipo_comprobante').value = v.tipo_comprobante || 'NOTA_VENTA';
             if (selectMoneda) selectMoneda.value = v.moneda || 'PEN';
             if (inputTc) inputTc.value = String(v.tipo_cambio_snapshot || 1);
             await actualizarEstadoTipoCambio();
-            setEstadoObjetivo(v.estado === 'PROFORMA' ? 'PROFORMA' : 'BORRADOR');
+            await cargarListaDefault();
             document.getElementById('vnt_modo_igv').value = v.modo_igv || 'INCLUYE_IGV';
             document.getElementById('vnt_observaciones').value = v.observaciones || '';
 
-            if (clienteModalSelect && v.tercero_id) {
+            const esProspecto = !v.tercero_id;
+            if (chkProspecto) chkProspecto.checked = esProspecto;
+            syncProspectoUi();
+            if (esProspecto) {
+                if (selectProspectoTipoDoc) selectProspectoTipoDoc.value = v.prospecto_tipo_doc || 'DNI';
+                if (inputProspectoDoc) inputProspectoDoc.value = v.prospecto_documento || '';
+                if (inputProspectoNombre) inputProspectoNombre.value = v.prospecto_nombre || v.cliente_nombre || '';
+                prospectoLookupCache = (v.prospecto_datos_json && typeof v.prospecto_datos_json === 'object') ? v.prospecto_datos_json : null;
+                if (inputProspectoDatosJson) {
+                    inputProspectoDatosJson.value = prospectoLookupCache ? JSON.stringify(prospectoLookupCache) : '';
+                }
+            } else if (clienteModalSelect && v.tercero_id) {
                 await cargarPreciosCliente(Number(v.tercero_id));
                 const cliOpt = {
                     value: String(v.tercero_id),
@@ -1111,9 +1459,7 @@ if (rootEl) {
             }
 
             if (modalTitleText) {
-                modalTitleText.textContent = v.estado === 'PROFORMA'
-                    ? `Editar / Renovar Proforma — ${v.codigo_venta}`
-                    : `Editar Borrador — ${v.codigo_venta}`;
+                modalTitleText.textContent = `Editar Borrador — ${v.codigo_venta}`;
             }
             if (dets.length) {
                 for (const d of dets) {
@@ -1153,115 +1499,12 @@ if (rootEl) {
             return;
         }
 
-        if (action === 'convertir') {
-            try {
-                const preRes = await apiFetch(`${baseUrl}/ventas/prevalidar-proforma?id=${id}`, { method: 'GET' });
-                if (!preRes.success) {
-                    await mostrarAlerta({ titulo: 'No se pudo validar', texto: preRes.message || 'Error al validar proforma.', icono: 'warning' });
-                    return;
-                }
-                const info = preRes.data || {};
-                const sinStock = Array.isArray(info.sin_stock) ? info.sin_stock : [];
-                if (sinStock.length > 0) {
-                    await mostrarAlerta({
-                        titulo: 'Stock insuficiente para convertir',
-                        texto: sinStock.join('\n'),
-                        icono: 'warning',
-                    });
-                    return;
-                }
-
-                const cambios = Array.isArray(info.cambios_precio) ? info.cambios_precio : [];
-                const esVencida = Boolean(info.proforma_vencida);
-                let modoPrecio = 'MANTENER';
-
-                if (esVencida && cambios.length > 0 && window.Swal) {
-                    const listaHtml = cambios.map((c) => `<li><strong>${escapeHtml(c.sku)}</strong>: ${Number(c.precio_cotizado).toFixed(2)} → ${Number(c.precio_actual).toFixed(2)}</li>`).join('');
-                    const sw = await window.Swal.fire({
-                        icon: 'warning',
-                        title: `Proforma ${item.codigo_venta} vencida con cambios de precio`,
-                        html: `<p class="small text-start mb-2">Los siguientes ítems variaron respecto a la tarifa vigente:</p><ul class="small text-start mb-0">${listaHtml}</ul>`,
-                        showCancelButton: true,
-                        showDenyButton: true,
-                        confirmButtonText: 'Actualizar a precios actuales',
-                        denyButtonText: 'Mantener precio anterior',
-                        cancelButtonText: 'Cancelar',
-                    });
-                    if (sw.isDismissed) return;
-                    modoPrecio = sw.isConfirmed ? 'ACTUALIZAR' : 'MANTENER';
-                } else {
-                    const avisoPrecio = cambios.length > 0
-                        ? ' Nota: algunos precios de catálogo variaron, pero se respetará el precio cotizado por estar vigente.'
-                        : '';
-                    const ok = await confirmarAccion({
-                        titulo: `Convertir Proforma ${item.codigo_venta} a Venta`,
-                        texto: `Al convertirla se descontará el stock en Kardex y se generará la Nota de Venta.${avisoPrecio} ¿Continuar?`,
-                        textoConfirmar: 'Convertir a Venta',
-                        icono: 'question',
-                    });
-                    if (!ok) return;
-                }
-
-                const res = await apiFetch(`${baseUrl}/ventas/convertir-proforma`, {
-                    method: 'POST',
-                    bodyJson: { id, modo_precio: modoPrecio },
-                });
-                if (!res.success) {
-                    await mostrarAlerta({ titulo: 'No se pudo convertir', texto: res.message || 'Verifica la vigencia y el stock disponible.', icono: 'warning' });
-                    return;
-                }
-                mostrarToast({ mensaje: res.message || 'Proforma convertida a venta.', tipo: 'exito' });
-                tableCtrl.reload();
-            } catch (err) {
-                await mostrarAlerta({ titulo: 'Error', texto: err.message || 'Error al convertir proforma.', icono: 'error' });
-            }
-            return;
-        }
-
-        if (action === 'rechazar') {
-            const ok = await confirmarAccion({
-                titulo: `Rechazar Proforma ${item.codigo_venta}`,
-                texto: 'La proforma quedará marcada como RECHAZADA sin afectar inventario.',
-                textoConfirmar: 'Marcar rechazada',
-                icono: 'warning',
-                peligro: true,
-            });
-            if (!ok) return;
-
-            try {
-                const res = await apiFetch(`${baseUrl}/ventas/rechazar-proforma`, { method: 'POST', bodyJson: { id } });
-                if (!res.success) {
-                    await mostrarAlerta({ titulo: 'No se pudo rechazar', texto: res.message || 'Error al rechazar proforma.', icono: 'warning' });
-                    return;
-                }
-                mostrarToast({ mensaje: res.message || 'Proforma rechazada.', tipo: 'exito' });
-                tableCtrl.reload();
-            } catch (err) {
-                await mostrarAlerta({ titulo: 'Error', texto: err.message || 'Error al rechazar proforma.', icono: 'error' });
-            }
-            return;
-        }
-
         if (action === 'confirmar') {
-            const ok = await confirmarAccion({
-                titulo: `Confirmar ${item.codigo_venta}`,
-                texto: 'Al confirmar, la venta quedará inmutable y generará la salida automática de stock en Kardex. ¿Deseas continuar?',
-                textoConfirmar: 'Confirmar y emitir salida',
-                icono: 'question',
-            });
-            if (!ok) return;
-
-            try {
-                const res = await apiFetch(`${baseUrl}/ventas/confirmar`, { method: 'POST', bodyJson: { id } });
-                if (!res.success) {
-                    await mostrarAlerta({ titulo: 'No se pudo confirmar', texto: res.message || 'Verifica el stock disponible en el almacén.', icono: 'warning' });
-                    return;
-                }
-                mostrarToast({ mensaje: res.message || 'Venta confirmada.', tipo: 'exito' });
-                tableCtrl.reload();
-            } catch (err) {
-                await mostrarAlerta({ titulo: 'Error', texto: err.message || 'No se pudo confirmar la venta.', icono: 'error' });
+            if (!item.tercero_id) {
+                abrirModalClienteProspecto(item);
+                return;
             }
+            await ejecutarConfirmacionVenta(item);
             return;
         }
 
@@ -1338,9 +1581,80 @@ if (rootEl) {
         window.location.href = `${baseUrl}/ventas/excel${qs ? `?${qs}` : ''}`;
     });
 
-    radioDocVenta?.addEventListener('change', syncModoDocumento);
-    radioDocProforma?.addEventListener('change', syncModoDocumento);
-    syncModoDocumento();
+    chkProspecto?.addEventListener('change', () => {
+        isDirty = true;
+        syncProspectoUi();
+        syncProspectoDocInput();
+    });
+    selectProspectoTipoDoc?.addEventListener('change', syncProspectoDocInput);
+    inputProspectoDoc?.addEventListener('input', () => {
+        const tipoDoc = selectProspectoTipoDoc?.value || 'DNI';
+        if (tipoDoc === 'DNI' || tipoDoc === 'RUC') {
+            const maxLen = tipoDoc === 'DNI' ? 8 : 11;
+            const clean = inputProspectoDoc.value.replace(/\D+/g, '').slice(0, maxLen);
+            if (inputProspectoDoc.value !== clean) inputProspectoDoc.value = clean;
+        }
+    });
+    btnBuscarProspectoDoc?.addEventListener('click', () => {
+        void buscarDocumentoProspecto();
+    });
+    cpTipoDoc?.addEventListener('change', syncTipoPersonaCp);
+    cpNumDoc?.addEventListener('input', syncTipoPersonaCp);
+    formCp?.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        formCp.querySelectorAll('.is-invalid').forEach((el) => el.classList.remove('is-invalid'));
+        formCp.querySelectorAll('[data-error-for]').forEach((el) => { el.textContent = ''; });
+
+        const tipoDoc = cpTipoDoc?.value || 'DNI';
+        const numDoc = (cpNumDoc?.value || '').trim();
+        const esJuridica = tipoDoc === 'RUC' && numDoc.startsWith('20');
+        const payload = {
+            tipo_documento: tipoDoc,
+            numero_documento: numDoc,
+            tipo_persona: esJuridica ? 'JURIDICA' : 'NATURAL',
+            razon_social: esJuridica ? (cpRazonSocial?.value?.trim() || '') : '',
+            nombres: esJuridica ? '' : (cpNombres?.value?.trim() || ''),
+            apellido_paterno: esJuridica ? '' : (cpApePat?.value?.trim() || ''),
+            apellido_materno: esJuridica ? '' : (cpApeMat?.value?.trim() || ''),
+            telefono: cpTelefono?.value?.trim() || '',
+            correo: cpCorreo?.value?.trim() || '',
+            direccion: cpDireccion?.value?.trim() || '',
+            estado_sunat: cpEstadoSunat?.value?.trim() || '',
+            condicion_sunat: cpCondicionSunat?.value?.trim() || '',
+            origen_datos: prospectoLookupCache ? (tipoDoc === 'RUC' ? 'API_RUC' : 'API_DNI') : 'MANUAL',
+            roles: ['CLIENTE'],
+        };
+
+        if (btnGuardarCp) btnGuardarCp.disabled = true;
+        try {
+            const res = await apiFetch(`${baseUrl}/directorio/terceros/crear`, {
+                method: 'POST',
+                bodyJson: payload,
+            });
+            if (!res.ok) {
+                if (res.errors && typeof res.errors === 'object') {
+                    Object.entries(res.errors).forEach(([k, msg]) => {
+                        const fb = formCp.querySelector(`[data-error-for="${k}"]`);
+                        if (fb) fb.textContent = String(msg);
+                    });
+                }
+                mostrarToast({ mensaje: res.message || 'No se pudo registrar el cliente.', tipo: 'error' });
+                return;
+            }
+            const nuevoId = Number(res.data?.id || res.data?.tercero?.id || 0);
+            const itemPend = pendienteConfirmarItem;
+            pendienteConfirmarItem = null;
+            modalCp?.hide();
+            mostrarToast({ mensaje: 'Cliente registrado en Terceros. Continuando confirmación...', tipo: 'exito' });
+            if (itemPend && nuevoId > 0) {
+                await ejecutarConfirmacionVenta(itemPend, nuevoId);
+            }
+        } catch {
+            mostrarToast({ mensaje: 'Error de conexión al registrar el cliente.', tipo: 'error' });
+        } finally {
+            if (btnGuardarCp) btnGuardarCp.disabled = false;
+        }
+    });
 
     tableCtrl.load();
 }

@@ -115,17 +115,6 @@ $permisosUi = [
     <div class="erp-table-card">
         <div class="erp-table-toolbar">
             <div class="erp-alm-filters">
-                <div class="btn-group btn-group-sm" role="group" aria-label="Filtro rápido de documentos" id="ventasQuickTipoGroup">
-                    <input type="radio" class="btn-check" name="ventasQuickTipo" id="vntQuickTodas" value="" checked>
-                    <label class="btn btn-outline-primary" for="vntQuickTodas">Todas</label>
-
-                    <input type="radio" class="btn-check" name="ventasQuickTipo" id="vntQuickVentas" value="VENTAS">
-                    <label class="btn btn-outline-primary" for="vntQuickVentas">Ventas</label>
-
-                    <input type="radio" class="btn-check" name="ventasQuickTipo" id="vntQuickProformas" value="PROFORMAS">
-                    <label class="btn btn-outline-primary" for="vntQuickProformas">Proformas</label>
-                </div>
-
                 <div class="input-group input-group-sm erp-alm-search">
                     <span class="input-group-text bg-white text-secondary">
                         <i class="<?= htmlspecialchars($icons['buscar'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
@@ -144,10 +133,8 @@ $permisosUi = [
                 <select class="form-select form-select-sm w-auto" id="ventasFilterEstado" aria-label="Estado">
                     <option value="">Todos los estados</option>
                     <option value="BORRADOR">Borradores</option>
-                    <option value="PROFORMA">Proformas</option>
                     <option value="CONFIRMADO">Confirmadas</option>
                     <option value="ANULADO">Anuladas</option>
-                    <option value="RECHAZADA">Rechazadas</option>
                 </select>
 
                 <input type="date" class="form-control form-control-sm w-auto" id="ventasFilterDesde" aria-label="Fecha desde" title="Desde">

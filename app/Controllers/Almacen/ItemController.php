@@ -43,6 +43,7 @@ class ItemController
             'q'                => (string) ($_GET['q'] ?? ''),
             'tipo_item'        => (string) ($_GET['tipo_item'] ?? ''),
             'categoria_id'     => (int) ($_GET['categoria_id'] ?? 0),
+            'comportamiento'   => (string) ($_GET['comportamiento'] ?? ''),
             'estado'           => (string) ($_GET['estado'] ?? ''),
             'solo_retornables' => filter_var($_GET['solo_retornables'] ?? false, FILTER_VALIDATE_BOOLEAN),
         ];

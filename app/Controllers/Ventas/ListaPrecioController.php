@@ -107,9 +107,12 @@ class ListaPrecioController
         $listaId = (int) ($input['lista_precio_id'] ?? 0);
         $itemId = (int) ($input['item_id'] ?? 0);
         $precio = (float) ($input['precio_unitario'] ?? 0);
+        $cantMin = isset($input['cantidad_minima']) && is_numeric($input['cantidad_minima'])
+            ? (float) $input['cantidad_minima']
+            : 1.0;
 
         try {
-            $res = (new ListaPrecioService())->guardarItem($empresaId, $listaId, $itemId, $precio, $usuarioId);
+            $res = (new ListaPrecioService())->guardarItem($empresaId, $listaId, $itemId, $precio, $usuarioId, $cantMin);
             Response::json($res['ok'], $res['message'], $res['data'], [], null, $res['ok'] ? 200 : 422);
         } catch (Throwable $e) {
             Response::json(false, 'No se pudo guardar el precio en la lista.', [], [], null, 500);
@@ -122,12 +125,56 @@ class ListaPrecioController
         $input = $this->obtenerPayload();
         $listaId = (int) ($input['lista_precio_id'] ?? 0);
         $itemId = (int) ($input['item_id'] ?? 0);
+        $tramoId = isset($input['id']) && (int) $input['id'] > 0 ? (int) $input['id'] : null;
+        $cantMin = isset($input['cantidad_minima']) && is_numeric($input['cantidad_minima'])
+            ? number_format((float) $input['cantidad_minima'], 4, '.', '')
+            : null;
 
         try {
-            $res = (new ListaPrecioService())->eliminarItem($empresaId, $listaId, $itemId);
+            $res = (new ListaPrecioService())->eliminarItem($empresaId, $listaId, $itemId, $tramoId, $cantMin);
             Response::json($res['ok'], $res['message'], $res['data'], [], null, 200);
         } catch (Throwable $e) {
             Response::json(false, 'No se pudo retirar el ítem de la lista.', [], [], null, 500);
+        }
+    }
+
+    public function historial(): void
+    {
+        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+        $origen = strtoupper(trim((string) ($_GET['origen'] ?? 'LISTA'))) === 'CLIENTE' ? 'CLIENTE' : 'LISTA';
+        $itemId = (int) ($_GET['item_id'] ?? 0);
+        $listaId = (int) ($_GET['lista_precio_id'] ?? 0);
+        $terceroId = (int) ($_GET['tercero_id'] ?? 0);
+
+        if ($itemId <= 0) {
+            Response::json(false, 'Ítem inválido para consultar historial.', [], [], null, 422);
+        }
+
+        try {
+            $items = (new ListaPrecioService())->obtenerHistorial(
+                $empresaId,
+                $origen,
+                $itemId,
+                $listaId > 0 ? $listaId : null,
+                $terceroId > 0 ? $terceroId : null
+            );
+            Response::json(true, 'Historial de precios obtenido.', ['items' => $items]);
+        } catch (Throwable $e) {
+            $this->logError('Error al obtener historial de precios: ' . $e->getMessage());
+            Response::json(false, 'No se pudo obtener el historial de precios.', [], [], null, 500);
+        }
+    }
+
+    public function listaDefault(): void
+    {
+        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+
+        try {
+            $data = (new ListaPrecioService())->obtenerListaDefault($empresaId);
+            Response::json(true, 'Lista de precios por defecto obtenida.', $data);
+        } catch (Throwable $e) {
+            $this->logError('Error al obtener lista default: ' . $e->getMessage());
+            Response::json(false, 'No se pudo obtener la lista de precios por defecto.', [], [], null, 500);
         }
     }
 

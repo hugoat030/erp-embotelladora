@@ -71,6 +71,14 @@ return [
             'handler'    => [ListaPrecioController::class, 'listarExcepciones'],
             'middleware' => $guardGet('ventas.listas_precios.ver'),
         ],
+        '/ventas/listas-precios/historial' => [
+            'handler'    => [ListaPrecioController::class, 'historial'],
+            'middleware' => $guardGet('ventas.listas_precios.ver'),
+        ],
+        '/ventas/listas-precios/default' => [
+            'handler'    => [ListaPrecioController::class, 'listaDefault'],
+            'middleware' => $guardGet('ventas.ordenes.ver'),
+        ],
     ],
     'POST' => [
         '/ventas/crear' => [

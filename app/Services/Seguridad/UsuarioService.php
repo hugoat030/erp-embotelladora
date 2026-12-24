@@ -371,7 +371,9 @@ class UsuarioService
 
         $cargoPrincipalId = $cargoIdsValidos[0] ?? 0;
 
-        $accesoTodos = !empty($data['acceso_todos_almacenes']);
+        $accesoTodos = array_key_exists('acceso_todos_almacenes', $data)
+            ? (bool) $data['acceso_todos_almacenes']
+            : true;
         $almacenIdsValidos = $accesoTodos
             ? []
             : $this->almacenRepository->filtrarIdsValidosEmpresa($empresaId, (array) ($data['almacen_ids'] ?? []));
@@ -478,6 +480,7 @@ class UsuarioService
                     'empresa_nombre'   => (string) ($branding['nombre_comercial'] ?? 'ERP Embotelladora'),
                     'nombre_completo'  => $nombreCompleto,
                     'usuario'          => (string) $data['usuario'],
+                    'documento_tipo'   => $docTipo,
                     'correo'           => $correoTercero,
                     'celular'          => $telefonoTercero,
                     'roles_detalle'    => implode(', ', $cargoNombres),
@@ -558,7 +561,9 @@ class UsuarioService
             }
         }
 
-        $accesoTodos = !empty($data['acceso_todos_almacenes']);
+        $accesoTodos = array_key_exists('acceso_todos_almacenes', $data)
+            ? (bool) $data['acceso_todos_almacenes']
+            : true;
         $almacenIdsValidos = $accesoTodos
             ? []
             : $this->almacenRepository->filtrarIdsValidosEmpresa($empresaId, (array) ($data['almacen_ids'] ?? []));
@@ -892,6 +897,7 @@ class UsuarioService
                     'empresa_nombre'   => (string) ($branding['nombre_comercial'] ?? 'ERP Embotelladora'),
                     'nombre_completo'  => $nombreCompleto,
                     'usuario'          => (string) $usuario['usuario'],
+                    'documento_tipo'   => $usuario['documento_tipo'] !== null ? (string) $usuario['documento_tipo'] : '',
                     'correo'           => $usuario['correo'] !== null ? (string) $usuario['correo'] : '',
                     'celular'          => $usuario['celular'] !== null ? (string) $usuario['celular'] : '',
                     'roles_detalle'    => $contextoRoles['roles_detalle'],

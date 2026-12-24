@@ -123,24 +123,6 @@ class TerceroService
             }
         }
 
-        // Proteger coherencia con Seguridad -> Usuarios: no retirar el rol EMPLEADO mientras tenga usuario ACTIVO
-        $rolesAnteriores = $this->extraerRolesActivos($actual['roles_detalle'] ?? []);
-        if (in_array('EMPLEADO', $rolesAnteriores, true) && !in_array('EMPLEADO', $data['roles'], true)) {
-            $usuarioActivo = $this->repository->buscarUsuarioActivoVinculado($id, $empresaId);
-            if ($usuarioActivo !== null) {
-                $msg = sprintf(
-                    'No puedes desactivar el rol Empleado porque este tercero tiene la cuenta de usuario "%s" activa. Desactívala primero en Seguridad → Usuarios.',
-                    $usuarioActivo['usuario']
-                );
-                return [
-                    'ok'      => false,
-                    'message' => $msg,
-                    'errors'  => ['roles' => $msg],
-                    'data'    => [],
-                ];
-            }
-        }
-
         $duplicado = $this->repository->buscarPorDocumento(
             $empresaId,
             (string) $data['tipo_documento'],
@@ -382,7 +364,25 @@ class TerceroService
             'ok'      => true,
             'message' => 'Datos del tercero actualizados correctamente.',
             'errors'  => [],
-            'data'    => ['id' => $id],
+            'data'    => [
+                'id'      => $id,
+                'tercero' => [
+                    'id'                => $id,
+                    'tipo_persona'      => (string) $data['tipo_persona'],
+                    'tipo_documento'    => (string) $data['tipo_documento'],
+                    'numero_documento'  => (string) $data['numero_documento'],
+                    'nombres'           => (string) ($data['nombres'] ?? ''),
+                    'apellido_paterno'  => (string) ($data['apellido_paterno'] ?? ''),
+                    'apellido_materno'  => (string) ($data['apellido_materno'] ?? ''),
+                    'nombre_completo'   => (string) $data['nombre_completo'],
+                    'correo'            => (string) ($data['correo'] ?? ''),
+                    'telefono'          => (string) ($data['telefono'] ?? ''),
+                    'origen_datos'      => (string) $data['origen_datos'],
+                    'roles'             => $data['roles'],
+                    'estado'            => (string) $actual['estado'],
+                    'referencias_total' => $refs['total'],
+                ],
+            ],
         ];
     }
 
@@ -578,6 +578,7 @@ class TerceroService
             'id'                     => $id,
             'sucursal_id'            => $row['sucursal_id'] !== null ? (int) $row['sucursal_id'] : null,
             'sucursal_nombre'        => (string) ($row['sucursal_nombre'] ?? ''),
+            'lista_precio_id'        => isset($row['lista_precio_id']) ? (int) $row['lista_precio_id'] : null,
             'tipo_persona'           => (string) $row['tipo_persona'],
             'tipo_documento'         => (string) $row['tipo_documento'],
             'codigo_doc_sunat'       => (string) $row['codigo_doc_sunat'],

@@ -65,6 +65,7 @@ class ListaPrecioService
         $codigo = TextNormalizer::upper($data['codigo'] ?? '');
         $nombre = TextNormalizer::upper($data['nombre'] ?? '');
         $desc = trim((string) ($data['descripcion'] ?? ''));
+        $esDefault = !empty($data['es_default']);
         $errors = [];
 
         if ($codigo === '' || mb_strlen($codigo) > 30) {
@@ -97,25 +98,51 @@ class ListaPrecioService
                     'data'    => [],
                 ];
             }
-            $this->repository->actualizar($id, $empresaId, [
-                'codigo'      => $codigo,
-                'nombre'      => $nombre,
-                'descripcion' => $desc !== '' ? $desc : null,
-                'updated_by'  => $usuarioId,
-            ]);
-            $this->auditLogger->registrar('EDITAR_LISTA_PRECIO', 'listas_precios', $id, $actual, ['codigo' => $codigo, 'nombre' => $nombre], $usuarioId, $empresaId);
+            $this->pdo->beginTransaction();
+            try {
+                if ($esDefault) {
+                    $this->repository->desmarcarDefaultEmpresa($empresaId, $id);
+                }
+                $this->repository->actualizar($id, $empresaId, [
+                    'codigo'      => $codigo,
+                    'nombre'      => $nombre,
+                    'descripcion' => $desc !== '' ? $desc : null,
+                    'es_default'  => $esDefault,
+                    'updated_by'  => $usuarioId,
+                ]);
+                $this->pdo->commit();
+            } catch (\Throwable $e) {
+                if ($this->pdo->inTransaction()) {
+                    $this->pdo->rollBack();
+                }
+                throw $e;
+            }
+            $this->auditLogger->registrar('EDITAR_LISTA_PRECIO', 'listas_precios', $id, $actual, ['codigo' => $codigo, 'nombre' => $nombre, 'es_default' => $esDefault], $usuarioId, $empresaId);
 
             return ['ok' => true, 'message' => 'Lista de precios actualizada correctamente.', 'errors' => [], 'data' => ['id' => $id]];
         }
 
-        $nuevoId = $this->repository->crear([
-            'empresa_id'  => $empresaId,
-            'codigo'      => $codigo,
-            'nombre'      => $nombre,
-            'descripcion' => $desc !== '' ? $desc : null,
-            'created_by'  => $usuarioId,
-        ]);
-        $this->auditLogger->registrar('CREAR_LISTA_PRECIO', 'listas_precios', $nuevoId, null, ['codigo' => $codigo, 'nombre' => $nombre], $usuarioId, $empresaId);
+        $this->pdo->beginTransaction();
+        try {
+            if ($esDefault) {
+                $this->repository->desmarcarDefaultEmpresa($empresaId);
+            }
+            $nuevoId = $this->repository->crear([
+                'empresa_id'  => $empresaId,
+                'codigo'      => $codigo,
+                'nombre'      => $nombre,
+                'descripcion' => $desc !== '' ? $desc : null,
+                'es_default'  => $esDefault,
+                'created_by'  => $usuarioId,
+            ]);
+            $this->pdo->commit();
+        } catch (\Throwable $e) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $e;
+        }
+        $this->auditLogger->registrar('CREAR_LISTA_PRECIO', 'listas_precios', $nuevoId, null, ['codigo' => $codigo, 'nombre' => $nombre, 'es_default' => $esDefault], $usuarioId, $empresaId);
 
         return ['ok' => true, 'message' => 'Lista de precios creada correctamente.', 'errors' => [], 'data' => ['id' => $nuevoId]];
     }
@@ -160,16 +187,71 @@ class ListaPrecioService
     /**
      * @return array{ok: bool, message: string, data: array<string, mixed>}
      */
-    public function guardarItem(int $empresaId, int $listaId, int $itemId, float $precio, int $usuarioId): array
-    {
-        if ($listaId <= 0 || $itemId <= 0 || $precio <= 0) {
-            return ['ok' => false, 'message' => 'Selecciona un ítem vendible e ingresa un precio mayor a 0.', 'data' => []];
+    public function guardarItem(
+        int $empresaId,
+        int $listaId,
+        int $itemId,
+        float $precio,
+        int $usuarioId,
+        float $cantidadMinima = 1.0
+    ): array {
+        if ($listaId <= 0 || $itemId <= 0 || $precio <= 0 || $cantidadMinima < 0.0001) {
+            return ['ok' => false, 'message' => 'Selecciona un ítem vendible, una cantidad mínima válida (> 0) y un precio mayor a 0.', 'data' => []];
         }
         $lista = $this->repository->buscarPorId($listaId, $empresaId);
         if ($lista === null) {
             return ['ok' => false, 'message' => 'La lista de precios no existe.', 'data' => []];
         }
-        $this->repository->guardarItemPrecio($empresaId, $listaId, $itemId, number_format($precio, 4, '.', ''), $usuarioId);
+
+        // Regla de coherencia de precios por volumen: a mayor volumen el precio no debe ser más caro.
+        $tramosExistentes = $this->repository->listarItems($listaId, $empresaId);
+        foreach ($tramosExistentes as $tramo) {
+            if ((int) ($tramo['item_id'] ?? 0) !== $itemId) {
+                continue;
+            }
+            $cantOtra = (float) ($tramo['cantidad_minima'] ?? 1);
+            $precioOtro = (float) ($tramo['precio_unitario'] ?? 0);
+            if (abs($cantOtra - $cantidadMinima) < 0.0001) {
+                continue;
+            }
+            $cantNewTxt = rtrim(rtrim(number_format($cantidadMinima, 4, '.', ''), '0'), '.');
+            $cantOtraTxt = rtrim(rtrim(number_format($cantOtra, 4, '.', ''), '0'), '.');
+            if ($cantOtra < $cantidadMinima && $precio > $precioOtro + 0.00001) {
+                return [
+                    'ok'      => false,
+                    'message' => sprintf(
+                        'Coherencia de volumen: desde %s el precio (S/ %s) no puede ser mayor que el tramo desde %s (S/ %s).',
+                        $cantNewTxt,
+                        number_format($precio, 2),
+                        $cantOtraTxt,
+                        number_format($precioOtro, 2)
+                    ),
+                    'data'    => [],
+                ];
+            }
+            if ($cantOtra > $cantidadMinima && $precio < $precioOtro - 0.00001) {
+                return [
+                    'ok'      => false,
+                    'message' => sprintf(
+                        'Coherencia de volumen: desde %s el precio (S/ %s) no puede ser menor que el tramo de mayor volumen desde %s (S/ %s).',
+                        $cantNewTxt,
+                        number_format($precio, 2),
+                        $cantOtraTxt,
+                        number_format($precioOtro, 2)
+                    ),
+                    'data'    => [],
+                ];
+            }
+        }
+
+        $this->repository->guardarItemPrecio(
+            $empresaId,
+            $listaId,
+            $itemId,
+            number_format($precio, 4, '.', ''),
+            $usuarioId,
+            number_format($cantidadMinima, 4, '.', '')
+        );
 
         return [
             'ok'      => true,
@@ -181,14 +263,40 @@ class ListaPrecioService
     /**
      * @return array{ok: bool, message: string, data: array<string, mixed>}
      */
-    public function eliminarItem(int $empresaId, int $listaId, int $itemId): array
-    {
-        $this->repository->eliminarItemPrecio($empresaId, $listaId, $itemId);
+    public function eliminarItem(
+        int $empresaId,
+        int $listaId,
+        int $itemId,
+        ?int $tramoId = null,
+        ?string $cantidadMinima = null
+    ): array {
+        $this->repository->eliminarItemPrecio($empresaId, $listaId, $itemId, $tramoId, $cantidadMinima);
 
         return [
             'ok'      => true,
-            'message' => 'Ítem retirado de la lista de precios.',
+            'message' => 'Tramo retirado de la lista de precios.',
             'data'    => ['items' => $this->repository->listarItems($listaId, $empresaId)],
         ];
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    public function obtenerHistorial(
+        int $empresaId,
+        string $origen,
+        int $itemId,
+        ?int $listaPrecioId = null,
+        ?int $terceroId = null
+    ): array {
+        return $this->repository->listarHistorial($empresaId, $origen, $itemId, $listaPrecioId, $terceroId);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function obtenerListaDefault(int $empresaId): array
+    {
+        return $this->repository->obtenerListaDefault($empresaId);
     }
 }

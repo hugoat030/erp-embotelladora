@@ -4,11 +4,8 @@
 import { apiFetch } from '../core/api.js';
 import { getIconClass, renderIcon } from '../core/icons.js';
 import {
-    createMultiSelect,
     createRemoteSelect,
     createSearchSelect,
-    getMultiSelectValues,
-    setMultiSelectValues,
 } from '../core/select.js';
 import { createServerTable, escapeHtml } from '../core/table.js';
 import { confirmarAccion, mostrarAlerta, mostrarToast } from '../core/ui.js';
@@ -25,28 +22,24 @@ const DOC_RAPIDO_CONFIG = Object.freeze({
         maxlength: 8,
         inputmode: 'numeric',
         placeholder: 'Ej. 45678912',
-        help: 'Ingresa 8 dígitos numéricos para DNI y pulsa «Buscar» para autocompletar desde el padrón.',
         soportaApi: true,
     },
     RUC: {
         maxlength: 11,
         inputmode: 'numeric',
         placeholder: 'Ej. 10456789123',
-        help: 'Solo RUC de persona natural (10, 15, 16 o 17). RUC 20 (jurídica) no puede tener usuario.',
         soportaApi: true,
     },
     CE: {
         maxlength: 12,
         inputmode: 'text',
         placeholder: 'Ej. 001234567',
-        help: 'Registro manual directo (8 a 12 caracteres alfanuméricos sin espacios ni guiones).',
         soportaApi: false,
     },
     PASAPORTE: {
         maxlength: 15,
         inputmode: 'text',
         placeholder: 'Ej. A12345678',
-        help: 'Registro manual directo (6 a 15 caracteres alfanuméricos sin espacios ni guiones).',
         soportaApi: false,
     },
 });
@@ -90,6 +83,7 @@ if (rootEl) {
     const usrTerceroSelectorWrap = document.getElementById('usrTerceroSelectorWrap');
     const selectUsrTerceroId = document.getElementById('usr_tercero_id');
     const btnNuevoTerceroRapido = document.getElementById('btnNuevoTerceroRapido');
+    const btnEditarTerceroRapido = document.getElementById('btnEditarTerceroRapido');
     const usrTerceroResumenCard = document.getElementById('usrTerceroResumenCard');
     const usrTerceroAvatar = document.getElementById('usrTerceroAvatar');
     const usrTerceroNombre = document.getElementById('usrTerceroNombre');
@@ -99,36 +93,31 @@ if (rootEl) {
     const usrTerceroTelefono = document.getElementById('usrTerceroTelefono');
     const usrTerceroContactoAviso = document.getElementById('usrTerceroContactoAviso');
     const usrTerceroContactoAvisoText = document.getElementById('usrTerceroContactoAvisoText');
-    const usrTerceroBloqueoNota = document.getElementById('usrTerceroBloqueoNota');
 
     // Bloque compatibilidad cuentas técnicas sin tercero_id (ej. admin)
     const usrLegacyBox = document.getElementById('usrLegacyBox');
     const inputUsrNombres = document.getElementById('usr_nombres');
     const inputUsrApellidos = document.getElementById('usr_apellidos');
 
-    // Credenciales, rol y almacenes
+    // Credenciales, rol RBAC y vigencia de enlace
     const inputUsrUsuario = document.getElementById('usr_usuario');
-    const btnSugerirUsuario = document.getElementById('btnSugerirUsuario');
     const selectUsrCargoId = document.getElementById('usr_cargo_id');
     const usrActivacionSection = document.getElementById('usrActivacionSection');
     const selectUsrVigencia = document.getElementById('usr_vigencia_horas');
-    const checkUsrTodosAlmacenes = document.getElementById('usr_acceso_todos_almacenes');
-    const usrAlmacenesBox = document.getElementById('usrAlmacenesBox');
-    const selectUsrAlmacenIds = document.getElementById('usr_almacen_ids');
-    const usrAlmacenesCountBadge = document.getElementById('usrAlmacenesCountBadge');
     const btnGuardarUsuario = document.getElementById('btnGuardarUsuario');
 
-    // Sub-modal Alta rápida de Colaborador en Terceros (con Decolecta)
+    // Sub-modal Alta / Edición rápida de Colaborador en Terceros (con Decolecta)
     const modalTerceroRapidoEl = document.getElementById('modalTerceroRapido');
     const modalTerceroRapido = modalTerceroRapidoEl ? new window.bootstrap.Modal(modalTerceroRapidoEl) : null;
+    const modalTerceroRapidoTitleText = document.getElementById('modalTerceroRapidoTitleText');
     const formTerceroRapido = document.getElementById('formTerceroRapido');
+    const inputTrapId = document.getElementById('trap_id');
     const inputTrapOrigen = document.getElementById('trap_origen_datos');
     const inputTrapEstadoSunat = document.getElementById('trap_estado_sunat');
     const inputTrapCondicionSunat = document.getElementById('trap_condicion_sunat');
     const selectTrapTipoDoc = document.getElementById('trap_tipo_documento');
     const inputTrapNumDoc = document.getElementById('trap_numero_documento');
     const btnConsultarDocRapido = document.getElementById('btnConsultarDocRapido');
-    const trapDocHelp = document.getElementById('trapDocHelp');
     const trapLookupFeedback = document.getElementById('trapLookupFeedback');
     const inputTrapNombres = document.getElementById('trap_nombres');
     const inputTrapApePat = document.getElementById('trap_apellido_paterno');
@@ -167,10 +156,14 @@ if (rootEl) {
     let usuarioFormDirty = false;
     let resetFormDirty = false;
     let usuarioEditadoManualmente = false;
+    let sugerenciaUsuarioSeq = 0;
     let editandoLegacySinTercero = false;
     let terceroSeleccionado = null;
+    let terceroBaseEdicion = null;
     let abriendoSubmodalTercero = false;
     let retornarAModalUsuario = false;
+    let restaurandoFocoModalUsuario = false;
+    let ultimoTriggerSubmodal = null;
     let consultandoDocRapido = false;
     let autocompletadoRapidoApi = false;
     let colaboradorExistenteElegible = null;
@@ -211,28 +204,44 @@ if (rootEl) {
 
     function construirMensajeActivacion(entrega) {
         const esRecup = entrega.tipo === 'RECUPERACION';
-        const titulo = esRecup
-            ? `Hola ${entrega.nombre_completo}, se ha generado un enlace para restablecer tu acceso a *${entrega.empresa_nombre}*.`
-            : `Hola ${entrega.nombre_completo}, ¡bienvenido(a) a *${entrega.empresa_nombre}*! Tu cuenta de usuario ya fue creada.`;
+        const nombreCompleto = String(entrega.nombre_completo || '').trim();
+        const nombreSistema = String(entrega.empresa_nombre || '').trim();
+        const usuario = String(entrega.usuario || '').trim();
+        const cargo = String(entrega.roles_detalle || '').trim();
+        const urlActivacion = String(entrega.url_activacion || '').trim();
+        const urlLogin = String(entrega.url_login || '').trim();
+        const fechaVencimiento = String(entrega.expira_at_ui || '').trim();
 
+        const docTipo = String(entrega.documento_tipo || '').trim().toUpperCase();
+        let textoDocOpcional = '';
+        if (docTipo === 'DNI') {
+            textoDocOpcional = '(o tu DNI)';
+        } else if (docTipo !== '') {
+            textoDocOpcional = '(o tu documento)';
+        }
+
+        const titulo = esRecup
+            ? `Hola ${nombreCompleto}, se ha generado un enlace para restablecer tu acceso a *${nombreSistema}*.`
+            : `Hola ${nombreCompleto}, ¡bienvenido(a) a *${nombreSistema}*! Tu cuenta ya fue creada.`;
+
+        const accesoTexto = textoDocOpcional !== '' ? `${usuario} ${textoDocOpcional}` : usuario;
         const lineas = [
             titulo,
             '',
-            `• Usuario: ${entrega.usuario}`,
+            `- Acceso: ${accesoTexto}`,
         ];
-        if (entrega.correo) {
-            lineas.push(`• Correo: ${entrega.correo}`);
-        }
-        if (entrega.roles_detalle) {
-            lineas.push(`• Cargo: ${entrega.roles_detalle}`);
+        if (cargo !== '') {
+            lineas.push(`- Cargo: ${cargo}`);
         }
         lineas.push(
             '',
-            'Configura tu contraseña personal ingresando a este enlace único:',
-            entrega.url_activacion,
+            esRecup
+                ? 'Configura tu nueva contraseña aquí:'
+                : 'Configura tu contraseña aquí:',
+            urlActivacion,
             '',
-            `Importante: este enlace es de UN SOLO USO y vence en ${entrega.vigencia_horas} horas (hasta el ${entrega.expira_at_ui}).`,
-            `Una vez configurada tu clave, podrás ingresar siempre desde: ${entrega.url_login}`
+            `Enlace de un solo uso, válido hasta el ${fechaVencimiento}.`,
+            `Luego podrás ingresar siempre desde: ${urlLogin}`
         );
 
         return lineas.join('\n');
@@ -346,7 +355,7 @@ if (rootEl) {
             return;
         }
         if (busy) {
-            if (!btn.dataset.originalHtml) {
+            if (!btn.disabled) {
                 btn.dataset.originalHtml = btn.innerHTML;
             }
             btn.disabled = true;
@@ -355,6 +364,7 @@ if (rootEl) {
             btn.disabled = false;
             if (btn.dataset.originalHtml) {
                 btn.innerHTML = btn.dataset.originalHtml;
+                delete btn.dataset.originalHtml;
             }
         }
     }
@@ -402,6 +412,7 @@ if (rootEl) {
         resetFormDirty = false;
         retornarAModalUsuario = false;
         abriendoSubmodalTercero = false;
+        restaurandoFocoModalUsuario = false;
     });
 
     formUsuario?.addEventListener('input', () => { usuarioFormDirty = true; });
@@ -462,7 +473,6 @@ if (rootEl) {
             }
         }
 
-        usrTerceroBloqueoNota?.classList.toggle('d-none', !esEdicion);
         usrTerceroResumenCard.classList.remove('d-none');
     }
 
@@ -479,6 +489,10 @@ if (rootEl) {
             clearFieldError(formUsuario, 'tercero_id');
             if (!val) {
                 terceroSeleccionado = null;
+                sugerenciaUsuarioSeq += 1;
+                if (!usuarioEditadoManualmente && inputUsrUsuario && Number(inputUsrId?.value || 0) === 0) {
+                    inputUsrUsuario.value = '';
+                }
                 renderTerceroResumen(null, false);
                 return;
             }
@@ -488,7 +502,7 @@ if (rootEl) {
             usuarioFormDirty = true;
 
             if (terceroSeleccionado && !usuarioEditadoManualmente) {
-                void solicitarSugerenciaUsuario(false);
+                void autogenerarUsuarioDesdeTercero(terceroSeleccionado);
             }
         },
     });
@@ -513,7 +527,7 @@ if (rootEl) {
         usuarioFormDirty = true;
 
         if (!usuarioEditadoManualmente) {
-            void solicitarSugerenciaUsuario(false);
+            void autogenerarUsuarioDesdeTercero(tercero);
         }
     }
 
@@ -553,84 +567,192 @@ if (rootEl) {
         selectUsrCargoId.value = val;
     }
 
-    // ---------- Autogenerado de nombre de usuario (nombre+numero) ----------
-    async function solicitarSugerenciaUsuario(forzar = false) {
-        if (!inputUsrUsuario) return;
-        const esEdicion = Number(inputUsrId?.value || 0) > 0;
-        if (esEdicion && !forzar) return;
-        if (!forzar && usuarioEditadoManualmente) return;
+    // ---------- Autogenerado silencioso de usuario (inicial primer nombre + apellido paterno) ----------
+    function normalizarSlugLogin(texto) {
+        return String(texto ?? '')
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .toLowerCase()
+            .replace(/[^a-z0-9]/g, '');
+    }
 
-        const nombresBase = String(
-            terceroSeleccionado?.nombres
-            || terceroSeleccionado?.nombre_completo
-            || inputUsrNombres?.value
-            || ''
-        ).trim();
+    function construirBaseUsuarioColaborador(tercero) {
+        if (!tercero) return '';
 
-        if (nombresBase.length < 2) {
-            if (forzar) {
-                mostrarToast({ mensaje: 'Selecciona primero un colaborador para sugerir su usuario.', tipo: 'info' });
+        const tokensNombres = String(tercero.nombres || '')
+            .trim()
+            .split(/\s+/)
+            .map(normalizarSlugLogin)
+            .filter(Boolean);
+
+        let primerNombre = tokensNombres[0] || '';
+        let apePaterno = normalizarSlugLogin(tercero.apellido_paterno || '');
+        const apeMaterno = normalizarSlugLogin(tercero.apellido_materno || '');
+
+        if (!primerNombre || !apePaterno) {
+            const tokensCompleto = String(tercero.nombre_completo || '')
+                .trim()
+                .split(/\s+/)
+                .map(normalizarSlugLogin)
+                .filter(Boolean);
+
+            if (!primerNombre && tokensCompleto.length > 0) {
+                primerNombre = tokensCompleto[0];
             }
-            return;
-        }
-
-        try {
-            const qs = new URLSearchParams({ nombres: nombresBase }).toString();
-            const res = await apiFetch(`${baseUrl}/seguridad/usuarios/sugerir-usuario?${qs}`, { method: 'GET' });
-            if (res.ok && res.data?.usuario) {
-                inputUsrUsuario.value = String(res.data.usuario);
-                clearFieldError(formUsuario, 'usuario');
-                if (forzar) {
-                    usuarioEditadoManualmente = false;
-                    usuarioFormDirty = true;
+            if (!apePaterno) {
+                if (apeMaterno) {
+                    apePaterno = apeMaterno;
+                } else if (tokensCompleto.length >= 3) {
+                    apePaterno = tokensCompleto[tokensCompleto.length - 2];
+                } else if (tokensCompleto.length === 2) {
+                    apePaterno = tokensCompleto[1];
                 }
             }
+        }
+
+        const inicial = primerNombre.charAt(0);
+        let base = `${inicial}${apePaterno}`;
+
+        if (base.length < 3) {
+            base = `${primerNombre}${apePaterno}${apeMaterno}`;
+        }
+
+        return base.slice(0, 45);
+    }
+
+    function elegirUsuarioDisponible(base, existentesSet) {
+        if (!existentesSet.has(base)) {
+            return base;
+        }
+        let correlativo = 2;
+        while (existentesSet.has(`${base}${correlativo}`)) {
+            correlativo += 1;
+        }
+        return `${base}${correlativo}`;
+    }
+
+    async function autogenerarUsuarioDesdeTercero(tercero) {
+        if (!inputUsrUsuario) return;
+        const esEdicion = Number(inputUsrId?.value || 0) > 0;
+        if (esEdicion || usuarioEditadoManualmente) return;
+
+        const base = construirBaseUsuarioColaborador(tercero);
+        if (base.length < 3) return;
+
+        const reqId = ++sugerenciaUsuarioSeq;
+        const existentes = new Set();
+        usuariosCache.forEach((u) => {
+            if (u?.usuario) {
+                existentes.add(String(u.usuario).trim().toLowerCase());
+            }
+        });
+
+        inputUsrUsuario.value = elegirUsuarioDisponible(base, existentes);
+        clearFieldError(formUsuario, 'usuario');
+
+        try {
+            const qs = new URLSearchParams({ q: base, per_page: '100' }).toString();
+            const res = await apiFetch(`${baseUrl}/seguridad/usuarios/listar?${qs}`, { method: 'GET' });
+            if (reqId !== sugerenciaUsuarioSeq || usuarioEditadoManualmente || Number(inputUsrId?.value || 0) > 0) {
+                return;
+            }
+            const items = Array.isArray(res.data?.items) ? res.data.items : [];
+            items.forEach((it) => {
+                if (it?.usuario) {
+                    existentes.add(String(it.usuario).trim().toLowerCase());
+                }
+            });
+            const disponible = elegirUsuarioDisponible(base, existentes);
+            if (inputUsrUsuario.value !== disponible) {
+                inputUsrUsuario.value = disponible;
+                clearFieldError(formUsuario, 'usuario');
+            }
         } catch {
-            // No bloquear formulario por error de red puntual
+            // Mantener candidato local si hay un corte puntual de red
         }
     }
 
     inputUsrUsuario?.addEventListener('input', () => {
+        sugerenciaUsuarioSeq += 1;
         usuarioEditadoManualmente = inputUsrUsuario.value.trim() !== '';
     });
-    btnSugerirUsuario?.addEventListener('click', () => {
-        void solicitarSugerenciaUsuario(true);
-    });
 
-    // ---------- Almacenes físicos (Tom Select múltiple agrupado por Sucursal) ----------
-    function actualizarContadorAlmacenes() {
-        if (!usrAlmacenesCountBadge || !checkUsrTodosAlmacenes) return;
-        if (checkUsrTodosAlmacenes.checked) {
-            usrAlmacenesCountBadge.classList.add('d-none');
-            return;
+    // ---------- Sub-modal rápido: Crear / Editar colaborador en Terceros con Decolecta ----------
+    function configurarModoModalTerceroRapido(esEdicion) {
+        if (modalTerceroRapidoTitleText) {
+            modalTerceroRapidoTitleText.textContent = esEdicion ? 'Editar colaborador' : 'Nuevo colaborador';
         }
-        const total = getMultiSelectValues(selectUsrAlmacenIds).length;
-        usrAlmacenesCountBadge.textContent = `${total} selec.`;
-        usrAlmacenesCountBadge.classList.remove('d-none');
+        if (btnGuardarTerceroRapido) {
+            delete btnGuardarTerceroRapido.dataset.originalHtml;
+            const labelBtn = esEdicion ? 'Guardar cambios' : 'Guardar y seleccionar';
+            const spanTxt = btnGuardarTerceroRapido.querySelector('#btnGuardarTerceroRapidoText')
+                || btnGuardarTerceroRapido.querySelector('span');
+            if (spanTxt) {
+                spanTxt.textContent = labelBtn;
+            }
+        }
     }
 
-    createMultiSelect(selectUsrAlmacenIds, {
-        placeholder: 'Buscar y seleccionar almacenes por código, nombre o planta...',
-        onChange: () => {
-            usuarioFormDirty = true;
-            actualizarContadorAlmacenes();
-        },
-    });
-
-    function toggleAlmacenesBox() {
-        if (!checkUsrTodosAlmacenes || !usrAlmacenesBox) return;
-        usrAlmacenesBox.classList.toggle('d-none', checkUsrTodosAlmacenes.checked);
-        actualizarContadorAlmacenes();
+    function aplicarBloqueoDocumentoRapido(bloqueado) {
+        if (selectTrapTipoDoc) {
+            selectTrapTipoDoc.disabled = bloqueado;
+        }
+        if (inputTrapNumDoc) {
+            inputTrapNumDoc.readOnly = bloqueado;
+        }
+        if (bloqueado) {
+            btnConsultarDocRapido?.classList.add('d-none');
+        }
     }
 
-    function setSelectedAlmacenes(ids = []) {
-        setMultiSelectValues(selectUsrAlmacenIds, ids, true);
-        actualizarContadorAlmacenes();
+    function actualizarTerceroTrasEdicion(terceroActualizado) {
+        if (!terceroActualizado || !terceroActualizado.id) return;
+        terceroSeleccionado = terceroActualizado;
+
+        const usuarioIdEditando = Number(inputUsrId?.value || 0);
+        const esEdicionUsuario = usuarioIdEditando > 0;
+
+        if (!esEdicionUsuario && tsTercero) {
+            const val = String(terceroActualizado.id);
+            const doc = `${terceroActualizado.tipo_documento || ''} ${terceroActualizado.numero_documento || ''}`.trim();
+            const contacto = String(terceroActualizado.telefono || terceroActualizado.correo || '').trim();
+            const sublabel = contacto !== '' ? `${doc} · ${contacto}` : `${doc} · Sin contacto`;
+            const optData = {
+                value: val,
+                label: String(terceroActualizado.nombre_completo || ''),
+                sublabel,
+                tercero: terceroActualizado,
+            };
+
+            if (tsTercero.options?.[val]) {
+                tsTercero.updateOption(val, optData);
+            } else {
+                tsTercero.addOption(optData);
+            }
+            tsTercero.setValue(val, true);
+            tsTercero.refreshItems();
+        }
+
+        renderTerceroResumen(terceroActualizado, esEdicionUsuario);
+
+        if (!esEdicionUsuario && !usuarioEditadoManualmente) {
+            void autogenerarUsuarioDesdeTercero(terceroActualizado);
+        }
+
+        if (esEdicionUsuario) {
+            const cached = usuariosCache.get(usuarioIdEditando);
+            if (cached) {
+                cached.nombre_completo = String(terceroActualizado.nombre_completo || cached.nombre_completo);
+                cached.documento_tipo = String(terceroActualizado.tipo_documento || cached.documento_tipo);
+                cached.documento_numero = String(terceroActualizado.numero_documento || cached.documento_numero);
+                cached.correo = String(terceroActualizado.correo ?? '');
+                cached.celular = String(terceroActualizado.telefono ?? '');
+                cached.tercero_origen_datos = String(terceroActualizado.origen_datos || cached.tercero_origen_datos);
+            }
+            void tablaUsuarios.reload();
+        }
     }
 
-    checkUsrTodosAlmacenes?.addEventListener('change', toggleAlmacenesBox);
-
-    // ---------- Sub-modal rápido: Nuevo colaborador en Terceros con Decolecta (Opción 2-B) ----------
     function resetTrapLookupFeedback() {
         colaboradorExistenteElegible = null;
         if (!trapLookupFeedback) return;
@@ -656,15 +778,16 @@ if (rootEl) {
         consultandoDocRapido = busy;
         if (!btnConsultarDocRapido) return;
         if (busy) {
-            if (!btnConsultarDocRapido.dataset.originalHtml) {
+            if (!btnConsultarDocRapido.disabled) {
                 btnConsultarDocRapido.dataset.originalHtml = btnConsultarDocRapido.innerHTML;
             }
             btnConsultarDocRapido.disabled = true;
-            btnConsultarDocRapido.innerHTML = `${renderIcon('cargando', 'erp-spin')}<span>Buscando...</span>`;
+            btnConsultarDocRapido.innerHTML = `${renderIcon('cargando', 'erp-spin')}<span class="d-none d-sm-inline">Buscando...</span>`;
         } else {
             btnConsultarDocRapido.disabled = false;
             if (btnConsultarDocRapido.dataset.originalHtml) {
                 btnConsultarDocRapido.innerHTML = btnConsultarDocRapido.dataset.originalHtml;
+                delete btnConsultarDocRapido.dataset.originalHtml;
             }
         }
     }
@@ -674,22 +797,26 @@ if (rootEl) {
         const tipo = selectTrapTipoDoc.value;
         const cfg = DOC_RAPIDO_CONFIG[tipo] ?? DOC_RAPIDO_CONFIG.DNI;
         const esExtranjero = tipo === 'CE' || tipo === 'PASAPORTE';
+        const bloqueado = Boolean(inputTrapNumDoc.readOnly);
 
         inputTrapNumDoc.maxLength = cfg.maxlength;
         inputTrapNumDoc.inputMode = cfg.inputmode;
         inputTrapNumDoc.placeholder = cfg.placeholder;
-        if (trapDocHelp) trapDocHelp.textContent = cfg.help;
-        btnConsultarDocRapido?.classList.toggle('d-none', !cfg.soportaApi);
+        btnConsultarDocRapido?.classList.toggle('d-none', bloqueado || !cfg.soportaApi);
 
         if (trapLabelApePat) trapLabelApePat.textContent = esExtranjero ? 'Primer apellido' : 'Apellido paterno';
         if (trapLabelApeMat) trapLabelApeMat.textContent = esExtranjero ? 'Segundo apellido (opcional)' : 'Apellido materno';
     }
 
     function abrirSubmodalTerceroRapido() {
-        if (!modalTerceroRapido || !formTerceroRapido) return;
+        if (!modalTerceroRapido || !formTerceroRapido || abriendoSubmodalTercero) return;
         formTerceroRapido.reset();
         clearFormErrors(formTerceroRapido);
         resetTrapLookupFeedback();
+        terceroBaseEdicion = null;
+        if (inputTrapId) inputTrapId.value = '';
+        configurarModoModalTerceroRapido(false);
+        aplicarBloqueoDocumentoRapido(false);
         if (selectTrapTipoDoc) selectTrapTipoDoc.value = 'DNI';
         if (inputTrapOrigen) inputTrapOrigen.value = 'MANUAL';
         if (inputTrapEstadoSunat) inputTrapEstadoSunat.value = '';
@@ -697,6 +824,71 @@ if (rootEl) {
         autocompletadoRapidoApi = false;
         syncTrapDocumentoUi();
 
+        ultimoTriggerSubmodal = btnNuevoTerceroRapido;
+        abriendoSubmodalTercero = true;
+        retornarAModalUsuario = true;
+        modalUsuario?.hide();
+    }
+
+    async function abrirSubmodalTerceroEdicion() {
+        if (!modalTerceroRapido || !formTerceroRapido || abriendoSubmodalTercero) return;
+        const terceroId = Number(terceroSeleccionado?.id || 0);
+        if (terceroId <= 0) return;
+
+        setButtonBusy(btnEditarTerceroRapido, true, 'Editar');
+        let ficha = null;
+        try {
+            const qs = new URLSearchParams({ id: String(terceroId) }).toString();
+            const res = await apiFetch(`${baseUrl}/directorio/terceros/detalle?${qs}`, { method: 'GET' });
+            // Solo se edita con la ficha completa del servidor: sin ella, el UPDATE vaciaría
+            // sucursal, lista de precios, dirección y demás campos que el modal rápido no muestra.
+            if (res.ok && res.data?.id) {
+                ficha = res.data;
+            } else {
+                mostrarToast({
+                    mensaje: res.message || 'No se pudo cargar la ficha del colaborador.',
+                    tipo: 'error',
+                });
+                return;
+            }
+        } catch {
+            mostrarToast({ mensaje: 'Error de conexión al cargar los datos del colaborador.', tipo: 'error' });
+            return;
+        } finally {
+            setButtonBusy(btnEditarTerceroRapido, false);
+        }
+
+        formTerceroRapido.reset();
+        clearFormErrors(formTerceroRapido);
+        resetTrapLookupFeedback();
+        terceroBaseEdicion = ficha;
+
+        const tipoDoc = ['DNI', 'RUC', 'CE', 'PASAPORTE'].includes(String(ficha.tipo_documento || ''))
+            ? String(ficha.tipo_documento)
+            : 'DNI';
+        const origenActual = String(ficha.origen_datos || 'MANUAL');
+        const esEdicionUsuario = Number(inputUsrId?.value || 0) > 0;
+        const refsTotal = Number(ficha.referencias_total ?? (esEdicionUsuario ? 1 : 0));
+        const docBloqueado = refsTotal > 0;
+
+        if (inputTrapId) inputTrapId.value = String(ficha.id);
+        configurarModoModalTerceroRapido(true);
+        if (selectTrapTipoDoc) selectTrapTipoDoc.value = tipoDoc;
+        aplicarBloqueoDocumentoRapido(docBloqueado);
+        syncTrapDocumentoUi();
+
+        if (inputTrapNumDoc) inputTrapNumDoc.value = String(ficha.numero_documento || '');
+        if (inputTrapNombres) inputTrapNombres.value = String(ficha.nombres || '');
+        if (inputTrapApePat) inputTrapApePat.value = String(ficha.apellido_paterno || '');
+        if (inputTrapApeMat) inputTrapApeMat.value = String(ficha.apellido_materno || '');
+        if (inputTrapTelefono) inputTrapTelefono.value = String(ficha.telefono || ficha.celular || '');
+        if (inputTrapCorreo) inputTrapCorreo.value = String(ficha.correo || '');
+        if (inputTrapOrigen) inputTrapOrigen.value = origenActual;
+        if (inputTrapEstadoSunat) inputTrapEstadoSunat.value = String(ficha.estado_sunat || '');
+        if (inputTrapCondicionSunat) inputTrapCondicionSunat.value = String(ficha.condicion_sunat || '');
+        autocompletadoRapidoApi = ['API_DNI', 'API_RUC'].includes(origenActual);
+
+        ultimoTriggerSubmodal = btnEditarTerceroRapido;
         abriendoSubmodalTercero = true;
         retornarAModalUsuario = true;
         modalUsuario?.hide();
@@ -706,18 +898,40 @@ if (rootEl) {
         if (abriendoSubmodalTercero) {
             abriendoSubmodalTercero = false;
             modalTerceroRapido?.show();
-            window.setTimeout(() => inputTrapNumDoc?.focus(), 200);
+        }
+    });
+
+    modalTerceroRapidoEl?.addEventListener('shown.bs.modal', () => {
+        if (inputTrapNumDoc && !inputTrapNumDoc.readOnly) {
+            inputTrapNumDoc.focus();
+        } else {
+            inputTrapNombres?.focus();
         }
     });
 
     modalTerceroRapidoEl?.addEventListener('hidden.bs.modal', () => {
         if (retornarAModalUsuario) {
             retornarAModalUsuario = false;
+            restaurandoFocoModalUsuario = true;
             modalUsuario?.show();
         }
     });
 
+    modalUsuarioEl?.addEventListener('shown.bs.modal', () => {
+        if (restaurandoFocoModalUsuario) {
+            restaurandoFocoModalUsuario = false;
+            if (ultimoTriggerSubmodal && !ultimoTriggerSubmodal.closest('.d-none')) {
+                ultimoTriggerSubmodal.focus();
+            } else {
+                inputUsrUsuario?.focus();
+            }
+        }
+    });
+
     btnNuevoTerceroRapido?.addEventListener('click', abrirSubmodalTerceroRapido);
+    btnEditarTerceroRapido?.addEventListener('click', () => {
+        void abrirSubmodalTerceroEdicion();
+    });
 
     selectTrapTipoDoc?.addEventListener('change', () => {
         if (inputTrapNumDoc) inputTrapNumDoc.value = '';
@@ -745,7 +959,7 @@ if (rootEl) {
     });
 
     inputTrapNumDoc?.addEventListener('keydown', (event) => {
-        if (event.key === 'Enter' && ['DNI', 'RUC'].includes(selectTrapTipoDoc?.value || '')) {
+        if (event.key === 'Enter' && !inputTrapNumDoc.readOnly && ['DNI', 'RUC'].includes(selectTrapTipoDoc?.value || '')) {
             event.preventDefault();
             void consultarDocumentoRapido();
         }
@@ -760,7 +974,7 @@ if (rootEl) {
     });
 
     async function consultarDocumentoRapido() {
-        if (consultandoDocRapido || !selectTrapTipoDoc || !inputTrapNumDoc) return;
+        if (consultandoDocRapido || !selectTrapTipoDoc || !inputTrapNumDoc || inputTrapNumDoc.readOnly) return;
         const tipoDoc = selectTrapTipoDoc.value;
         if (!['DNI', 'RUC'].includes(tipoDoc)) return;
 
@@ -794,9 +1008,14 @@ if (rootEl) {
         renderTrapLookupFeedback('info', 'Consultando padrón RENIEC / SUNAT vía Decolecta…');
 
         try {
+            const trapId = Number(inputTrapId?.value || 0);
+            const lookupPayload = { tipo_documento: tipoDoc, numero_documento: numero };
+            if (trapId > 0) {
+                lookupPayload.excluir_id = trapId;
+            }
             const res = await apiFetch(`${baseUrl}/directorio/terceros/consultar-documento`, {
                 method: 'POST',
-                bodyJson: { tipo_documento: tipoDoc, numero_documento: numero },
+                bodyJson: lookupPayload,
             });
 
             if (!res.ok) {
@@ -902,6 +1121,8 @@ if (rootEl) {
         event.preventDefault();
         clearFormErrors(formTerceroRapido);
 
+        const trapId = Number(inputTrapId?.value || 0);
+        const esEdicionTercero = trapId > 0;
         const tipoDoc = selectTrapTipoDoc?.value || 'DNI';
         const numDoc = String(inputTrapNumDoc?.value || '').trim();
         if (tipoDoc === 'RUC' && numDoc.startsWith('20')) {
@@ -910,6 +1131,12 @@ if (rootEl) {
             });
             return;
         }
+
+        const base = esEdicionTercero && terceroBaseEdicion ? terceroBaseEdicion : {};
+        const rolesPrevios = Array.isArray(base.roles) ? base.roles : [];
+        const rolesPayload = esEdicionTercero
+            ? Array.from(new Set([...rolesPrevios, 'EMPLEADO']))
+            : ['EMPLEADO'];
 
         const payload = {
             tipo_documento: tipoDoc,
@@ -923,31 +1150,63 @@ if (rootEl) {
             origen_datos: String(inputTrapOrigen?.value || 'MANUAL'),
             estado_sunat: String(inputTrapEstadoSunat?.value || ''),
             condicion_sunat: String(inputTrapCondicionSunat?.value || ''),
-            roles: ['EMPLEADO'],
+            roles: rolesPayload,
         };
 
-        setButtonBusy(btnGuardarTerceroRapido, true, 'Guardando...');
+        if (esEdicionTercero) {
+            payload.id = trapId;
+            // Preservar campos que el modal rápido no edita (el repositorio los sobrescribe en UPDATE)
+            payload.sucursal_id = base.sucursal_id ?? null;
+            payload.lista_precio_id = base.lista_precio_id ?? null;
+            payload.razon_social = base.razon_social ?? '';
+            payload.nombre_comercial = base.nombre_comercial ?? '';
+            payload.direccion = base.direccion ?? '';
+            payload.ubigeo = base.ubigeo ?? '';
+            payload.departamento = base.departamento ?? '';
+            payload.provincia = base.provincia ?? '';
+            payload.distrito = base.distrito ?? '';
+            payload.observaciones = base.observaciones ?? '';
+        }
+
+        const endpoint = esEdicionTercero
+            ? `${baseUrl}/directorio/terceros/editar`
+            : `${baseUrl}/directorio/terceros/crear`;
+
+        setButtonBusy(btnGuardarTerceroRapido, true, esEdicionTercero ? 'Actualizando...' : 'Guardando...');
         try {
-            const res = await apiFetch(`${baseUrl}/directorio/terceros/crear`, {
+            const res = await apiFetch(endpoint, {
                 method: 'POST',
                 bodyJson: payload,
             });
             if (!res.ok) {
                 applyFormErrors(formTerceroRapido, res.errors);
                 if (!res.errors || Object.keys(res.errors).length === 0) {
-                    mostrarToast({ mensaje: res.message || 'No se pudo registrar el colaborador.', tipo: 'error' });
+                    mostrarToast({
+                        mensaje: res.message || (esEdicionTercero ? 'No se pudo actualizar el colaborador.' : 'No se pudo registrar el colaborador.'),
+                        tipo: 'error',
+                    });
                 }
                 return;
             }
 
-            const terceroCreado = res.data?.tercero ?? null;
-            if (terceroCreado) {
-                seleccionarTerceroEnTomSelect(terceroCreado);
+            const terceroGuardado = res.data?.tercero ?? null;
+            if (esEdicionTercero) {
+                if (terceroGuardado) {
+                    actualizarTerceroTrasEdicion(terceroGuardado);
+                }
+                mostrarToast({ mensaje: 'Datos del colaborador actualizados.', tipo: 'exito' });
+            } else {
+                if (terceroGuardado) {
+                    seleccionarTerceroEnTomSelect(terceroGuardado);
+                }
+                mostrarToast({ mensaje: 'Colaborador registrado en Terceros y seleccionado.', tipo: 'exito' });
             }
-            mostrarToast({ mensaje: 'Colaborador registrado en Terceros y seleccionado.', tipo: 'exito' });
             modalTerceroRapido?.hide();
         } catch {
-            mostrarToast({ mensaje: 'Error de conexión al registrar el colaborador.', tipo: 'error' });
+            mostrarToast({
+                mensaje: esEdicionTercero ? 'Error de conexión al actualizar el colaborador.' : 'Error de conexión al registrar el colaborador.',
+                tipo: 'error',
+            });
         } finally {
             setButtonBusy(btnGuardarTerceroRapido, false);
         }
@@ -1150,18 +1409,15 @@ if (rootEl) {
         clearFormErrors(formUsuario);
         limpiarSelectorTercero();
         inputUsrId.value = '';
+        sugerenciaUsuarioSeq += 1;
         usuarioEditadoManualmente = false;
         editandoLegacySinTercero = false;
 
         usrTerceroSelectorWrap?.classList.remove('d-none');
         usrLegacyBox?.classList.add('d-none');
-        btnSugerirUsuario?.classList.remove('d-none');
 
         if (selectUsrVigencia) selectUsrVigencia.value = '24';
         setSelectedCargo(null);
-        if (checkUsrTodosAlmacenes) checkUsrTodosAlmacenes.checked = true;
-        setSelectedAlmacenes([]);
-        toggleAlmacenesBox();
         usrActivacionSection?.classList.remove('d-none');
         modalUsuarioTitleText.textContent = 'Nuevo usuario';
         usuarioFormDirty = false;
@@ -1177,17 +1433,11 @@ if (rootEl) {
         const endpoint = esEdicion ? `${baseUrl}/seguridad/usuarios/editar` : `${baseUrl}/seguridad/usuarios/crear`;
 
         const cargoId = Number(selectUsrCargoId?.value || 0);
-        const accesoTodos = checkUsrTodosAlmacenes ? checkUsrTodosAlmacenes.checked : true;
-        const almacenIds = accesoTodos
-            ? []
-            : getMultiSelectValues(selectUsrAlmacenIds).map((v) => Number(v)).filter((n) => n > 0);
 
         const payload = {
             id,
             usuario: inputUsrUsuario.value.trim().toLowerCase(),
             cargo_id: cargoId,
-            acceso_todos_almacenes: accesoTodos,
-            almacen_ids: almacenIds,
         };
 
         if (!esEdicion) {
@@ -1285,8 +1535,8 @@ if (rootEl) {
             clearFormErrors(formUsuario);
             limpiarSelectorTercero();
             inputUsrId.value = String(usr.id);
+            sugerenciaUsuarioSeq += 1;
             usuarioEditadoManualmente = true;
-            btnSugerirUsuario?.classList.add('d-none');
             usrTerceroSelectorWrap?.classList.add('d-none');
 
             const tieneTercero = Number(usr.tercero_id || 0) > 0;
@@ -1294,15 +1544,16 @@ if (rootEl) {
 
             if (tieneTercero) {
                 usrLegacyBox?.classList.add('d-none');
-                renderTerceroResumen({
-                    id: usr.tercero_id,
+                terceroSeleccionado = {
+                    id: Number(usr.tercero_id),
                     nombre_completo: usr.nombre_completo,
                     tipo_documento: usr.documento_tipo,
                     numero_documento: usr.documento_numero,
                     correo: usr.correo,
                     telefono: usr.celular,
                     origen_datos: usr.tercero_origen_datos,
-                }, true);
+                };
+                renderTerceroResumen(terceroSeleccionado, true);
             } else {
                 renderTerceroResumen(null, true);
                 usrLegacyBox?.classList.remove('d-none');
@@ -1313,11 +1564,6 @@ if (rootEl) {
             inputUsrUsuario.value = usr.usuario;
             const cargoPrincipal = Number(usr.cargo_id || (Array.isArray(usr.cargo_ids) ? usr.cargo_ids[0] : 0) || 0);
             setSelectedCargo(cargoPrincipal);
-            if (checkUsrTodosAlmacenes) {
-                checkUsrTodosAlmacenes.checked = Boolean(usr.acceso_todos_almacenes);
-            }
-            setSelectedAlmacenes(Array.isArray(usr.almacen_ids) ? usr.almacen_ids : []);
-            toggleAlmacenesBox();
             usrActivacionSection?.classList.add('d-none');
             modalUsuarioTitleText.textContent = `Editar usuario — ${usr.usuario}`;
             usuarioFormDirty = false;

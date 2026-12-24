@@ -27,9 +27,14 @@ class LoginValidator
         $errors = [];
 
         if ($usuario === '') {
-            $errors['usuario'] = 'Ingresa tu nombre de usuario.';
-        } elseif (strlen($usuario) < 3 || strlen($usuario) > 50 || !preg_match('/^[a-z0-9._-]+$/', $usuario)) {
-            $errors['usuario'] = 'El usuario solo puede contener letras minúsculas, números, punto, guion o guion bajo (3 a 50 caracteres).';
+            $errors['usuario'] = 'Ingresa tu usuario o DNI.';
+        } else {
+            $esUsuarioODni = preg_match('/^[a-z0-9._-]{3,50}$/', $usuario) === 1;
+            $esCorreo = strlen($usuario) <= 120 && filter_var($usuario, FILTER_VALIDATE_EMAIL) !== false;
+
+            if (!$esUsuarioODni && !$esCorreo) {
+                $errors['usuario'] = 'Ingresa un usuario o DNI válido.';
+            }
         }
 
         if ($password === '') {
@@ -39,7 +44,7 @@ class LoginValidator
         $message = null;
         if (!empty($errors)) {
             if (isset($errors['usuario'], $errors['password']) && $usuario === '' && $password === '') {
-                $message = 'Ingresa tu usuario y contraseña.';
+                $message = 'Ingresa tu usuario o DNI y contraseña.';
             } else {
                 $message = reset($errors) ?: 'Revisa los datos ingresados.';
             }

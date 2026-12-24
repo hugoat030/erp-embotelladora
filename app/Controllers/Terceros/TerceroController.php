@@ -290,9 +290,10 @@ class TerceroController
                 // Silencioso si aún no se migró listas_precios
             }
             Response::json(true, 'Lista de precios obtenida.', [
-                'items'        => $items,
-                'lista_nombre' => $listaInfo['lista_nombre'],
-                'lista_precios'=> $listaInfo['precios'],
+                'items'         => $items,
+                'lista_nombre'  => $listaInfo['lista_nombre'],
+                'lista_precios' => $listaInfo['precios'],
+                'lista_tramos'  => $listaInfo['tramos'] ?? [],
             ]);
         } catch (Throwable $e) {
             $this->logError('Error al listar precios del tercero: ' . $e->getMessage());

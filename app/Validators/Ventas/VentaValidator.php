@@ -21,9 +21,50 @@ class VentaValidator
             $errors['id'] = 'Identificador de venta inválido.';
         }
 
-        $terceroId = (int) ($input['tercero_id'] ?? 0);
-        if ($terceroId <= 0) {
-            $errors['tercero_id'] = 'Debes seleccionar un cliente.';
+        $esProspecto = filter_var($input['es_prospecto'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        $terceroIdRaw = (int) ($input['tercero_id'] ?? 0);
+        $terceroId = ($esProspecto || $terceroIdRaw <= 0) ? null : $terceroIdRaw;
+
+        $prospectoTipoDoc = TextNormalizer::upper($input['prospecto_tipo_doc'] ?? '');
+        $prospectoDocumento = TextNormalizer::upper(preg_replace('/\s+/', '', (string) ($input['prospecto_documento'] ?? '')) ?? '');
+        $prospectoNombre = TextNormalizer::upper($input['prospecto_nombre'] ?? '');
+        $prospectoDatosJson = null;
+
+        if ($esProspecto) {
+            if ($prospectoNombre === '') {
+                $errors['prospecto_nombre'] = 'Ingresa el nombre o razón social del prospecto.';
+            } elseif (mb_strlen($prospectoNombre, 'UTF-8') > 200) {
+                $errors['prospecto_nombre'] = 'El nombre del prospecto no puede exceder 200 caracteres.';
+            }
+            if ($prospectoTipoDoc !== '' && !in_array($prospectoTipoDoc, ['DNI', 'RUC', 'CE', 'PASAPORTE'], true)) {
+                $errors['prospecto_tipo_doc'] = 'Tipo de documento inválido.';
+            }
+            if (mb_strlen($prospectoDocumento, 'UTF-8') > 20) {
+                $errors['prospecto_documento'] = 'El documento no puede exceder 20 caracteres.';
+            }
+
+            $rawDatos = $input['prospecto_datos_json'] ?? null;
+            if (is_array($rawDatos) && !empty($rawDatos)) {
+                $encoded = json_encode($rawDatos, JSON_UNESCAPED_UNICODE);
+                if (is_string($encoded) && strlen($encoded) <= 8000) {
+                    $prospectoDatosJson = $encoded;
+                }
+            } elseif (is_string($rawDatos) && trim($rawDatos) !== '') {
+                $decoded = json_decode($rawDatos, true);
+                if (is_array($decoded) && !empty($decoded)) {
+                    $encoded = json_encode($decoded, JSON_UNESCAPED_UNICODE);
+                    if (is_string($encoded) && strlen($encoded) <= 8000) {
+                        $prospectoDatosJson = $encoded;
+                    }
+                }
+            }
+        } else {
+            if ($terceroId === null) {
+                $errors['tercero_id'] = 'Debes seleccionar un cliente o activar el modo prospecto.';
+            }
+            $prospectoTipoDoc = '';
+            $prospectoDocumento = '';
+            $prospectoNombre = '';
         }
 
         $almacenOrigenRaw = $input['almacen_origen_id'] ?? null;
@@ -54,21 +95,13 @@ class VentaValidator
             $errors['fecha_emision'] = 'La fecha de emisión es obligatoria (YYYY-MM-DD).';
         }
 
-        $estadoObj = TextNormalizer::upper($input['estado_objetivo'] ?? 'BORRADOR');
-        if (!in_array($estadoObj, ['BORRADOR', 'PROFORMA'], true)) {
-            $estadoObj = 'BORRADOR';
-        }
+        $estadoObj = 'BORRADOR';
 
         $fechaVenc = trim((string) ($input['fecha_vencimiento'] ?? ''));
         if ($fechaVenc !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $fechaVenc)) {
             $errors['fecha_vencimiento'] = 'Fecha de vencimiento inválida.';
         } elseif ($fechaVenc !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $fechaEmision) && $fechaVenc < $fechaEmision) {
             $errors['fecha_vencimiento'] = 'La fecha de vencimiento no puede ser anterior a la emisión.';
-        } elseif ($estadoObj === 'PROFORMA' && $fechaVenc === '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $fechaEmision)) {
-            $dt = \DateTimeImmutable::createFromFormat('Y-m-d', $fechaEmision);
-            if ($dt !== false) {
-                $fechaVenc = $dt->modify('+7 days')->format('Y-m-d');
-            }
         }
 
         $condicionPago = TextNormalizer::upper($input['condicion_pago'] ?? 'CONTADO');
@@ -182,6 +215,11 @@ class VentaValidator
             'data'   => [
                 'id'                   => $id,
                 'tercero_id'           => $terceroId,
+                'es_prospecto'         => $esProspecto,
+                'prospecto_tipo_doc'   => $prospectoTipoDoc !== '' ? $prospectoTipoDoc : null,
+                'prospecto_documento'  => $prospectoDocumento !== '' ? $prospectoDocumento : null,
+                'prospecto_nombre'     => $prospectoNombre !== '' ? $prospectoNombre : null,
+                'prospecto_datos_json' => $prospectoDatosJson,
                 'almacen_origen_id'    => $almacenOrigenId,
                 'tipo_comprobante'     => $tipoComprobante,
                 'serie_comprobante'    => $serie !== '' ? $serie : null,

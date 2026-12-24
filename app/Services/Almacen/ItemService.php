@@ -49,7 +49,7 @@ class ItemService
     }
 
     /**
-     * @param array{q?: string, tipo_item?: string, categoria_id?: int, estado?: string, solo_retornables?: bool} $filtros
+     * @param array{q?: string, tipo_item?: string, categoria_id?: int, comportamiento?: string, estado?: string, solo_retornables?: bool} $filtros
      * @return array<string, mixed>
      */
     public function listarPaginado(int $empresaId, array $filtros, int $page, int $perPage): array
@@ -244,7 +244,7 @@ class ItemService
             $tieneTarifaCliente = $precioPactado !== null && $precioPactado > 0;
             $items[] = [
                 'value'                => (string) $itemId,
-                'label'                => sprintf('%s — %s', (string) $row['sku'], (string) $row['nombre']),
+                'label'                => (string) $row['nombre'],
                 'sublabel'             => sprintf('%s · Base: %s', $metaTipo['etiqueta'], (string) $row['unidad_nombre']),
                 'sku'                  => (string) $row['sku'],
                 'nombre'               => (string) $row['nombre'],

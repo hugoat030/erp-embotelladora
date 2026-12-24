@@ -119,7 +119,13 @@ class VentaService
                 'moneda'               => (string) ($row['moneda'] ?? 'PEN'),
                 'tipo_cambio_snapshot' => (float) ($row['tipo_cambio_snapshot'] ?? 1.0),
                 'modo_igv'             => (string) $row['modo_igv'],
-                'cliente_nombre'       => (string) $row['cliente_nombre'],
+                'cliente_nombre'       => (string) ($row['cliente_nombre'] ?? ''),
+                'tercero_id'           => $row['tercero_id'] !== null ? (int) $row['tercero_id'] : null,
+                'es_prospecto'         => $row['tercero_id'] === null,
+                'prospecto_tipo_doc'   => (string) ($row['prospecto_tipo_doc'] ?? ''),
+                'prospecto_documento'  => (string) ($row['prospecto_documento'] ?? ''),
+                'prospecto_nombre'     => (string) ($row['prospecto_nombre'] ?? ''),
+                'prospecto_datos_json' => !empty($row['prospecto_datos_json']) ? (json_decode((string) $row['prospecto_datos_json'], true) ?: null) : null,
                 'cliente_documento'    => trim((string) ($row['cliente_tipo_doc'] ?? '') . ' ' . (string) ($row['cliente_documento'] ?? '')),
                 'almacen_codigo'       => (string) ($row['almacen_codigo'] ?? ''),
                 'almacen_nombre'       => (string) ($row['almacen_nombre'] ?? ''),
@@ -166,6 +172,15 @@ class VentaService
         }
 
         $detalles = $this->repository->listarDetalles($ventaId, $empresaId);
+        $prospectoDatos = null;
+        if (!empty($row['prospecto_datos_json'])) {
+            $decodedP = json_decode((string) $row['prospecto_datos_json'], true);
+            $prospectoDatos = is_array($decodedP) ? $decodedP : null;
+        }
+        $clienteDireccion = trim((string) ($row['cliente_direccion'] ?? ''));
+        if ($clienteDireccion === '' && is_array($prospectoDatos) && !empty($prospectoDatos['direccion'])) {
+            $clienteDireccion = trim((string) $prospectoDatos['direccion']);
+        }
 
         return [
             'ok'      => true,
@@ -174,10 +189,15 @@ class VentaService
                 'venta' => [
                     'id'                   => (int) $row['id'],
                     'codigo_venta'         => (string) $row['codigo_venta'],
-                    'tercero_id'           => (int) $row['tercero_id'],
-                    'cliente_nombre'       => (string) $row['cliente_nombre'],
+                    'tercero_id'           => $row['tercero_id'] !== null ? (int) $row['tercero_id'] : null,
+                    'es_prospecto'         => $row['tercero_id'] === null,
+                    'prospecto_tipo_doc'   => (string) ($row['prospecto_tipo_doc'] ?? ''),
+                    'prospecto_documento'  => (string) ($row['prospecto_documento'] ?? ''),
+                    'prospecto_nombre'     => (string) ($row['prospecto_nombre'] ?? ''),
+                    'prospecto_datos_json' => $prospectoDatos,
+                    'cliente_nombre'       => (string) ($row['cliente_nombre'] ?? ''),
                     'cliente_documento'    => trim((string) ($row['cliente_tipo_doc'] ?? '') . ' ' . (string) ($row['cliente_documento'] ?? '')),
-                    'cliente_direccion'    => (string) ($row['cliente_direccion'] ?? ''),
+                    'cliente_direccion'    => $clienteDireccion,
                     'almacen_origen_id'    => $row['almacen_origen_id'] !== null ? (int) $row['almacen_origen_id'] : null,
                     'almacen_codigo'       => (string) ($row['almacen_codigo'] ?? ''),
                     'almacen_nombre'       => (string) ($row['almacen_nombre'] ?? ''),
@@ -253,42 +273,34 @@ class VentaService
      */
     public function guardarBorrador(int $empresaId, int $usuarioId, array $data, bool $esEdicion): array
     {
-        $estadoObjetivo = strtoupper(trim((string) ($data['estado_objetivo'] ?? 'BORRADOR')));
-        if (!in_array($estadoObjetivo, ['BORRADOR', 'PROFORMA'], true)) {
-            $estadoObjetivo = 'BORRADOR';
-        }
-        if ($estadoObjetivo === 'PROFORMA' && empty($data['puede_gestionar_proforma'])) {
-            return [
-                'ok'      => false,
-                'message' => 'No tienes permiso para gestionar proformas.',
-                'errors'  => ['estado_objetivo' => 'Sin permiso para proformas.'],
-                'data'    => [],
-            ];
-        }
+        $estadoObjetivo = 'BORRADOR';
+        $esProspecto = !empty($data['es_prospecto']) || $data['tercero_id'] === null;
 
-        $tercero = $this->terceroRepo->buscarPorId((int) $data['tercero_id'], $empresaId);
-        if ($tercero === null || ($tercero['estado'] ?? '') !== 'ACTIVO') {
-            return [
-                'ok'      => false,
-                'message' => 'El cliente seleccionado no existe o está inactivo.',
-                'errors'  => ['tercero_id' => 'Cliente inválido.'],
-                'data'    => [],
-            ];
-        }
-        $esCliente = false;
-        foreach ($tercero['roles_detalle'] ?? [] as $rol) {
-            if (($rol['rol'] ?? '') === 'CLIENTE' && ($rol['estado'] ?? '') === 'ACTIVO') {
-                $esCliente = true;
-                break;
+        if (!$esProspecto) {
+            $tercero = $this->terceroRepo->buscarPorId((int) $data['tercero_id'], $empresaId);
+            if ($tercero === null || ($tercero['estado'] ?? '') !== 'ACTIVO') {
+                return [
+                    'ok'      => false,
+                    'message' => 'El cliente seleccionado no existe o está inactivo.',
+                    'errors'  => ['tercero_id' => 'Cliente inválido.'],
+                    'data'    => [],
+                ];
             }
-        }
-        if (!$esCliente) {
-            return [
-                'ok'      => false,
-                'message' => 'El tercero seleccionado no tiene el rol activo de Cliente.',
-                'errors'  => ['tercero_id' => 'Debe tener rol Cliente activo.'],
-                'data'    => [],
-            ];
+            $esCliente = false;
+            foreach ($tercero['roles_detalle'] ?? [] as $rol) {
+                if (($rol['rol'] ?? '') === 'CLIENTE' && ($rol['estado'] ?? '') === 'ACTIVO') {
+                    $esCliente = true;
+                    break;
+                }
+            }
+            if (!$esCliente) {
+                return [
+                    'ok'      => false,
+                    'message' => 'El tercero seleccionado no tiene el rol activo de Cliente.',
+                    'errors'  => ['tercero_id' => 'Debe tener rol Cliente activo.'],
+                    'data'    => [],
+                ];
+            }
         }
 
         $almOrigenId = $data['almacen_origen_id'] !== null ? (int) $data['almacen_origen_id'] : null;
@@ -415,16 +427,18 @@ class VentaService
             }
 
             // Actualizar lista de precios pactados del cliente si el usuario marcó el check en vivo
-            $precioRepo = new \App\Repositories\Terceros\TerceroPrecioRepository($this->pdo);
-            foreach ($data['lineas'] as $lnRaw) {
-                if (!empty($lnRaw['actualizar_precio_cliente']) && (float) ($lnRaw['precio_unitario'] ?? 0) > 0) {
-                    $precioRepo->guardarUpsert(
-                        $empresaId,
-                        (int) $data['tercero_id'],
-                        (int) $lnRaw['item_id'],
-                        number_format((float) $lnRaw['precio_unitario'], 4, '.', ''),
-                        $usuarioId
-                    );
+            if (!$esProspecto && $data['tercero_id'] !== null) {
+                $precioRepo = new \App\Repositories\Terceros\TerceroPrecioRepository($this->pdo);
+                foreach ($data['lineas'] as $lnRaw) {
+                    if (!empty($lnRaw['actualizar_precio_cliente']) && (float) ($lnRaw['precio_unitario'] ?? 0) > 0) {
+                        $precioRepo->guardarUpsert(
+                            $empresaId,
+                            (int) $data['tercero_id'],
+                            (int) $lnRaw['item_id'],
+                            number_format((float) $lnRaw['precio_unitario'], 4, '.', ''),
+                            $usuarioId
+                        );
+                    }
                 }
             }
 
@@ -453,7 +467,8 @@ class VentaService
             null,
             [
                 'codigo_venta'         => $codigoVenta,
-                'tercero_id'           => (int) $data['tercero_id'],
+                'tercero_id'           => $data['tercero_id'],
+                'prospecto_nombre'     => $data['prospecto_nombre'] ?? null,
                 'moneda'               => $moneda,
                 'tipo_cambio_snapshot' => $tcSnapshot,
                 'total'                => round($preparado['total'], 2),
@@ -477,27 +492,101 @@ class VentaService
     /**
      * @return array{ok: bool, message: string, data: array<string, mixed>}
      */
-    public function confirmar(int $empresaId, int $usuarioId, int $ventaId): array
-    {
+    public function confirmar(
+        int $empresaId,
+        int $usuarioId,
+        int $ventaId,
+        ?int $almacenOrigenId = null,
+        ?int $terceroIdOverride = null,
+        string $modoPrecio = 'MANTENER'
+    ): array {
         $venta = $this->repository->buscarPorId($ventaId, $empresaId);
         if ($venta === null) {
             return ['ok' => false, 'message' => 'La venta solicitada no existe.', 'data' => []];
         }
         $estadoActual = (string) $venta['estado'];
         if (!in_array($estadoActual, ['BORRADOR', 'PROFORMA'], true)) {
-            return ['ok' => false, 'message' => 'Solo se pueden confirmar ventas en estado BORRADOR o PROFORMA.', 'data' => []];
+            return ['ok' => false, 'message' => 'Solo se pueden confirmar ventas en estado BORRADOR.', 'data' => []];
         }
-        if ($estadoActual === 'PROFORMA' && $venta['fecha_vencimiento'] !== null && (string) $venta['fecha_vencimiento'] < date('Y-m-d')) {
+
+        $terceroEfectivoId = $venta['tercero_id'] !== null ? (int) $venta['tercero_id'] : null;
+        if ($terceroIdOverride !== null && $terceroIdOverride > 0) {
+            $terceroRow = $this->terceroRepo->buscarPorId($terceroIdOverride, $empresaId);
+            if ($terceroRow === null || ($terceroRow['estado'] ?? '') !== 'ACTIVO') {
+                return ['ok' => false, 'message' => 'El cliente vinculado no existe o está inactivo.', 'data' => []];
+            }
+            $terceroEfectivoId = $terceroIdOverride;
+        }
+        if ($terceroEfectivoId === null) {
             return [
                 'ok'      => false,
-                'message' => 'Esta proforma está vencida. Usa "Revalidar / Actualizar" para renovar su vigencia y precios antes de convertirla a venta.',
-                'data'    => [],
+                'message' => 'Debes registrar el prospecto como Cliente en Terceros antes de confirmar la venta.',
+                'data'    => ['requiere_tercero' => true],
             ];
         }
 
         $detalles = $this->repository->listarDetalles($ventaId, $empresaId);
         if (empty($detalles)) {
             return ['ok' => false, 'message' => 'La venta no tiene líneas de detalle para confirmar.', 'data' => []];
+        }
+
+        // Si se eligió actualizar a tarifas vigentes antes de confirmar
+        if (strtoupper($modoPrecio) === 'ACTUALIZAR') {
+            $lineasAct = [];
+            foreach ($detalles as $d) {
+                $precio = (float) $d['precio_unitario_ingresado'];
+                $tarifa = $this->obtenerTarifaVigente(
+                    $empresaId,
+                    $terceroEfectivoId,
+                    (int) $d['item_id'],
+                    (float) ($d['precio_referencial'] ?? 0),
+                    (float) ($d['cantidad'] ?? 1)
+                );
+                if ($tarifa > 0) {
+                    $precio = $tarifa;
+                }
+                $lineasAct[] = [
+                    'item_id'             => (int) $d['item_id'],
+                    'unidad_id'           => (int) $d['unidad_id'],
+                    'item_unidad_id'      => $d['item_unidad_id'] !== null ? (int) $d['item_unidad_id'] : null,
+                    'cantidad'            => (float) $d['cantidad'],
+                    'cantidad_bonificada' => (float) ($d['cantidad_bonificada'] ?? 0),
+                    'precio_unitario'     => $precio,
+                    'lote_codigo'         => ($d['lote_codigo'] ?? '') !== '' ? (string) $d['lote_codigo'] : null,
+                ];
+            }
+            $preparado = $this->prepararLineasYTotales(
+                $empresaId,
+                $lineasAct,
+                (string) $venta['modo_igv'],
+                $almacenOrigenId ?? ($venta['almacen_origen_id'] !== null ? (int) $venta['almacen_origen_id'] : null),
+                true
+            );
+            $tcSnapshot = (float) ($venta['tipo_cambio_snapshot'] ?? 1.0);
+            $totalPen = round($preparado['total'] * $tcSnapshot, 2);
+
+            $this->pdo->beginTransaction();
+            try {
+                $this->repository->actualizarRevalidacionProforma($ventaId, $empresaId, [
+                    'fecha_emision'     => date('Y-m-d'),
+                    'fecha_vencimiento' => null,
+                    'subtotal_neto'     => number_format($preparado['subtotal_neto'], 2, '.', ''),
+                    'igv_monto'         => number_format($preparado['igv_monto'], 2, '.', ''),
+                    'total'             => number_format($preparado['total'], 2, '.', ''),
+                    'total_pen'         => number_format($totalPen, 2, '.', ''),
+                    'peso_total_kg'     => number_format($preparado['peso_total_kg'], 4, '.', ''),
+                    'updated_by'        => $usuarioId,
+                ]);
+                $this->repository->reemplazarDetalles($ventaId, $empresaId, $preparado['lineas']);
+                $this->pdo->commit();
+            } catch (Throwable $e) {
+                if ($this->pdo->inTransaction()) {
+                    $this->pdo->rollBack();
+                }
+                throw $e;
+            }
+            $detalles = $this->repository->listarDetalles($ventaId, $empresaId);
+            $venta = $this->repository->buscarPorId($ventaId, $empresaId) ?? $venta;
         }
 
         $lineasKardex = [];
@@ -525,11 +614,28 @@ class VentaService
             }
         }
 
-        if ((!empty($lineasKardex) || !empty($lineasEnvases)) && $venta['almacen_origen_id'] === null) {
+        $almEfectivoId = $venta['almacen_origen_id'] !== null ? (int) $venta['almacen_origen_id'] : null;
+        if ($almacenOrigenId !== null && $almacenOrigenId > 0) {
+            $permitidos = $this->obtenerAlmacenesPermitidos($usuarioId, $empresaId);
+            $almMap = [];
+            foreach ($permitidos as $a) {
+                $almMap[(int) $a['id']] = $a;
+            }
+            if (!isset($almMap[$almacenOrigenId])) {
+                return [
+                    'ok'      => false,
+                    'message' => 'No tienes autorización operativa sobre el almacén origen seleccionado.',
+                    'data'    => [],
+                ];
+            }
+            $almEfectivoId = $almacenOrigenId;
+        }
+
+        if ((!empty($lineasKardex) || !empty($lineasEnvases)) && $almEfectivoId === null) {
             return [
                 'ok'      => false,
-                'message' => 'Debes asignar un almacén origen antes de confirmar una venta con ítems inventariables o envases retornables.',
-                'data'    => [],
+                'message' => 'Selecciona un almacén origen para confirmar la salida de ítems inventariables o envases retornables.',
+                'data'    => ['requiere_almacen' => true],
             ];
         }
 
@@ -541,6 +647,22 @@ class VentaService
             $locked = $this->repository->buscarPorId($ventaId, $empresaId, true);
             if ($locked === null || !in_array((string) $locked['estado'], ['BORRADOR', 'PROFORMA'], true)) {
                 throw new DomainException('La venta ya fue procesada por otro usuario.');
+            }
+
+            if ($venta['tercero_id'] === null && $terceroEfectivoId !== null) {
+                $this->repository->vincularTercero($ventaId, $empresaId, $terceroEfectivoId, $usuarioId);
+            }
+
+            if ($almEfectivoId !== null && (int) ($locked['almacen_origen_id'] ?? 0) !== $almEfectivoId) {
+                $stmtUpdAlm = $this->pdo->prepare(
+                    'UPDATE ventas SET almacen_origen_id = :almacen_id, updated_by = :updated_by WHERE id = :id AND empresa_id = :empresa_id'
+                );
+                $stmtUpdAlm->execute([
+                    'almacen_id' => $almEfectivoId,
+                    'updated_by' => $usuarioId,
+                    'id'         => $ventaId,
+                    'empresa_id' => $empresaId,
+                ]);
             }
 
             if (!empty($lineasKardex)) {
@@ -555,9 +677,9 @@ class VentaService
                     'tipo_operacion'       => 'SALIDA',
                     'subtipo'              => 'VENTA',
                     'fecha_movimiento'     => $fechaMov,
-                    'almacen_origen_id'    => (int) $venta['almacen_origen_id'],
+                    'almacen_origen_id'    => (int) $almEfectivoId,
                     'almacen_destino_id'   => null,
-                    'tercero_id'           => (int) $venta['tercero_id'],
+                    'tercero_id'           => (int) $terceroEfectivoId,
                     'documento_referencia' => $docRef,
                     'referencia_tipo'      => 'VENTA',
                     'referencia_id'        => $ventaId,
@@ -578,9 +700,9 @@ class VentaService
             foreach ($lineasEnvases as $env) {
                 $resEnv = $this->envaseService->registrarEvento($empresaId, $usuarioId, [
                     'tipo_evento'          => 'ENTREGA_TERCERO',
-                    'almacen_id'           => (int) $venta['almacen_origen_id'],
+                    'almacen_id'           => (int) $almEfectivoId,
                     'item_id'              => $env['item_id'],
-                    'tercero_id'           => (int) $venta['tercero_id'],
+                    'tercero_id'           => (int) $terceroEfectivoId,
                     'cantidad'             => $env['cantidad'],
                     'documento_referencia' => (string) $venta['codigo_venta'],
                     'motivo'               => sprintf('Entrega por Venta %s (incluye bonificación)', (string) $venta['codigo_venta']),
@@ -694,7 +816,7 @@ class VentaService
                         'tipo_evento'          => 'DEVOLUCION_TERCERO',
                         'almacen_id'           => (int) $venta['almacen_origen_id'],
                         'item_id'              => (int) $d['item_id'],
-                        'tercero_id'           => (int) $venta['tercero_id'],
+                        'tercero_id'           => (int) $terceroEfectivoId,
                         'cantidad'             => $cantBaseTotal,
                         'documento_referencia' => (string) $venta['codigo_venta'],
                         'motivo'               => sprintf('Reversión por anulación de Venta %s: %s', (string) $venta['codigo_venta'], $motivo),
@@ -820,16 +942,16 @@ class VentaService
     public function prevalidarConversionProforma(int $empresaId, int $usuarioId, int $ventaId): array
     {
         $venta = $this->repository->buscarPorId($ventaId, $empresaId);
-        if ($venta === null || (string) $venta['estado'] !== 'PROFORMA') {
-            return ['ok' => false, 'message' => 'La proforma solicitada no existe o ya fue procesada.', 'data' => []];
+        if ($venta === null || !in_array((string) $venta['estado'], ['BORRADOR', 'PROFORMA'], true)) {
+            return ['ok' => false, 'message' => 'La venta solicitada no existe o ya fue procesada.', 'data' => []];
         }
 
         $detalles = $this->repository->listarDetalles($ventaId, $empresaId);
         if (empty($detalles)) {
-            return ['ok' => false, 'message' => 'La proforma no tiene líneas de detalle.', 'data' => []];
+            return ['ok' => false, 'message' => 'El documento no tiene líneas de detalle.', 'data' => []];
         }
 
-        $terceroId = (int) $venta['tercero_id'];
+        $terceroId = $venta['tercero_id'] !== null ? (int) $venta['tercero_id'] : 0;
         $vencida = $venta['fecha_vencimiento'] !== null && (string) $venta['fecha_vencimiento'] < date('Y-m-d');
         $cambiosPrecio = [];
         $almacenId = $venta['almacen_origen_id'] !== null ? (int) $venta['almacen_origen_id'] : null;
@@ -837,7 +959,21 @@ class VentaService
 
         foreach ($detalles as $d) {
             $precioCotizado = (float) $d['precio_unitario_ingresado'];
-            $tarifaVigente = $this->obtenerTarifaVigente($empresaId, $terceroId, (int) $d['item_id'], (float) ($d['precio_referencial'] ?? 0));
+            $tarifaVigente = $terceroId > 0
+                ? $this->obtenerTarifaVigente(
+                    $empresaId,
+                    $terceroId,
+                    (int) $d['item_id'],
+                    (float) ($d['precio_referencial'] ?? 0),
+                    (float) ($d['cantidad'] ?? 1)
+                )
+                : $this->obtenerTarifaVigente(
+                    $empresaId,
+                    0,
+                    (int) $d['item_id'],
+                    (float) ($d['precio_referencial'] ?? 0),
+                    (float) ($d['cantidad'] ?? 1)
+                );
             if ($tarifaVigente > 0 && abs($tarifaVigente - $precioCotizado) > 0.0001) {
                 $cambiosPrecio[] = [
                     'sku'             => (string) $d['sku'],
@@ -848,9 +984,7 @@ class VentaService
             }
 
             if ((bool) $d['controla_stock']) {
-                if ($almacenId === null) {
-                    $sinStock[] = sprintf('%s: falta asignar almacén origen.', (string) $d['sku']);
-                } else {
+                if ($almacenId !== null) {
                     $cantReq = round(((float) $d['cantidad'] + (float) ($d['cantidad_bonificada'] ?? 0)) * (float) $d['factor_conversion'], 4);
                     $disp = $this->consultarStockActual($empresaId, $almacenId, (int) $d['item_id']);
                     if ($disp < $cantReq) {
@@ -859,6 +993,12 @@ class VentaService
                 }
             }
         }
+
+        $requiereAlmacen = $almacenId === null && array_reduce(
+            $detalles,
+            static fn (bool $acc, array $d): bool => $acc || (bool) $d['controla_stock'] || (bool) ($d['es_envase_retornable'] ?? false),
+            false
+        );
 
         return [
             'ok'      => true,
@@ -870,6 +1010,7 @@ class VentaService
                 'fecha_vencimiento'=> $venta['fecha_vencimiento'],
                 'cambios_precio'   => $cambiosPrecio,
                 'sin_stock'        => $sinStock,
+                'requiere_almacen' => $requiereAlmacen,
             ],
         ];
     }
@@ -879,8 +1020,13 @@ class VentaService
      *
      * @return array{ok: bool, message: string, data: array<string, mixed>}
      */
-    public function convertirProforma(int $empresaId, int $usuarioId, int $ventaId, string $modoPrecio = 'MANTENER'): array
-    {
+    public function convertirProforma(
+        int $empresaId,
+        int $usuarioId,
+        int $ventaId,
+        string $modoPrecio = 'MANTENER',
+        ?int $almacenOrigenId = null
+    ): array {
         $venta = $this->repository->buscarPorId($ventaId, $empresaId);
         if ($venta === null || (string) $venta['estado'] !== 'PROFORMA') {
             return ['ok' => false, 'message' => 'La proforma solicitada no existe o ya fue procesada.', 'data' => []];
@@ -900,7 +1046,13 @@ class VentaService
             foreach ($detalles as $d) {
                 $precio = (float) $d['precio_unitario_ingresado'];
                 if ($modoPrecio === 'ACTUALIZAR') {
-                    $tarifa = $this->obtenerTarifaVigente($empresaId, $terceroId, (int) $d['item_id'], (float) ($d['precio_referencial'] ?? 0));
+                    $tarifa = $this->obtenerTarifaVigente(
+                        $empresaId,
+                        $terceroId,
+                        (int) $d['item_id'],
+                        (float) ($d['precio_referencial'] ?? 0),
+                        (float) ($d['cantidad'] ?? 1)
+                    );
                     if ($tarifa > 0) {
                         $precio = $tarifa;
                     }
@@ -963,27 +1115,53 @@ class VentaService
             }
         }
 
-        return $this->confirmar($empresaId, $usuarioId, $ventaId);
+        return $this->confirmar($empresaId, $usuarioId, $ventaId, $almacenOrigenId);
     }
 
-    private function obtenerTarifaVigente(int $empresaId, int $terceroId, int $itemId, float $precioCatalogo): float
-    {
-        try {
-            $mapaCliente = (new \App\Repositories\Terceros\TerceroPrecioRepository($this->pdo))->obtenerMapaPorItems($empresaId, $terceroId, [$itemId]);
-            if (isset($mapaCliente[$itemId]) && $mapaCliente[$itemId] > 0) {
-                return (float) $mapaCliente[$itemId];
+    private function obtenerTarifaVigente(
+        int $empresaId,
+        int $terceroId,
+        int $itemId,
+        float $precioCatalogo,
+        float $cantidad = 1.0
+    ): float {
+        if ($terceroId > 0) {
+            try {
+                $mapaCliente = (new \App\Repositories\Terceros\TerceroPrecioRepository($this->pdo))->obtenerMapaPorItems($empresaId, $terceroId, [$itemId]);
+                if (isset($mapaCliente[$itemId]) && $mapaCliente[$itemId] > 0) {
+                    return (float) $mapaCliente[$itemId];
+                }
+            } catch (Throwable) {
+                // Silencioso si no existe la tabla
             }
-        } catch (Throwable) {
-            // Si aún no existe la tabla tercero_item_precios
+        }
+
+        $lpRepo = new \App\Repositories\Ventas\ListaPrecioRepository($this->pdo);
+
+        if ($terceroId > 0) {
+            try {
+                $listaInfo = $lpRepo->obtenerPreciosListaDeTercero($empresaId, $terceroId);
+                if (!empty($listaInfo['lista_id'])) {
+                    $precioTramo = $lpRepo->resolverPrecioPorCantidad($empresaId, (int) $listaInfo['lista_id'], $itemId, $cantidad);
+                    if ($precioTramo !== null && $precioTramo > 0) {
+                        return $precioTramo;
+                    }
+                }
+            } catch (Throwable) {
+                // Silencioso si no existe la tabla
+            }
         }
 
         try {
-            $listaInfo = (new \App\Repositories\Ventas\ListaPrecioRepository($this->pdo))->obtenerPreciosListaDeTercero($empresaId, $terceroId);
-            if (isset($listaInfo['precios'][$itemId]) && $listaInfo['precios'][$itemId] > 0) {
-                return (float) $listaInfo['precios'][$itemId];
+            $defaultInfo = $lpRepo->obtenerListaDefault($empresaId);
+            if (!empty($defaultInfo['lista_id'])) {
+                $precioDefault = $lpRepo->resolverPrecioPorCantidad($empresaId, (int) $defaultInfo['lista_id'], $itemId, $cantidad);
+                if ($precioDefault !== null && $precioDefault > 0) {
+                    return $precioDefault;
+                }
             }
         } catch (Throwable) {
-            // Si aún no existe la tabla listas_precios
+            // Silencioso si no existe la tabla
         }
 
         return $precioCatalogo;
@@ -1108,10 +1286,6 @@ class VentaService
                 'lote_codigo'                 => $ln['lote_codigo'],
                 'controla_stock'              => $controlaStock,
             ];
-        }
-
-        if ($tieneStock && $almacenOrigenId === null) {
-            throw new DomainException('Selecciona un almacén origen porque la venta incluye ítems con control de stock o envases retornables.');
         }
 
         return [

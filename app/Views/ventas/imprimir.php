@@ -9,7 +9,7 @@ declare(strict_types=1);
 /** @var string $formato */
 
 $es80mm = ($formato ?? 'a4') === '80mm';
-$esProforma = ((string) ($venta['estado'] ?? '')) === 'PROFORMA';
+$esBorrador = in_array((string) ($venta['estado'] ?? ''), ['BORRADOR', 'PROFORMA'], true);
 $simbolo = ((string) ($venta['moneda'] ?? 'PEN')) === 'USD' ? '$ ' : 'S/ ';
 $comp = trim(implode('-', array_filter([
     (string) ($venta['serie_comprobante'] ?? ''),
@@ -28,11 +28,11 @@ $assetUrl = static function (string $relativePath): string {
     return BASE_URL . $relativePath . ($version > 0 ? '?v=' . $version : '');
 };
 
-$docTipo = $esProforma ? 'PROFORMA DE COTIZACIÓN' : 'NOTA DE VENTA';
+$docTipo = $esBorrador ? 'PROFORMA / COTIZACIÓN' : 'NOTA DE VENTA';
 $docNumero = (string) $venta['codigo_venta'];
 $docEstado = (string) $venta['estado'];
-$docAvisoPie = $esProforma
-    ? 'PROFORMA DE COTIZACIÓN — No válido como comprobante de pago ni salida de almacén.'
+$docAvisoPie = $esBorrador
+    ? 'Cotización referencial — precios sujetos a variación.'
     : 'Documento interno de control y despacho — No reemplaza comprobante electrónico SUNAT.';
 ?>
 <!DOCTYPE html>
@@ -40,7 +40,7 @@ $docAvisoPie = $esProforma
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><?= $esProforma ? 'Proforma' : 'Nota de Venta' ?> <?= $esc($docNumero) ?></title>
+    <title><?= $esBorrador ? 'Proforma / Cotización' : 'Nota de Venta' ?> <?= $esc($docNumero) ?></title>
     <link href="<?= $esc($assetUrl('/assets/css/core/tokens.css')) ?>" rel="stylesheet">
     <link href="<?= $esc($assetUrl('/assets/css/core/print.css')) ?>" rel="stylesheet">
 </head>
@@ -72,7 +72,7 @@ $docAvisoPie = $esProforma
 
             <?php require dirname(__DIR__) . '/components/print_header.php'; ?>
 
-            <?php if ($esProforma && (string) ($venta['fecha_vencimiento'] ?? '') !== ''): ?>
+            <?php if ($esBorrador && (string) ($venta['fecha_vencimiento'] ?? '') !== ''): ?>
                 <div class="erp-doc-notice <?= !empty($venta['proforma_vencida']) ? 'erp-doc-notice-danger' : '' ?>">
                     Válido hasta: <?= $esc(date('d/m/Y', strtotime((string) $venta['fecha_vencimiento']))) ?>
                     <?= !empty($venta['proforma_vencida']) ? ' (VENCIDA)' : '' ?>

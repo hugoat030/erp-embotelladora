@@ -460,3 +460,22 @@
     color: var(--erp-primary);
     flex-shrink: 0;
 }
+
+/* Maestro–Detalle: estado activo sobrio con borde izquierdo en color de marca */
+.erp-master-list .list-group-item {
+    border-left: 3px solid transparent;
+    transition: background-color 0.12s ease, border-left-color 0.12s ease;
+}
+
+.erp-master-list .list-group-item.active {
+    background-color: var(--erp-primary-soft);
+    border-color: var(--erp-border-color);
+    border-left: 3px solid var(--erp-primary);
+    color: var(--erp-text-primary);
+}
+
+.erp-master-list .list-group-item.active:hover,
+.erp-master-list .list-group-item.active:focus {
+    background-color: var(--erp-primary-soft);
+    color: var(--erp-text-primary);
+}

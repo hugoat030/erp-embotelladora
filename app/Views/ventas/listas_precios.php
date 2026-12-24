@@ -57,65 +57,93 @@ $permisosUi = [
 
     <div class="tab-content" id="lpTabsContent">
         <div class="tab-pane fade show active" id="tabListasPane" role="tabpanel" aria-labelledby="tab-listas-btn">
-    <div class="erp-table-card">
-        <div class="erp-table-toolbar">
-            <div class="erp-alm-filters">
-                <div class="input-group input-group-sm erp-alm-search">
-                    <span class="input-group-text bg-white text-secondary">
-                        <i class="<?= htmlspecialchars($icons['buscar'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
-                    </span>
-                    <input type="search" class="form-control" id="lpSearch" placeholder="Buscar por código o nombre..." autocomplete="off">
+            <div class="row g-3">
+                <!-- Panel izquierdo: Sidebar de listas de precios -->
+                <div class="col-12 col-lg-4">
+                    <div class="card border-0 shadow-sm h-100">
+                        <div class="card-body p-3">
+                            <div class="d-flex gap-2 mb-2">
+                                <div class="input-group input-group-sm flex-grow-1">
+                                    <span class="input-group-text bg-white text-secondary">
+                                        <i class="<?= htmlspecialchars($icons['buscar'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
+                                    </span>
+                                    <input type="search" class="form-control" id="lpSearch" placeholder="Código o nombre..." autocomplete="off">
+                                </div>
+                                <select class="form-select form-select-sm w-auto" id="lpFilterEstado" aria-label="Estado">
+                                    <option value="">Todas</option>
+                                    <option value="ACTIVO">Activas</option>
+                                    <option value="INACTIVO">Inactivas</option>
+                                </select>
+                            </div>
+
+                            <div class="list-group list-group-flush border-top mt-2 erp-master-list" id="lpListGroup" style="max-height: 480px; overflow-y: auto;">
+                                <div class="text-center small text-muted py-4">Cargando listas...</div>
+                            </div>
+                        </div>
+                    </div>
                 </div>
 
-                <select class="form-select form-select-sm w-auto" id="lpFilterEstado" aria-label="Estado">
-                    <option value="">Todos los estados</option>
-                    <option value="ACTIVO">Activas</option>
-                    <option value="INACTIVO">Inactivas</option>
-                </select>
+                <!-- Panel derecho: Tarifario agrupado por producto -->
+                <div class="col-12 col-lg-8">
+                    <div class="card border-0 shadow-sm h-100">
+                        <div class="card-body p-3 d-flex align-items-center justify-content-center text-center text-muted" id="lpDetalleEmpty" style="min-height: 300px;">
+                            <div>
+                                <i class="<?= htmlspecialchars($icons['categorias'] ?? '', ENT_QUOTES, 'UTF-8') ?> fs-2 d-block mb-2 opacity-50" aria-hidden="true"></i>
+                                <div class="fw-semibold">Selecciona una lista en el panel izquierdo</div>
+                                <div class="small">O crea una con <strong>+ Nueva lista</strong> para configurar sus tarifas.</div>
+                            </div>
+                        </div>
 
-                <button type="button" class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1" id="btnLimpiarLp">
-                    <i class="<?= htmlspecialchars($icons['limpiar'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
-                    <span>Limpiar</span>
-                </button>
+                        <div class="card-body p-3 d-none" id="lpDetallePane">
+                            <div class="d-flex flex-wrap align-items-start justify-content-between gap-2 pb-2 mb-3 border-bottom">
+                                <div>
+                                    <div class="d-flex flex-wrap align-items-center gap-2">
+                                        <h2 class="h6 fw-bold mb-0" id="lpActivoNombre">—</h2>
+                                        <span class="badge erp-badge-info d-none" id="lpActivoDefaultBadge">Por defecto</span>
+                                        <span class="badge bg-primary-subtle text-primary border erp-mono" id="lpActivoBadge">0 productos</span>
+                                    </div>
+                                    <div class="small text-muted" id="lpActivoMeta">—</div>
+                                </div>
+                                <?php if ($puedeEditar): ?>
+                                    <button type="button" class="btn btn-sm btn-primary d-inline-flex align-items-center gap-1" id="btnAgregarProductoLista">
+                                        <i class="<?= htmlspecialchars($icons['crear'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
+                                        <span>Agregar producto</span>
+                                    </button>
+                                <?php endif; ?>
+                            </div>
+
+                            <div class="input-group input-group-sm mb-3">
+                                <span class="input-group-text bg-white text-secondary">
+                                    <i class="<?= htmlspecialchars($icons['buscar'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
+                                </span>
+                                <input type="search" class="form-control" id="lpProductosSearch" placeholder="Buscar producto por nombre o SKU..." autocomplete="off">
+                            </div>
+
+                            <div class="table-responsive">
+                                <table class="table table-hover align-middle erp-table mb-0">
+                                    <thead>
+                                        <tr>
+                                            <th>Producto</th>
+                                            <th>Escalas de precio</th>
+                                            <th class="text-end" style="width: 110px;">Acciones</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="lpProdTableBody">
+                                        <tr><td colspan="3" class="text-center small text-muted py-4">Sin productos configurados en esta lista.</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-2 mt-2 border-top small text-secondary">
+                                <div id="lpProdSummary">Mostrando 0 de 0 productos</div>
+                                <nav aria-label="Paginación de productos">
+                                    <ul class="pagination pagination-sm mb-0" id="lpProdPagination"></ul>
+                                </nav>
+                            </div>
+                        </div>
+                    </div>
+                </div>
             </div>
-
-            <div class="d-flex align-items-center gap-2 small text-secondary">
-                <label for="lpPerPage" class="mb-0">Mostrar</label>
-                <select id="lpPerPage" class="form-select form-select-sm w-auto">
-                    <option value="10">10</option>
-                    <option value="25" selected>25</option>
-                    <option value="50">50</option>
-                    <option value="100">100</option>
-                </select>
-            </div>
-        </div>
-
-        <div class="erp-table-state d-none" id="lpTableState" role="status" aria-live="polite"></div>
-
-        <div class="table-responsive" id="lpTableWrapper">
-            <table class="table table-hover align-middle erp-table">
-                <thead>
-                    <tr>
-                        <th>Código</th>
-                        <th>Nombre</th>
-                        <th>Descripción</th>
-                        <th class="text-center">Ítems</th>
-                        <th class="text-center">Clientes</th>
-                        <th class="text-center">Estado</th>
-                        <th class="text-end">Acciones</th>
-                    </tr>
-                </thead>
-                <tbody id="lpTableBody"></tbody>
-            </table>
-        </div>
-
-        <div class="erp-table-footer">
-            <div id="lpSummary">Mostrando 0 de 0 registros</div>
-            <nav aria-label="Paginación">
-                <ul class="pagination pagination-sm mb-0" id="lpPagination"></ul>
-            </nav>
-        </div>
-    </div>
         </div>
 
         <div class="tab-pane fade" id="tabExcepcionesPane" role="tabpanel" aria-labelledby="tab-excepciones-btn">
@@ -138,7 +166,7 @@ $permisosUi = [
                                 </div>
                             <?php endif; ?>
 
-                            <div class="list-group list-group-flush border-top mt-2" id="excClientesList" style="max-height: 460px; overflow-y: auto;">
+                            <div class="list-group list-group-flush border-top mt-2 erp-master-list" id="excClientesList" style="max-height: 460px; overflow-y: auto;">
                                 <div class="text-center small text-muted py-4">Cargando clientes...</div>
                             </div>
                         </div>
@@ -189,13 +217,12 @@ $permisosUi = [
                                     <thead>
                                         <tr>
                                             <th>Ítem vendible</th>
-                                            <th class="text-end">Catálogo</th>
-                                            <th class="text-end" style="width: 150px;">Precio pactado</th>
-                                            <th class="text-end" style="width: 100px;">Acciones</th>
+                                            <th class="text-end" style="width: 150px;">Precio pactado (S/)</th>
+                                            <th class="text-end" style="width: 130px;">Acciones</th>
                                         </tr>
                                     </thead>
                                     <tbody id="excTableBody">
-                                        <tr><td colspan="4" class="text-center small text-muted py-3">Sin precios especiales registrados.</td></tr>
+                                        <tr><td colspan="3" class="text-center small text-muted py-3">Sin precios especiales registrados.</td></tr>
                                     </tbody>
                                 </table>
                             </div>
@@ -228,10 +255,16 @@ $permisosUi = [
                     <input type="text" class="form-control text-uppercase" id="lp_nombre" name="nombre" maxlength="120" placeholder="Ej. Tarifa Distribuidores" required>
                     <div class="invalid-feedback" data-error-for="nombre"></div>
                 </div>
-                <div class="mb-0">
+                <div class="mb-3">
                     <label for="lp_descripcion" class="form-label small fw-semibold">Descripción (opcional)</label>
                     <input type="text" class="form-control" id="lp_descripcion" name="descripcion" maxlength="255" placeholder="Canal mayorista o condición de aplicación">
                     <div class="invalid-feedback" data-error-for="descripcion"></div>
+                </div>
+                <div class="form-check form-switch mb-0">
+                    <input class="form-check-input" type="checkbox" id="lp_es_default" name="es_default" value="1">
+                    <label class="form-check-label small fw-semibold" for="lp_es_default">
+                        Usar como lista por defecto (tarifa general)
+                    </label>
                 </div>
             </div>
             <div class="modal-footer">
@@ -245,30 +278,42 @@ $permisosUi = [
     </div>
 </div>
 
-<!-- Modal Tarifario de Ítems -->
-<div class="modal fade" id="modalListaItems" tabindex="-1" aria-labelledby="modalListaItemsTitle" aria-hidden="true">
+<!-- Modal Escalas de Producto (1 producto por modal, sin apilar) -->
+<div class="modal fade" id="modalEscalasProducto" tabindex="-1" aria-labelledby="modalEscalasProductoTitle" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header">
-                <h2 class="modal-title h6 fw-bold" id="modalListaItemsTitle">Tarifario de Ítems</h2>
+                <h2 class="modal-title h6 fw-bold" id="modalEscalasProductoTitle">Escalas de precio</h2>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
             </div>
             <div class="modal-body">
-                <input type="hidden" id="lpi_lista_id" value="">
+                <input type="hidden" id="esc_lista_id" value="">
+                <input type="hidden" id="esc_item_id_fijo" value="">
+
+                <div class="mb-3 d-none" id="escProdSelectGroup">
+                    <label for="esc_item_select" class="form-label small fw-semibold mb-1">Producto vendible <span class="text-danger">*</span></label>
+                    <select class="form-select form-select-sm" id="esc_item_select"></select>
+                </div>
+
+                <div class="pb-2 mb-3 border-bottom d-none" id="escProdFijoGroup">
+                    <div class="fw-semibold" id="escProdFijoNombre">—</div>
+                    <div class="small text-muted erp-mono" id="escProdFijoMeta">—</div>
+                </div>
+
                 <?php if ($puedeEditar): ?>
                     <div class="row g-2 align-items-end mb-3">
-                        <div class="col-12 col-md-7">
-                            <label for="lpi_item_id" class="form-label small fw-semibold">Ítem vendible</label>
-                            <select class="form-select form-select-sm" id="lpi_item_id"></select>
+                        <div class="col-5 col-sm-4">
+                            <label for="esc_cantidad_minima" class="form-label small fw-semibold mb-1">Cant. mín.</label>
+                            <input type="number" step="0.0001" min="0.0001" class="form-control form-control-sm erp-mono text-end" id="esc_cantidad_minima" value="1">
                         </div>
-                        <div class="col-7 col-md-3">
-                            <label for="lpi_precio" class="form-label small fw-semibold">Precio (S/)</label>
-                            <input type="number" step="0.01" min="0.01" class="form-control form-control-sm erp-mono text-end" id="lpi_precio" placeholder="0.00">
+                        <div class="col-7 col-sm-4">
+                            <label for="esc_precio" class="form-label small fw-semibold mb-1">Precio (S/)</label>
+                            <input type="number" step="0.01" min="0.01" class="form-control form-control-sm erp-mono text-end" id="esc_precio" placeholder="0.00">
                         </div>
-                        <div class="col-5 col-md-2">
-                            <button type="button" class="btn btn-sm btn-primary w-100" id="btnAgregarItemLista">
+                        <div class="col-12 col-sm-4">
+                            <button type="button" class="btn btn-sm btn-primary w-100 d-inline-flex align-items-center justify-content-center gap-1" id="btnAgregarTramoProducto">
                                 <i class="<?= htmlspecialchars($icons['crear'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
-                                <span>Guardar</span>
+                                <span>Guardar tramo</span>
                             </button>
                         </div>
                     </div>
@@ -278,18 +323,55 @@ $permisosUi = [
                     <table class="table table-sm align-middle mb-0">
                         <thead class="table-light small">
                             <tr>
-                                <th>Ítem</th>
-                                <th class="text-end">Catálogo</th>
-                                <th class="text-end" style="width: 150px;">Precio Lista (S/)</th>
+                                <th>Rango / Cant. mín.</th>
+                                <th class="text-end" style="width: 150px;">Precio (S/)</th>
                                 <th class="text-end" style="width: 100px;">Acciones</th>
                             </tr>
                         </thead>
-                        <tbody id="lpiBody"></tbody>
+                        <tbody id="escProdBody">
+                            <tr><td colspan="3" class="text-center small text-muted py-3">Selecciona un producto para gestionar sus escalas.</td></tr>
+                        </tbody>
                     </table>
                 </div>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cerrar</button>
+                <button type="button" class="btn btn-outline-secondary flex-fill flex-sm-grow-0" data-bs-dismiss="modal">Cerrar</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Historial de Precios -->
+<div class="modal fade" id="modalPrecioHistorial" tabindex="-1" aria-labelledby="modalPrecioHistorialTitle" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title h6 fw-bold d-flex align-items-center gap-2" id="modalPrecioHistorialTitle">
+                    <i class="<?= htmlspecialchars($icons['reloj'] ?? '', ENT_QUOTES, 'UTF-8') ?> text-primary" aria-hidden="true"></i>
+                    <span id="modalPrecioHistorialTitleText">Historial de precios</span>
+                </h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-sm table-hover align-middle mb-0">
+                        <thead class="table-light small">
+                            <tr>
+                                <th>Fecha / Hora</th>
+                                <th class="text-end" id="phThCantMin">Cant. mín.</th>
+                                <th class="text-end">Anterior → Nuevo</th>
+                                <th class="text-end">Variación</th>
+                                <th>Usuario</th>
+                            </tr>
+                        </thead>
+                        <tbody id="phBody">
+                            <tr><td colspan="5" class="text-center small text-muted py-4">Sin cambios registrados.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary flex-fill flex-sm-grow-0" data-bs-dismiss="modal">Cerrar</button>
             </div>
         </div>
     </div>

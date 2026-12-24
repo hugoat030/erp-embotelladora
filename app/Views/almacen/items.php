@@ -133,7 +133,7 @@ $permisosUnidadesUi = [
                         type="search"
                         class="form-control"
                         id="itemsSearch"
-                        placeholder="Buscar por SKU, nombre, código de barras o categoría..."
+                        placeholder="Buscar por SKU o nombre..."
                         autocomplete="off"
                     >
                 </div>
@@ -154,6 +154,15 @@ $permisosUnidadesUi = [
                             <?= htmlspecialchars((string) $cat['nombre'], ENT_QUOTES, 'UTF-8') ?>
                         </option>
                     <?php endforeach; ?>
+                </select>
+
+                <select class="form-select form-select-sm erp-alm-filter-select" id="itemsFilterComportamiento" aria-label="Filtrar por comportamiento operativo">
+                    <option value="">Todos los usos</option>
+                    <option value="VENDIBLE">Vendibles</option>
+                    <option value="COMPRABLE">Comprables</option>
+                    <option value="PRODUCIDO">Producidos en planta</option>
+                    <option value="CONTROLA_STOCK">Con control de stock</option>
+                    <option value="RETORNABLE">Envases retornables</option>
                 </select>
 
                 <select class="form-select form-select-sm erp-alm-filter-select" id="itemsFilterEstado" aria-label="Filtrar por estado">
@@ -191,7 +200,6 @@ $permisosUnidadesUi = [
                         <th>Unidad base</th>
                         <th class="text-end">Stock total</th>
                         <th class="text-end">Mínimo</th>
-                        <th class="text-end">Costo ref.</th>
                         <th class="text-center">Estado</th>
                         <th class="text-end">Acciones</th>
                     </tr>

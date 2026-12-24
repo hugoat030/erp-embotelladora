@@ -30,14 +30,14 @@ class AuthService
     }
 
     /**
-     * Ejecuta las reglas de negocio de autenticación por usuario y contraseña,
+     * Ejecuta las reglas de negocio de autenticación por identificador (usuario, DNI o correo) y contraseña,
      * registrando huella forense en `audit_logs`.
      *
      * @return array{ok: bool, message: string, user: ?array<string, mixed>}
      */
     public function autenticar(string $usuario, string $password): array
     {
-        $registro = $this->usuarioRepository->buscarPorUsuario($usuario);
+        $registro = $this->usuarioRepository->buscarPorIdentificadorAcceso($usuario);
         $contextoRoles = $registro !== null
             ? $this->permisoResolver->resolverContextoUsuario((int) $registro['id'])
             : null;
@@ -87,7 +87,7 @@ class AuthService
                     'usuarios',
                     (int) $registro['id'],
                     null,
-                    ['usuario' => $usuario, 'minutos_restantes' => $minutosRestantes],
+                    ['usuario' => (string) $registro['usuario'], 'minutos_restantes' => $minutosRestantes],
                     (int) $registro['id'],
                     (int) $registro['empresa_id']
                 );
@@ -152,7 +152,7 @@ class AuthService
                 'usuarios',
                 (int) $registro['id'],
                 ['intentos_fallidos' => $intentosBase],
-                ['usuario' => $usuario, 'intentos_fallidos' => $nuevosIntentos, 'motivo' => 'clave_incorrecta'],
+                ['usuario' => (string) $registro['usuario'], 'intentos_fallidos' => $nuevosIntentos, 'motivo' => 'clave_incorrecta'],
                 (int) $registro['id'],
                 (int) $registro['empresa_id']
             );

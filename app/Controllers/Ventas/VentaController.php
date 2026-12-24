@@ -160,10 +160,23 @@ class VentaController
             Response::json(false, $val['message'] ?? 'Venta inválida.', [], $val['errors'], null, 422);
         }
 
+        $almacenRaw = $input['almacen_origen_id'] ?? null;
+        $almacenOrigenId = ($almacenRaw === null || $almacenRaw === '' || (int) $almacenRaw <= 0)
+            ? null
+            : (int) $almacenRaw;
+        $terceroRaw = $input['tercero_id'] ?? null;
+        $terceroIdOverride = ($terceroRaw === null || $terceroRaw === '' || (int) $terceroRaw <= 0)
+            ? null
+            : (int) $terceroRaw;
+        $modoPrecio = strtoupper(trim((string) ($input['modo_precio'] ?? 'MANTENER')));
+        if (!in_array($modoPrecio, ['MANTENER', 'ACTUALIZAR'], true)) {
+            $modoPrecio = 'MANTENER';
+        }
+
         try {
-            $res = (new VentaService())->confirmar($empresaId, $actorId, $val['data']['id']);
+            $res = (new VentaService())->confirmar($empresaId, $actorId, $val['data']['id'], $almacenOrigenId, $terceroIdOverride, $modoPrecio);
             if (!$res['ok']) {
-                Response::json(false, $res['message'], [], [], null, 422);
+                Response::json(false, $res['message'], $res['data'], [], null, 422);
             }
             Response::json(true, $res['message'], $res['data']);
         } catch (Throwable $e) {
@@ -304,10 +317,15 @@ class VentaController
             $modoPrecio = 'MANTENER';
         }
 
+        $almacenRaw = $input['almacen_origen_id'] ?? null;
+        $almacenOrigenId = ($almacenRaw === null || $almacenRaw === '' || (int) $almacenRaw <= 0)
+            ? null
+            : (int) $almacenRaw;
+
         try {
-            $res = (new VentaService())->convertirProforma($empresaId, $actorId, $val['data']['id'], $modoPrecio);
+            $res = (new VentaService())->convertirProforma($empresaId, $actorId, $val['data']['id'], $modoPrecio, $almacenOrigenId);
             if (!$res['ok']) {
-                Response::json(false, $res['message'], [], [], null, 422);
+                Response::json(false, $res['message'], $res['data'], [], null, 422);
             }
             Response::json(true, $res['message'], $res['data']);
         } catch (Throwable $e) {

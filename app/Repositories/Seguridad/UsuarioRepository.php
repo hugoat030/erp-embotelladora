@@ -9,14 +9,7 @@ use PDO;
 
 class UsuarioRepository extends BaseRepository
 {
-    /**
-     * Busca un usuario activo o inactivo (no eliminado lógicamente) por su nombre de usuario.
-     *
-     * @return array<string, mixed>|null
-     */
-    public function buscarPorUsuario(string $usuario): ?array
-    {
-        $sql = "SELECT
+    private const SQL_SELECT_AUTH_BASE = "SELECT
                     u.id,
                     u.empresa_id,
                     u.tercero_id,
@@ -44,16 +37,98 @@ class UsuarioRepository extends BaseRepository
                     c.permisos_version AS cargo_permisos_version
                 FROM usuarios u
                 LEFT JOIN terceros t ON t.id = u.tercero_id AND t.deleted_at IS NULL
-                LEFT JOIN cargos c ON c.id = u.cargo_id AND c.deleted_at IS NULL
+                LEFT JOIN cargos c ON c.id = u.cargo_id AND c.deleted_at IS NULL";
+
+    /**
+     * Busca un usuario activo o inactivo (no eliminado lógicamente) por su nombre de usuario.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function buscarPorUsuario(string $usuario): ?array
+    {
+        $sql = self::SQL_SELECT_AUTH_BASE . '
                 WHERE u.usuario = :usuario
                   AND u.deleted_at IS NULL
-                LIMIT 1";
+                LIMIT 1';
 
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute(['usuario' => $usuario]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
         return $row !== false ? $row : null;
+    }
+
+    /**
+     * Busca un usuario para inicio de sesión por:
+     *  1. Nombre de usuario (`u.usuario`), con prioridad exacta.
+     *  2. Número de DNI (8 dígitos) del tercero vinculado (o documento DNI heredado si no tiene tercero).
+     *  3. Correo electrónico (en silencio, solo si coincide con una única cuenta no eliminada).
+     *
+     * @return array<string, mixed>|null
+     */
+    public function buscarPorIdentificadorAcceso(string $identificador): ?array
+    {
+        $limpio = strtolower(trim($identificador));
+        if ($limpio === '') {
+            return null;
+        }
+
+        $porUsuario = $this->buscarPorUsuario($limpio);
+        if ($porUsuario !== null) {
+            return $porUsuario;
+        }
+
+        if (preg_match('/^[0-9]{8}$/', $limpio) === 1) {
+            $sqlDni = self::SQL_SELECT_AUTH_BASE . "
+                WHERE u.deleted_at IS NULL
+                  AND (
+                      (u.tercero_id IS NOT NULL AND t.tipo_documento = 'DNI' AND t.numero_documento = :dni_tercero)
+                      OR (u.tercero_id IS NULL AND u.documento_tipo = 'DNI' AND u.documento_numero = :dni_legacy)
+                  )
+                ORDER BY CASE WHEN u.estado = 'ACTIVO' THEN 0 ELSE 1 END, u.id ASC
+                LIMIT 2";
+
+            $stmtDni = $this->pdo->prepare($sqlDni);
+            $stmtDni->execute([
+                'dni_tercero' => $limpio,
+                'dni_legacy'  => $limpio,
+            ]);
+            $filasDni = $stmtDni->fetchAll(PDO::FETCH_ASSOC);
+
+            if (count($filasDni) === 1) {
+                return $filasDni[0];
+            }
+            if (count($filasDni) > 1) {
+                $activos = array_values(array_filter(
+                    $filasDni,
+                    static fn (array $r): bool => ($r['estado'] ?? '') === 'ACTIVO'
+                ));
+                return count($activos) === 1 ? $activos[0] : null;
+            }
+        }
+
+        if (str_contains($limpio, '@') && filter_var($limpio, FILTER_VALIDATE_EMAIL) !== false) {
+            $sqlCorreo = self::SQL_SELECT_AUTH_BASE . '
+                WHERE u.deleted_at IS NULL
+                  AND (
+                      (u.tercero_id IS NOT NULL AND LOWER(t.correo) = :correo_tercero)
+                      OR (u.tercero_id IS NULL AND LOWER(u.correo) = :correo_legacy)
+                  )
+                LIMIT 2';
+
+            $stmtCorreo = $this->pdo->prepare($sqlCorreo);
+            $stmtCorreo->execute([
+                'correo_tercero' => $limpio,
+                'correo_legacy'  => $limpio,
+            ]);
+            $filasCorreo = $stmtCorreo->fetchAll(PDO::FETCH_ASSOC);
+
+            if (count($filasCorreo) === 1) {
+                return $filasCorreo[0];
+            }
+        }
+
+        return null;
     }
 
     public function registrarIntentoFallido(int $usuarioId, int $intentos, ?string $bloqueadoHasta): void
