@@ -51,18 +51,15 @@ $tieneFondoSubido = !empty($config['tiene_fondo_subido']);
             <!-- 1. Identidad de la empresa -->
             <div class="erp-card p-4 mb-4">
                 <div class="mb-3 pb-2 border-bottom">
-                    <h2 class="h6 fw-bold mb-1 d-flex align-items-center gap-2">
+                    <h2 class="h6 fw-bold mb-0 d-flex align-items-center gap-2">
                         <i class="<?= htmlspecialchars($icons['empresas'] ?? '', ENT_QUOTES, 'UTF-8') ?> text-primary" aria-hidden="true"></i>
                         Identidad de la Empresa
                     </h2>
-                    <p class="small text-secondary mb-0">
-                        El nombre comercial, subtítulo y RUC se muestran en el Login. Razón social y dirección quedan listas para reportes PDF.
-                    </p>
                 </div>
 
                 <div class="row g-3">
-                    <div class="col-12 col-md-7">
-                        <label for="nombre_comercial" class="form-label small fw-semibold">Nombre comercial <span class="text-danger">*</span></label>
+                    <div class="col-12">
+                        <label for="nombre_comercial" class="form-label small fw-semibold">Nombre comercial / del sistema <span class="text-danger">*</span></label>
                         <input
                             type="text"
                             class="form-control text-uppercase<?= isset($flashErrors['nombre_comercial']) ? ' is-invalid' : '' ?>"
@@ -74,55 +71,6 @@ $tieneFondoSubido = !empty($config['tiene_fondo_subido']);
                         >
                         <?php if (isset($flashErrors['nombre_comercial'])): ?>
                             <div class="small text-danger mt-1"><?= htmlspecialchars($flashErrors['nombre_comercial'], ENT_QUOTES, 'UTF-8') ?></div>
-                        <?php endif; ?>
-                    </div>
-
-                    <div class="col-12 col-md-5">
-                        <label for="ruc" class="form-label small fw-semibold">RUC (11 dígitos)</label>
-                        <input
-                            type="text"
-                            class="form-control erp-mono<?= isset($flashErrors['ruc']) ? ' is-invalid' : '' ?>"
-                            id="ruc"
-                            name="ruc"
-                            value="<?= htmlspecialchars((string) ($config['ruc'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
-                            placeholder="20123456789"
-                            inputmode="numeric"
-                            maxlength="11"
-                        >
-                        <?php if (isset($flashErrors['ruc'])): ?>
-                            <div class="small text-danger mt-1"><?= htmlspecialchars($flashErrors['ruc'], ENT_QUOTES, 'UTF-8') ?></div>
-                        <?php endif; ?>
-                    </div>
-
-                    <div class="col-12">
-                        <label for="razon_social" class="form-label small fw-semibold">Razón social</label>
-                        <input
-                            type="text"
-                            class="form-control text-uppercase<?= isset($flashErrors['razon_social']) ? ' is-invalid' : '' ?>"
-                            id="razon_social"
-                            name="razon_social"
-                            value="<?= htmlspecialchars((string) ($config['razon_social'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
-                            placeholder="Ej. Embotelladora del Sur S.A.C."
-                            maxlength="180"
-                        >
-                        <?php if (isset($flashErrors['razon_social'])): ?>
-                            <div class="small text-danger mt-1"><?= htmlspecialchars($flashErrors['razon_social'], ENT_QUOTES, 'UTF-8') ?></div>
-                        <?php endif; ?>
-                    </div>
-
-                    <div class="col-12">
-                        <label for="direccion_fiscal" class="form-label small fw-semibold">Dirección fiscal / planta</label>
-                        <input
-                            type="text"
-                            class="form-control text-uppercase<?= isset($flashErrors['direccion_fiscal']) ? ' is-invalid' : '' ?>"
-                            id="direccion_fiscal"
-                            name="direccion_fiscal"
-                            value="<?= htmlspecialchars((string) ($config['direccion_fiscal'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
-                            placeholder="Av. Industrial 450, Lima"
-                            maxlength="255"
-                        >
-                        <?php if (isset($flashErrors['direccion_fiscal'])): ?>
-                            <div class="small text-danger mt-1"><?= htmlspecialchars($flashErrors['direccion_fiscal'], ENT_QUOTES, 'UTF-8') ?></div>
                         <?php endif; ?>
                     </div>
 
@@ -155,13 +103,10 @@ $tieneFondoSubido = !empty($config['tiene_fondo_subido']);
             <!-- 2. Imágenes (Logo, Fondo Login, Favicon) -->
             <div class="erp-card p-4 mb-4">
                 <div class="mb-3 pb-2 border-bottom">
-                    <h2 class="h6 fw-bold mb-1 d-flex align-items-center gap-2">
+                    <h2 class="h6 fw-bold mb-0 d-flex align-items-center gap-2">
                         <i class="<?= htmlspecialchars($icons['branding'] ?? '', ENT_QUOTES, 'UTF-8') ?> text-primary" aria-hidden="true"></i>
                         Imágenes de Marca
                     </h2>
-                    <p class="small text-secondary mb-0">
-                        Los archivos se validan por tipo MIME real y se almacenan de forma segura fuera de <code>public/</code>.
-                    </p>
                 </div>
 
                 <div class="row g-3">
@@ -173,7 +118,11 @@ $tieneFondoSubido = !empty($config['tiene_fondo_subido']);
                                 <img id="thumbLogoImg" src="<?= htmlspecialchars($logoUrl ?? '', ENT_QUOTES, 'UTF-8') ?>" alt="Logo actual" class="erp-upload-thumb-img<?= $logoUrl === null ? ' d-none' : '' ?>">
                                 <span id="thumbLogoEmpty" class="erp-upload-empty<?= $logoUrl !== null ? ' d-none' : '' ?>">Sin logo</span>
                             </div>
-                            <input type="file" class="form-control form-control-sm<?= isset($flashErrors['logo']) ? ' is-invalid' : '' ?>" id="inputLogo" name="logo" accept="image/png,image/jpeg,image/webp">
+                            <input type="file" class="d-none<?= isset($flashErrors['logo']) ? ' is-invalid' : '' ?>" id="inputLogo" name="logo" accept="image/png,image/jpeg,image/webp">
+                            <label for="inputLogo" class="btn btn-outline-primary btn-sm w-100">
+                                <i class="<?= htmlspecialchars($icons['subir'] ?? 'bi bi-upload', ENT_QUOTES, 'UTF-8') ?> me-1" aria-hidden="true"></i>
+                                <span>Seleccionar imagen</span>
+                            </label>
                             <div class="small text-muted">PNG, JPG o WEBP (máx. 2 MB)</div>
                             <?php if (isset($flashErrors['logo'])): ?>
                                 <div class="small text-danger"><?= htmlspecialchars($flashErrors['logo'], ENT_QUOTES, 'UTF-8') ?></div>
@@ -197,7 +146,11 @@ $tieneFondoSubido = !empty($config['tiene_fondo_subido']);
                                 <img id="thumbFondoImg" src="<?= htmlspecialchars($loginBgUrl ?? '', ENT_QUOTES, 'UTF-8') ?>" alt="Fondo actual" class="erp-upload-thumb-img<?= $loginBgUrl === null ? ' d-none' : '' ?>">
                                 <span id="thumbFondoEmpty" class="erp-upload-empty text-white<?= $loginBgUrl !== null ? ' d-none' : '' ?>">Degradado base</span>
                             </div>
-                            <input type="file" class="form-control form-control-sm<?= isset($flashErrors['login_bg']) ? ' is-invalid' : '' ?>" id="inputFondo" name="login_bg" accept="image/jpeg,image/png,image/webp">
+                            <input type="file" class="d-none<?= isset($flashErrors['login_bg']) ? ' is-invalid' : '' ?>" id="inputFondo" name="login_bg" accept="image/jpeg,image/png,image/webp">
+                            <label for="inputFondo" class="btn btn-outline-primary btn-sm w-100">
+                                <i class="<?= htmlspecialchars($icons['subir'] ?? 'bi bi-upload', ENT_QUOTES, 'UTF-8') ?> me-1" aria-hidden="true"></i>
+                                <span>Seleccionar imagen</span>
+                            </label>
                             <div class="small text-muted">JPG, PNG o WEBP (máx. 4 MB)</div>
                             <?php if (isset($flashErrors['login_bg'])): ?>
                                 <div class="small text-danger"><?= htmlspecialchars($flashErrors['login_bg'], ENT_QUOTES, 'UTF-8') ?></div>
@@ -221,7 +174,11 @@ $tieneFondoSubido = !empty($config['tiene_fondo_subido']);
                                 <img id="thumbFaviconImg" src="<?= htmlspecialchars($faviconUrl ?? '', ENT_QUOTES, 'UTF-8') ?>" alt="Favicon actual" class="erp-upload-thumb-img<?= $faviconUrl === null ? ' d-none' : '' ?>">
                                 <span id="thumbFaviconEmpty" class="erp-upload-empty<?= $faviconUrl !== null ? ' d-none' : '' ?>">Usa el logo principal</span>
                             </div>
-                            <input type="file" class="form-control form-control-sm<?= isset($flashErrors['favicon']) ? ' is-invalid' : '' ?>" id="inputFavicon" name="favicon" accept="image/png,image/x-icon,image/webp,.ico">
+                            <input type="file" class="d-none<?= isset($flashErrors['favicon']) ? ' is-invalid' : '' ?>" id="inputFavicon" name="favicon" accept="image/png,image/x-icon,image/webp,.ico">
+                            <label for="inputFavicon" class="btn btn-outline-primary btn-sm w-100">
+                                <i class="<?= htmlspecialchars($icons['subir'] ?? 'bi bi-upload', ENT_QUOTES, 'UTF-8') ?> me-1" aria-hidden="true"></i>
+                                <span>Seleccionar imagen</span>
+                            </label>
                             <div class="small text-muted">PNG, ICO o WEBP (máx. 512 KB)</div>
                             <?php if (isset($flashErrors['favicon'])): ?>
                                 <div class="small text-danger"><?= htmlspecialchars($flashErrors['favicon'], ENT_QUOTES, 'UTF-8') ?></div>
@@ -242,13 +199,10 @@ $tieneFondoSubido = !empty($config['tiene_fondo_subido']);
             <!-- 3. Soporte del Login y Tiempo de Sesión -->
             <div class="erp-card p-4 mb-4">
                 <div class="mb-3 pb-2 border-bottom">
-                    <h2 class="h6 fw-bold mb-1 d-flex align-items-center gap-2">
+                    <h2 class="h6 fw-bold mb-0 d-flex align-items-center gap-2">
                         <i class="<?= htmlspecialchars($icons['telefono'] ?? '', ENT_QUOTES, 'UTF-8') ?> text-primary" aria-hidden="true"></i>
                         Soporte del Login y Seguridad de Sesión
                     </h2>
-                    <p class="small text-secondary mb-0">
-                        Datos mostrados en "¿Olvidaste tu contraseña?" y tiempo máximo de inactividad para todos los usuarios.
-                    </p>
                 </div>
 
                 <div class="row g-3">

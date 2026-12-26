@@ -64,7 +64,7 @@ class DashboardAlmacenService
             }
             $inSql = implode(', ', $phs);
 
-            // Solo ítems con umbral de reposición activo (> 0) fuera de almacenes MERMA_CUARENTENA
+            // Solo ítems con umbral de reposición activo (> 0)
             $stmtAlert = $this->pdo->prepare(
                 "SELECT COUNT(*)
                  FROM stock_almacen sa
@@ -73,7 +73,6 @@ class DashboardAlmacenService
                  WHERE sa.empresa_id = :emp
                    AND i.deleted_at IS NULL
                    AND a.deleted_at IS NULL
-                   AND a.tipo_industrial <> 'MERMA_CUARENTENA'
                    AND sa.almacen_id IN ({$inSql})
                    AND COALESCE(sa.stock_minimo_almacen, i.stock_minimo) > 0
                    AND sa.stock_actual <= COALESCE(sa.stock_minimo_almacen, i.stock_minimo)"

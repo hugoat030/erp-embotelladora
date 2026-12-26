@@ -13,7 +13,7 @@ const TOAST_ICON_MAP = Object.freeze({
 
 /**
  * Muestra un diálogo de confirmación estandarizado con SweetAlert2.
- * Si SweetAlert2 no estuviera cargado, recurre de forma segura a `window.confirm`.
+ * No utiliza `window.confirm` nativo.
  *
  * @param {{
  *   titulo: string,
@@ -36,8 +36,8 @@ export async function confirmarAccion(opciones) {
     } = opciones ?? {};
 
     if (typeof window.Swal === 'undefined') {
-        const promptText = texto ? `${titulo}\n${texto}` : titulo;
-        return window.confirm(promptText);
+        console.error('SweetAlert2 no está disponible para confirmar la acción:', titulo);
+        return false;
     }
 
     const confirmBtnClass = peligro ? 'btn btn-danger px-4' : 'btn btn-primary px-4';
@@ -85,7 +85,10 @@ export async function mostrarAlerta(opciones) {
     } = opciones ?? {};
 
     if (typeof window.Swal === 'undefined') {
-        window.alert(texto ? `${titulo}\n${texto}` : titulo);
+        mostrarToast({
+            mensaje: texto ? `${titulo}: ${texto}` : titulo,
+            tipo: icono === 'success' ? 'exito' : (icono === 'warning' ? 'advertencia' : (icono === 'error' ? 'error' : 'info')),
+        });
         return;
     }
 

@@ -242,10 +242,16 @@ class ItemService
             $precioBase = (float) ($row['precio_referencial'] ?? 0);
             $precioPactado = $preciosCliente[$itemId] ?? null;
             $tieneTarifaCliente = $precioPactado !== null && $precioPactado > 0;
+            $stockTotal = (float) ($row['stock_total'] ?? 0);
+            $stockTxt = !empty($row['controla_stock'])
+                ? sprintf(' · Stock: %s %s', rtrim(rtrim(number_format($stockTotal, 2, '.', ''), '0'), '.'), (string) $row['unidad_abrev'])
+                : '';
             $items[] = [
                 'value'                => (string) $itemId,
                 'label'                => (string) $row['nombre'],
-                'sublabel'             => sprintf('%s · Base: %s', $metaTipo['etiqueta'], (string) $row['unidad_nombre']),
+                'sublabel'             => sprintf('%s · Base: %s%s', $metaTipo['etiqueta'], (string) $row['unidad_nombre'], $stockTxt),
+                'stock_total'          => $stockTotal,
+                'controla_stock'       => (bool) $row['controla_stock'],
                 'sku'                  => (string) $row['sku'],
                 'nombre'               => (string) $row['nombre'],
                 'unidad_base_id'       => (int) $row['unidad_base_id'],

@@ -100,9 +100,6 @@ class BrandingService
             'id'                      => isset($row['id']) ? (int) $row['id'] : null,
             'empresa_id'              => $empresaId,
             'nombre_comercial'        => (string) ($row['nombre_comercial'] ?? ($defaults['nombre_comercial'] ?? 'ERP Embotelladora')),
-            'razon_social'            => (string) ($row['razon_social'] ?? ''),
-            'ruc'                     => (string) ($row['ruc'] ?? ''),
-            'direccion_fiscal'        => (string) ($row['direccion_fiscal'] ?? ''),
             'subtitulo'               => (string) ($row['subtitulo_login'] ?? ($defaults['subtitulo'] ?? 'Gestión Industrial y Almacén')),
             'subtitulo_login'         => (string) ($row['subtitulo_login'] ?? ($defaults['subtitulo'] ?? 'Gestión Industrial y Almacén')),
             'pie'                     => (string) ($row['pie_login'] ?? ($defaults['pie'] ?? 'Plataforma interna de uso exclusivo para personal autorizado')),
@@ -243,9 +240,9 @@ class BrandingService
 
         $payloadDb = [
             'nombre_comercial'        => $datos['nombre_comercial'],
-            'razon_social'            => $datos['razon_social'],
-            'ruc'                     => $datos['ruc'],
-            'direccion_fiscal'        => $datos['direccion_fiscal'],
+            'razon_social'            => $anterior['razon_social'] ?? null,
+            'ruc'                     => $anterior['ruc'] ?? null,
+            'direccion_fiscal'        => $anterior['direccion_fiscal'] ?? null,
             'subtitulo_login'         => $datos['subtitulo_login'],
             'pie_login'               => $datos['pie_login'],
             'soporte_nombre'          => $datos['soporte_nombre'],
@@ -284,7 +281,6 @@ class BrandingService
             $brandingId,
             $anterior !== null ? [
                 'nombre_comercial'        => $anterior['nombre_comercial'],
-                'ruc'                     => $anterior['ruc'],
                 'session_timeout_minutes' => $anterior['session_timeout_minutes'],
                 'logo_path'               => $anterior['logo_path'],
                 'login_bg_path'           => $anterior['login_bg_path'],
@@ -292,7 +288,6 @@ class BrandingService
             ] : null,
             [
                 'nombre_comercial'        => $payloadDb['nombre_comercial'],
-                'ruc'                     => $payloadDb['ruc'],
                 'session_timeout_minutes' => $payloadDb['session_timeout_minutes'],
                 'logo_path'               => $payloadDb['logo_path'],
                 'login_bg_path'           => $payloadDb['login_bg_path'],

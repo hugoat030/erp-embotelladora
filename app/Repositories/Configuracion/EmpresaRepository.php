@@ -163,6 +163,25 @@ class EmpresaRepository extends BaseRepository
         return $row !== false ? $row : null;
     }
 
+    /**
+     * Obtiene la empresa principal (o la primera activa no eliminada como respaldo).
+     *
+     * @return array<string, mixed>|null
+     */
+    public function buscarPrincipal(): ?array
+    {
+        $sql = "SELECT *
+                FROM empresas
+                WHERE deleted_at IS NULL
+                ORDER BY es_principal DESC, CASE WHEN estado = 'ACTIVO' THEN 0 ELSE 1 END, id ASC
+                LIMIT 1";
+
+        $stmt = $this->pdo->query($sql);
+        $row = $stmt !== false ? $stmt->fetch(PDO::FETCH_ASSOC) : false;
+
+        return $row !== false ? $row : null;
+    }
+
     public function existeRuc(string $ruc, ?int $excluirId = null): bool
     {
         $sql = 'SELECT COUNT(*) FROM empresas WHERE ruc = :ruc AND deleted_at IS NULL';

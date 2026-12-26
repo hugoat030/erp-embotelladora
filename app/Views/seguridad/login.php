@@ -10,7 +10,6 @@ $icons = isset($icons) && is_array($icons) ? $icons : require dirname(__DIR__, 3
 $nombreComercial = (string) ($branding['nombre_comercial'] ?? 'ERP Embotelladora');
 $subtitulo = (string) ($branding['subtitulo'] ?? 'Gestión Industrial y Almacén');
 $piePagina = (string) ($branding['pie'] ?? 'Plataforma interna de uso autorizado');
-$rucEmpresa = trim((string) ($branding['ruc'] ?? ''));
 $logoUrl = is_string($branding['logo_url'] ?? null) && $branding['logo_url'] !== '' ? $branding['logo_url'] : null;
 $faviconUrl = is_string($branding['favicon_url'] ?? null) && $branding['favicon_url'] !== '' ? $branding['favicon_url'] : null;
 $oldUsuario = (string) ($oldUsuario ?? '');
@@ -64,9 +63,6 @@ $assetUrl = static function (string $relativePath): string {
 
                 <div class="erp-login-visual-caption">
                     <div><?= htmlspecialchars($subtitulo, ENT_QUOTES, 'UTF-8') ?></div>
-                    <?php if ($rucEmpresa !== ''): ?>
-                        <div class="erp-login-ruc erp-mono mt-1">RUC <?= htmlspecialchars($rucEmpresa, ENT_QUOTES, 'UTF-8') ?></div>
-                    <?php endif; ?>
                 </div>
 
                 <!-- Curva vertical en S para escritorio -->

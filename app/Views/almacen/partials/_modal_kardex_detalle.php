@@ -6,7 +6,7 @@ declare(strict_types=1);
 $icons = isset($icons) && is_array($icons) ? $icons : require dirname(__DIR__, 4) . '/config/ui_icons.php';
 ?>
 <div class="modal fade" id="modalKardexDetalle" tabindex="-1" aria-labelledby="modalKardexDetalleTitle" aria-hidden="true">
-    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-dialog modal-xl modal-fullscreen-sm-down modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header">
                 <h2 class="modal-title h6 fw-bold d-flex align-items-center gap-2" id="modalKardexDetalleTitle">

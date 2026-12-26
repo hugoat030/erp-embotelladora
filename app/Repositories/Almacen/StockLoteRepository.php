@@ -248,10 +248,10 @@ class StockLoteRepository extends BaseRepository
         $stmtRes = $this->pdo->prepare(
             "SELECT
                 COUNT(*) AS total_activos,
-                SUM(CASE WHEN a.tipo_industrial = 'MERMA_CUARENTENA' THEN 1 ELSE 0 END) AS en_cuarentena,
-                SUM(CASE WHEN a.tipo_industrial <> 'MERMA_CUARENTENA' AND sl.fecha_vencimiento IS NOT NULL AND sl.fecha_vencimiento < :r_hoy1 THEN 1 ELSE 0 END) AS vencidos,
-                SUM(CASE WHEN a.tipo_industrial <> 'MERMA_CUARENTENA' AND sl.fecha_vencimiento IS NOT NULL AND sl.fecha_vencimiento >= :r_hoy2 AND sl.fecha_vencimiento <= :r_lim1 THEN 1 ELSE 0 END) AS por_vencer,
-                SUM(CASE WHEN a.tipo_industrial <> 'MERMA_CUARENTENA' AND (sl.fecha_vencimiento IS NULL OR sl.fecha_vencimiento > :r_lim2) THEN 1 ELSE 0 END) AS vigentes
+                0 AS en_cuarentena,
+                SUM(CASE WHEN sl.fecha_vencimiento IS NOT NULL AND sl.fecha_vencimiento < :r_hoy1 THEN 1 ELSE 0 END) AS vencidos,
+                SUM(CASE WHEN sl.fecha_vencimiento IS NOT NULL AND sl.fecha_vencimiento >= :r_hoy2 AND sl.fecha_vencimiento <= :r_lim1 THEN 1 ELSE 0 END) AS por_vencer,
+                SUM(CASE WHEN (sl.fecha_vencimiento IS NULL OR sl.fecha_vencimiento > :r_lim2) THEN 1 ELSE 0 END) AS vigentes
              FROM stock_lotes sl
              INNER JOIN items i ON i.id = sl.item_id
              INNER JOIN almacenes a ON a.id = sl.almacen_id
@@ -300,7 +300,6 @@ class StockLoteRepository extends BaseRepository
                   AND i.controla_lote = 1
                   AND i.deleted_at IS NULL
                   AND a.deleted_at IS NULL
-                  AND a.tipo_industrial <> 'MERMA_CUARENTENA'
                   AND sl.almacen_id IN ({$inSql})";
 
         $stmt = $this->pdo->prepare($sql);
@@ -386,20 +385,18 @@ class StockLoteRepository extends BaseRepository
 
         $estCad = strtoupper(trim((string) ($filtros['estado_caducidad'] ?? '')));
         if ($estCad === 'VENCIDO') {
-            $where[] = "a.tipo_industrial <> 'MERMA_CUARENTENA' AND sl.fecha_vencimiento IS NOT NULL AND sl.fecha_vencimiento < :f_hoy";
+            $where[] = 'sl.fecha_vencimiento IS NOT NULL AND sl.fecha_vencimiento < :f_hoy';
             $params['f_hoy'] = $hoy;
         } elseif ($estCad === 'POR_VENCER') {
-            $where[] = "a.tipo_industrial <> 'MERMA_CUARENTENA' AND sl.fecha_vencimiento IS NOT NULL AND sl.fecha_vencimiento >= :f_hoy AND sl.fecha_vencimiento <= :f_lim";
+            $where[] = 'sl.fecha_vencimiento IS NOT NULL AND sl.fecha_vencimiento >= :f_hoy AND sl.fecha_vencimiento <= :f_lim';
             $params['f_hoy'] = $hoy;
             $params['f_lim'] = $fechaLimite;
         } elseif ($estCad === 'ALERTA') {
-            $where[] = "a.tipo_industrial <> 'MERMA_CUARENTENA' AND sl.fecha_vencimiento IS NOT NULL AND sl.fecha_vencimiento <= :f_lim";
+            $where[] = 'sl.fecha_vencimiento IS NOT NULL AND sl.fecha_vencimiento <= :f_lim';
             $params['f_lim'] = $fechaLimite;
         } elseif ($estCad === 'VIGENTE') {
-            $where[] = "a.tipo_industrial <> 'MERMA_CUARENTENA' AND (sl.fecha_vencimiento IS NULL OR sl.fecha_vencimiento > :f_lim)";
+            $where[] = '(sl.fecha_vencimiento IS NULL OR sl.fecha_vencimiento > :f_lim)';
             $params['f_lim'] = $fechaLimite;
-        } elseif ($estCad === 'CUARENTENA') {
-            $where[] = "a.tipo_industrial = 'MERMA_CUARENTENA'";
         }
 
         $whereSql = implode(' AND ', $where);
@@ -435,7 +432,6 @@ class StockLoteRepository extends BaseRepository
                     u.abreviatura AS unidad_abrev,
                     a.codigo AS almacen_codigo,
                     a.nombre AS almacen_nombre,
-                    a.tipo_industrial AS almacen_tipo_industrial,
                     s.nombre AS sucursal_nombre
                 FROM stock_lotes sl
                 INNER JOIN items i ON i.id = sl.item_id
@@ -445,7 +441,6 @@ class StockLoteRepository extends BaseRepository
                 WHERE {$whereSql}
                 ORDER BY
                     CASE
-                        WHEN a.tipo_industrial = 'MERMA_CUARENTENA' THEN 3
                         WHEN sl.fecha_vencimiento IS NOT NULL AND sl.fecha_vencimiento < :ord_hoy THEN 0
                         WHEN sl.fecha_vencimiento IS NOT NULL AND sl.fecha_vencimiento <= :ord_lim THEN 1
                         ELSE 2
@@ -481,10 +476,10 @@ class StockLoteRepository extends BaseRepository
         $stmtRes = $this->pdo->prepare(
             "SELECT
                 COUNT(*) AS total_activos,
-                SUM(CASE WHEN a.tipo_industrial = 'MERMA_CUARENTENA' THEN 1 ELSE 0 END) AS en_cuarentena,
-                SUM(CASE WHEN a.tipo_industrial <> 'MERMA_CUARENTENA' AND sl.fecha_vencimiento IS NOT NULL AND sl.fecha_vencimiento < :r_hoy1 THEN 1 ELSE 0 END) AS vencidos,
-                SUM(CASE WHEN a.tipo_industrial <> 'MERMA_CUARENTENA' AND sl.fecha_vencimiento IS NOT NULL AND sl.fecha_vencimiento >= :r_hoy2 AND sl.fecha_vencimiento <= :r_lim1 THEN 1 ELSE 0 END) AS por_vencer,
-                SUM(CASE WHEN a.tipo_industrial <> 'MERMA_CUARENTENA' AND (sl.fecha_vencimiento IS NULL OR sl.fecha_vencimiento > :r_lim2) THEN 1 ELSE 0 END) AS vigentes
+                0 AS en_cuarentena,
+                SUM(CASE WHEN sl.fecha_vencimiento IS NOT NULL AND sl.fecha_vencimiento < :r_hoy1 THEN 1 ELSE 0 END) AS vencidos,
+                SUM(CASE WHEN sl.fecha_vencimiento IS NOT NULL AND sl.fecha_vencimiento >= :r_hoy2 AND sl.fecha_vencimiento <= :r_lim1 THEN 1 ELSE 0 END) AS por_vencer,
+                SUM(CASE WHEN (sl.fecha_vencimiento IS NULL OR sl.fecha_vencimiento > :r_lim2) THEN 1 ELSE 0 END) AS vigentes
              FROM stock_lotes sl
              INNER JOIN items i ON i.id = sl.item_id
              INNER JOIN almacenes a ON a.id = sl.almacen_id

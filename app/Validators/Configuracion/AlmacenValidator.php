@@ -8,15 +8,6 @@ use App\Core\TextNormalizer;
 
 class AlmacenValidator
 {
-    public const TIPOS_INDUSTRIALES = [
-        'MATERIA_PRIMA',
-        'SEMIELABORADO',
-        'PRODUCTO_TERMINADO',
-        'ENVASE_RETORNABLE',
-        'INSUMOS_GENERALES',
-        'MERMA_CUARENTENA',
-    ];
-
     /**
      * @param array<string, mixed> $input
      * @return array{valid: bool, data: array<string, mixed>, errors: array<string, string>, message: ?string}
@@ -28,7 +19,6 @@ class AlmacenValidator
         $codigo = TextNormalizer::upper($input['codigo'] ?? '');
         $codigo = preg_replace('/\s+/', '-', $codigo) ?? $codigo;
         $nombre = TextNormalizer::upper($input['nombre'] ?? '');
-        $tipo = TextNormalizer::upper($input['tipo_industrial'] ?? 'PRODUCTO_TERMINADO');
         $responsable = TextNormalizer::upperNullable($input['responsable'] ?? null);
         $ubicacion = TextNormalizer::upperNullable($input['ubicacion'] ?? null);
         $permiteDespacho = true;
@@ -55,10 +45,6 @@ class AlmacenValidator
             $errors['nombre'] = 'El nombre debe tener entre 3 y 120 caracteres.';
         }
 
-        if (!in_array($tipo, self::TIPOS_INDUSTRIALES, true)) {
-            $errors['tipo_industrial'] = 'Selecciona una clasificación industrial válida.';
-        }
-
         if ($responsable !== null && mb_strlen($responsable, 'UTF-8') > 100) {
             $errors['responsable'] = 'El responsable no puede superar los 100 caracteres.';
         }
@@ -74,7 +60,6 @@ class AlmacenValidator
                 'sucursal_id'      => $sucursalId,
                 'codigo'           => $codigo,
                 'nombre'           => $nombre,
-                'tipo_industrial'  => $tipo,
                 'responsable'      => $responsable,
                 'ubicacion'        => $ubicacion,
                 'permite_despacho' => $permiteDespacho,

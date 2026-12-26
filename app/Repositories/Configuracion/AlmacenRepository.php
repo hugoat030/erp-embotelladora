@@ -12,7 +12,7 @@ class AlmacenRepository extends BaseRepository
     /**
      * Lista almacenes paginados con su sucursal y conteo de usuarios con acceso explícito (sin N+1).
      *
-     * @param array{q?: string, sucursal_id?: int, tipo_industrial?: string, estado?: string} $filtros
+     * @param array{q?: string, sucursal_id?: int, estado?: string} $filtros
      * @return array{
      *     items: array<int, array<string, mixed>>,
      *     meta: array{page: int, per_page: int, total: int, last_page: int},
@@ -46,12 +46,6 @@ class AlmacenRepository extends BaseRepository
             $params['sucursal_id'] = $sucursalId;
         }
 
-        $tipo = strtoupper(trim((string) ($filtros['tipo_industrial'] ?? '')));
-        if ($tipo !== '') {
-            $where[] = 'a.tipo_industrial = :tipo_industrial';
-            $params['tipo_industrial'] = $tipo;
-        }
-
         $estado = strtoupper(trim((string) ($filtros['estado'] ?? '')));
         if (in_array($estado, ['ACTIVO', 'INACTIVO'], true)) {
             $where[] = 'a.estado = :estado';
@@ -78,7 +72,6 @@ class AlmacenRepository extends BaseRepository
                     a.sucursal_id,
                     a.codigo,
                     a.nombre,
-                    a.tipo_industrial,
                     a.responsable,
                     a.ubicacion,
                     a.permite_despacho,
@@ -179,7 +172,6 @@ class AlmacenRepository extends BaseRepository
                     a.id,
                     a.codigo,
                     a.nombre,
-                    a.tipo_industrial,
                     a.sucursal_id,
                     s.codigo AS sucursal_codigo,
                     s.nombre AS sucursal_nombre
@@ -224,7 +216,6 @@ class AlmacenRepository extends BaseRepository
                     a.id,
                     a.codigo,
                     a.nombre,
-                    a.tipo_industrial,
                     a.sucursal_id,
                     s.codigo AS sucursal_codigo,
                     s.nombre AS sucursal_nombre
@@ -401,10 +392,10 @@ class AlmacenRepository extends BaseRepository
     public function crear(array $data): int
     {
         $sql = "INSERT INTO almacenes (
-                    empresa_id, sucursal_id, codigo, nombre, tipo_industrial, responsable, ubicacion,
+                    empresa_id, sucursal_id, codigo, nombre, responsable, ubicacion,
                     permite_despacho, estado, created_by, updated_by
                 ) VALUES (
-                    :empresa_id, :sucursal_id, :codigo, :nombre, :tipo_industrial, :responsable, :ubicacion,
+                    :empresa_id, :sucursal_id, :codigo, :nombre, :responsable, :ubicacion,
                     :permite_despacho, 'ACTIVO', :created_by, :updated_by
                 )";
 
@@ -414,7 +405,6 @@ class AlmacenRepository extends BaseRepository
             'sucursal_id'      => $data['sucursal_id'],
             'codigo'           => $data['codigo'],
             'nombre'           => $data['nombre'],
-            'tipo_industrial'  => $data['tipo_industrial'],
             'responsable'      => $data['responsable'],
             'ubicacion'        => $data['ubicacion'],
             'permite_despacho' => $data['permite_despacho'] ? 1 : 0,
@@ -434,7 +424,6 @@ class AlmacenRepository extends BaseRepository
                 SET sucursal_id = :sucursal_id,
                     codigo = :codigo,
                     nombre = :nombre,
-                    tipo_industrial = :tipo_industrial,
                     responsable = :responsable,
                     ubicacion = :ubicacion,
                     permite_despacho = :permite_despacho,
@@ -448,7 +437,6 @@ class AlmacenRepository extends BaseRepository
             'sucursal_id'      => $data['sucursal_id'],
             'codigo'           => $data['codigo'],
             'nombre'           => $data['nombre'],
-            'tipo_industrial'  => $data['tipo_industrial'],
             'responsable'      => $data['responsable'],
             'ubicacion'        => $data['ubicacion'],
             'permite_despacho' => $data['permite_despacho'] ? 1 : 0,

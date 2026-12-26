@@ -172,7 +172,7 @@ if (rootEl) {
             { name: 'nivel', element: filterNivel },
         ],
         emptyTitle: 'Sin saldos registrados',
-        emptyMessage: 'Los saldos y lotes aparecerán automáticamente al registrar movimientos de entrada en el Kardex.',
+        emptyMessage: 'Los saldos aparecerán automáticamente al registrar movimientos de entrada en el Kardex.',
         onLoaded: ({ items, data }) => {
             rowLotsMap.clear();
             items.forEach((item) => {
@@ -207,7 +207,6 @@ if (rootEl) {
         renderRow: (item) => {
             const rowKey = `${item.almacen_id}:${item.item_id}`;
             const badgeCls = BADGE_MAP[item.nivel_badge] ?? 'erp-badge-info';
-            const almBadgeCls = BADGE_MAP[item.almacen_tipo_badge] ?? 'erp-badge-info';
             const iconKey = item.nivel === 'SALUDABLE'
                 ? 'activo'
                 : (item.nivel === 'MINIMO'
@@ -220,15 +219,19 @@ if (rootEl) {
                         <div class="fw-semibold text-dark small">${escapeHtml(item.almacen_nombre)}</div>
                         <div class="d-flex flex-wrap align-items-center gap-1 mt-1">
                             <span class="small erp-mono text-muted">${escapeHtml(item.almacen_codigo)} · ${escapeHtml(item.sucursal_nombre)}</span>
-                            ${item.almacen_tipo_etiqueta ? `<span class="badge ${almBadgeCls}">${escapeHtml(item.almacen_tipo_etiqueta)}</span>` : ''}
                         </div>
                     </td>
                     <td class="erp-mono fw-semibold text-primary text-nowrap">${escapeHtml(item.sku)}</td>
                     <td>
                         <div class="fw-semibold text-dark">${escapeHtml(item.item_nombre)}</div>
                         <div class="small text-secondary">${escapeHtml(item.tipo_etiqueta)}</div>
+                        ${(() => {
+                            const conVenc = Array.isArray(item.lotes) ? item.lotes.find((l) => l && l.fecha_vencimiento) : null;
+                            if (!conVenc) return '';
+                            const f = String(conVenc.fecha_vencimiento).slice(0, 10).split('-').reverse().join('/');
+                            return `<div class="small text-muted erp-mono">Vence: ${escapeHtml(f)}</div>`;
+                        })()}
                     </td>
-                    <td>${renderColumnaLotes(item, rowKey)}</td>
                     <td class="text-end erp-mono fw-bold ${item.nivel === 'AGOTADO' ? 'text-danger' : (item.nivel === 'MINIMO' ? 'text-warning' : 'text-dark')}">
                         <div>${formatQty(item.stock_actual)} <span class="small fw-normal text-muted">${escapeHtml(item.unidad_abrev)}</span></div>
                         ${Number(item.peso_total_kg ?? 0) > 0 ? `<div class="small fw-normal text-secondary">${formatQty(item.peso_total_kg)} kg (${Number(item.toneladas ?? 0).toFixed(3)} t)</div>` : ''}

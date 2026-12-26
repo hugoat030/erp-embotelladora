@@ -8,7 +8,6 @@ use App\Core\Database;
 use App\Repositories\Almacen\StockLoteRepository;
 use App\Repositories\Almacen\StockRepository;
 use App\Repositories\Configuracion\AlmacenRepository;
-use App\Services\Configuracion\AlmacenService;
 use PDO;
 
 class StockService
@@ -73,14 +72,8 @@ class StockService
                 : null;
             $tipo = (string) $row['tipo_item'];
             $metaTipo = ItemService::TIPO_ITEM_META[$tipo] ?? ['etiqueta' => $tipo, 'badge' => 'info'];
-            $tipoAlm = (string) ($row['almacen_tipo_industrial'] ?? '');
-            $metaTipoAlm = AlmacenService::TIPO_INDUSTRIAL_META[$tipoAlm] ?? ['etiqueta' => $tipoAlm, 'badge' => 'info'];
 
-            if ($tipoAlm === 'MERMA_CUARENTENA') {
-                $nivel = 'CUARENTENA';
-                $nivelEtiqueta = 'En cuarentena';
-                $nivelBadge = 'info';
-            } elseif ($stockMin <= 0) {
+            if ($stockMin <= 0) {
                 $nivel = 'SIN_UMBRAL';
                 $nivelEtiqueta = $stockActual <= 0 ? 'Sin stock (sin umbral)' : 'Sin umbral';
                 $nivelBadge = 'secondary';
@@ -108,13 +101,9 @@ class StockService
             $pesoTotalKg = $pesoUnitKg !== null ? round($stockActual * $pesoUnitKg, 4) : 0.0;
 
             $clavePar = ((int) $row['almacen_id']) . ':' . ((int) $row['item_id']);
-            $lotesFormateados = array_map(static function (array $l) use ($tipoAlm, $diasAlerta): array {
+            $lotesFormateados = array_map(static function (array $l) use ($diasAlerta): array {
                 $dias = $l['dias_restantes'] !== null ? (int) $l['dias_restantes'] : null;
-                if ($tipoAlm === 'MERMA_CUARENTENA') {
-                    $est = 'CUARENTENA';
-                    $etq = 'En cuarentena';
-                    $badge = 'info';
-                } elseif ($dias !== null && $dias < 0) {
+                if ($dias !== null && $dias < 0) {
                     $est = 'VENCIDO';
                     $etq = 'Vencido';
                     $badge = 'danger';
@@ -142,12 +131,9 @@ class StockService
             $items[] = [
                 'id'                      => (int) $row['id'],
                 'almacen_id'              => (int) $row['almacen_id'],
-                'almacen_codigo'          => (string) $row['almacen_codigo'],
-                'almacen_nombre'          => (string) $row['almacen_nombre'],
-                'almacen_tipo_industrial' => $tipoAlm,
-                'almacen_tipo_etiqueta'   => $metaTipoAlm['etiqueta'],
-                'almacen_tipo_badge'      => $metaTipoAlm['badge'],
-                'sucursal_nombre'         => (string) $row['sucursal_nombre'],
+                'almacen_codigo'       => (string) $row['almacen_codigo'],
+                'almacen_nombre'       => (string) $row['almacen_nombre'],
+                'sucursal_nombre'      => (string) $row['sucursal_nombre'],
                 'item_id'                 => (int) $row['item_id'],
                 'sku'                     => (string) $row['sku'],
                 'item_nombre'             => (string) $row['item_nombre'],
@@ -190,7 +176,7 @@ class StockService
     /**
      * Devuelve el stock consolidado por ítem con el desglose exacto por almacén permitido.
      *
-     * @param array{q?: string, almacen_id?: int, tipo_industrial?: string, tipo_item?: string, nivel?: string} $filtros
+     * @param array{q?: string, almacen_id?: int, tipo_item?: string, nivel?: string} $filtros
      * @return array<string, mixed>
      */
     public function listarConsolidado(
@@ -232,17 +218,12 @@ class StockService
             }
 
             $desglose = array_map(static function (array $d): array {
-                $tAlm = (string) ($d['almacen_tipo_industrial'] ?? '');
-                $mAlm = AlmacenService::TIPO_INDUSTRIAL_META[$tAlm] ?? ['etiqueta' => $tAlm, 'badge' => 'info'];
                 return [
-                    'almacen_id'              => (int) $d['almacen_id'],
-                    'almacen_codigo'          => (string) $d['almacen_codigo'],
-                    'almacen_nombre'          => (string) $d['almacen_nombre'],
-                    'almacen_tipo_industrial' => $tAlm,
-                    'almacen_tipo_etiqueta'   => $mAlm['etiqueta'],
-                    'almacen_tipo_badge'      => $mAlm['badge'],
-                    'stock_actual'            => (float) $d['stock_actual'],
-                    'valor_total'             => (float) $d['valor_total'],
+                    'almacen_id'     => (int) $d['almacen_id'],
+                    'almacen_codigo' => (string) $d['almacen_codigo'],
+                    'almacen_nombre' => (string) $d['almacen_nombre'],
+                    'stock_actual'   => (float) $d['stock_actual'],
+                    'valor_total'    => (float) $d['valor_total'],
                 ];
             }, $row['desglose'] ?? []);
 
@@ -305,14 +286,9 @@ class StockService
         $items = [];
 
         foreach ($res['items'] as $row) {
-            $tipoAlm = (string) ($row['almacen_tipo_industrial'] ?? '');
             $dias = $row['dias_restantes'] !== null ? (int) $row['dias_restantes'] : null;
 
-            if ($tipoAlm === 'MERMA_CUARENTENA') {
-                $est = 'CUARENTENA';
-                $etq = 'En cuarentena';
-                $badge = 'info';
-            } elseif ($dias !== null && $dias < 0) {
+            if ($dias !== null && $dias < 0) {
                 $est = 'VENCIDO';
                 $etq = 'Vencido';
                 $badge = 'danger';
@@ -329,10 +305,9 @@ class StockService
             $items[] = [
                 'id'                      => (int) $row['id'],
                 'almacen_id'              => (int) $row['almacen_id'],
-                'almacen_codigo'          => (string) $row['almacen_codigo'],
-                'almacen_nombre'          => (string) $row['almacen_nombre'],
-                'almacen_tipo_industrial' => $tipoAlm,
-                'sucursal_nombre'         => (string) $row['sucursal_nombre'],
+                'almacen_codigo'       => (string) $row['almacen_codigo'],
+                'almacen_nombre'       => (string) $row['almacen_nombre'],
+                'sucursal_nombre'      => (string) $row['sucursal_nombre'],
                 'item_id'                 => (int) $row['item_id'],
                 'sku'                     => (string) $row['sku'],
                 'item_nombre'             => (string) $row['item_nombre'],

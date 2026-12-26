@@ -19,7 +19,6 @@ function initBranding() {
 
     // Inputs de texto
     const nombreInput = document.getElementById('nombre_comercial');
-    const rucInput = document.getElementById('ruc');
     const subtituloInput = document.getElementById('subtitulo_login');
     const pieInput = document.getElementById('pie_login');
 
@@ -28,7 +27,6 @@ function initBranding() {
     const previewLoginBrandName = document.getElementById('previewLoginBrandName');
     const previewSidebarName = document.getElementById('previewSidebarName');
     const previewLoginSubtitle = document.getElementById('previewLoginSubtitle');
-    const previewLoginRuc = document.getElementById('previewLoginRuc');
     const previewLoginFooter = document.getElementById('previewLoginFooter');
 
     // Elementos de vista previa de imágenes
@@ -52,7 +50,6 @@ function initBranding() {
 
     const syncTextPreviews = () => {
         const nombre = (nombreInput?.value ?? '').trim() || 'ERP Embotelladora';
-        const ruc = (rucInput?.value ?? '').replace(/\D+/g, '').slice(0, 11);
         const subtitulo = (subtituloInput?.value ?? '').trim();
         const pie = (pieInput?.value ?? '').trim();
 
@@ -61,11 +58,6 @@ function initBranding() {
         if (previewSidebarName) previewSidebarName.textContent = nombre;
         if (previewLoginSubtitle) previewLoginSubtitle.textContent = subtitulo;
         if (previewLoginFooter) previewLoginFooter.textContent = pie;
-
-        if (previewLoginRuc) {
-            previewLoginRuc.textContent = ruc !== '' ? `RUC ${ruc}` : '';
-            previewLoginRuc.classList.toggle('d-none', ruc === '');
-        }
     };
 
     const syncImagePreviews = () => {
@@ -100,14 +92,6 @@ function initBranding() {
             previewTabFaviconIcon.classList.toggle('d-none', hasFavicon);
         }
     };
-
-    // Normalizar RUC a solo dígitos mientras escribe
-    if (rucInput) {
-        rucInput.addEventListener('input', () => {
-            rucInput.value = rucInput.value.replace(/\D+/g, '').slice(0, 11);
-            syncTextPreviews();
-        });
-    }
 
     [nombreInput, subtituloInput, pieInput].forEach((el) => {
         if (el) {
@@ -253,7 +237,7 @@ function initBranding() {
         labelRemove: 'Quitar favicon',
     });
 
-    window.addEventListener('beforeunload', () => {
+    window.addEventListener('pagehide', () => {
         Object.values(objectUrls).forEach((url) => {
             if (url) URL.revokeObjectURL(url);
         });

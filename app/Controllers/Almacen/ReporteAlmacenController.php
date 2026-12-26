@@ -37,11 +37,10 @@ class ReporteAlmacenController
     {
         $this->descargar(function (): array {
             $filtros = [
-                'q'               => (string) ($_GET['q'] ?? ''),
-                'almacen_id'      => (int) ($_GET['almacen_id'] ?? 0),
-                'tipo_industrial' => (string) ($_GET['tipo_industrial'] ?? ''),
-                'tipo_item'       => (string) ($_GET['tipo_item'] ?? ''),
-                'nivel'           => (string) ($_GET['nivel'] ?? ''),
+                'q'          => (string) ($_GET['q'] ?? ''),
+                'almacen_id' => (int) ($_GET['almacen_id'] ?? 0),
+                'tipo_item'  => (string) ($_GET['tipo_item'] ?? ''),
+                'nivel'      => (string) ($_GET['nivel'] ?? ''),
             ];
             return (new ReporteAlmacenService())->exportarStockExcel(
                 (int) ($_SESSION['empresa_id'] ?? 1),
@@ -55,11 +54,10 @@ class ReporteAlmacenController
     {
         $this->descargar(function (): array {
             $filtros = [
-                'q'               => (string) ($_GET['q'] ?? ''),
-                'almacen_id'      => (int) ($_GET['almacen_id'] ?? 0),
-                'tipo_industrial' => (string) ($_GET['tipo_industrial'] ?? ''),
-                'tipo_item'       => (string) ($_GET['tipo_item'] ?? ''),
-                'nivel'           => (string) ($_GET['nivel'] ?? ''),
+                'q'          => (string) ($_GET['q'] ?? ''),
+                'almacen_id' => (int) ($_GET['almacen_id'] ?? 0),
+                'tipo_item'  => (string) ($_GET['tipo_item'] ?? ''),
+                'nivel'      => (string) ($_GET['nivel'] ?? ''),
             ];
             return (new ReporteAlmacenService())->exportarStockPdf(
                 (int) ($_SESSION['empresa_id'] ?? 1),

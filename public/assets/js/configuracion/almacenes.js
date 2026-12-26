@@ -26,7 +26,6 @@ if (rootEl) {
     const perPageSelect = document.getElementById('almacenesPerPage');
     const searchInput = document.getElementById('almacenesSearch');
     const filterSucursal = document.getElementById('almacenesFilterSucursal');
-    const filterTipo = document.getElementById('almacenesFilterTipo');
     const filterEstado = document.getElementById('almacenesFilterEstado');
     const btnLimpiar = document.getElementById('btnLimpiarFiltrosAlmacenes');
     const btnNuevo = document.getElementById('btnNuevoAlmacen');
@@ -120,7 +119,6 @@ if (rootEl) {
         clearFiltersBtn: btnLimpiar,
         extraFilters: [
             { name: 'sucursal_id', element: filterSucursal },
-            { name: 'tipo_industrial', element: filterTipo },
             { name: 'estado', element: filterEstado },
         ],
         emptyTitle: 'Sin almacenes registrados',
@@ -139,7 +137,6 @@ if (rootEl) {
             const badgeEstado = activo
                 ? `<span class="badge erp-badge-success">${renderIcon('activo', 'me-1')}ACTIVO</span>`
                 : `<span class="badge erp-badge-danger">${renderIcon('inactivo', 'me-1')}INACTIVO</span>`;
-            const badgeTipoCls = BADGE_MAP[item.tipo_badge] ?? 'erp-badge-info';
 
             const btns = [];
             if (perms.editar) {
@@ -168,8 +165,6 @@ if (rootEl) {
                         <div class="small fw-medium text-dark">${escapeHtml(item.sucursal_nombre)}</div>
                         <div class="small erp-mono text-muted">${escapeHtml(item.sucursal_codigo)}</div>
                     </td>
-                    <td><span class="badge ${badgeTipoCls}">${escapeHtml(item.tipo_etiqueta)}</span></td>
-                    <td class="small text-secondary">${item.responsable ? escapeHtml(item.responsable) : '<span class="text-muted">—</span>'}</td>
                     <td class="text-center">${badgeEstado}</td>
                     <td class="text-end"><div class="erp-org-actions">${btns.join('')}</div></td>
                 </tr>
@@ -200,8 +195,7 @@ if (rootEl) {
             sucursal_id: Number(document.getElementById('alm_sucursal_id').value || 0),
             codigo: document.getElementById('alm_codigo').value.trim().toUpperCase(),
             nombre: document.getElementById('alm_nombre').value.trim(),
-            tipo_industrial: document.getElementById('alm_tipo').value,
-            responsable: document.getElementById('alm_responsable').value.trim(),
+            responsable: '',
             ubicacion: document.getElementById('alm_ubicacion').value.trim(),
         };
 
@@ -250,8 +244,6 @@ if (rootEl) {
                 }
             }
             document.getElementById('alm_nombre').value = item.nombre;
-            document.getElementById('alm_tipo').value = item.tipo_industrial;
-            document.getElementById('alm_responsable').value = item.responsable ?? '';
             document.getElementById('alm_ubicacion').value = item.ubicacion ?? '';
             modalTitle.textContent = `Editar almacén — ${item.codigo}`;
             isDirty = false;

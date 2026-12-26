@@ -22,9 +22,6 @@ class BrandingValidator
     public function validate(array $input): array
     {
         $nombreComercial = TextNormalizer::upper($input['nombre_comercial'] ?? '');
-        $razonSocial = TextNormalizer::upper($input['razon_social'] ?? '');
-        $ruc = preg_replace('/\s+/', '', trim((string) ($input['ruc'] ?? ''))) ?? '';
-        $direccionFiscal = TextNormalizer::upper($input['direccion_fiscal'] ?? '');
         $subtituloLogin = trim((string) ($input['subtitulo_login'] ?? ''));
         $pieLogin = trim((string) ($input['pie_login'] ?? ''));
         $soporteNombre = TextNormalizer::upper($input['soporte_nombre'] ?? '');
@@ -43,18 +40,6 @@ class BrandingValidator
             $errors['nombre_comercial'] = 'El nombre comercial es obligatorio.';
         } elseif (mb_strlen($nombreComercial, 'UTF-8') < 2 || mb_strlen($nombreComercial, 'UTF-8') > 120) {
             $errors['nombre_comercial'] = 'El nombre comercial debe tener entre 2 y 120 caracteres.';
-        }
-
-        if ($razonSocial !== '' && mb_strlen($razonSocial, 'UTF-8') > 180) {
-            $errors['razon_social'] = 'La razón social no puede superar los 180 caracteres.';
-        }
-
-        if ($ruc !== '' && !preg_match('/^(10|15|17|20)\d{9}$/', $ruc)) {
-            $errors['ruc'] = 'El RUC debe tener 11 dígitos numéricos válidos (ej. 20123456789).';
-        }
-
-        if ($direccionFiscal !== '' && mb_strlen($direccionFiscal, 'UTF-8') > 255) {
-            $errors['direccion_fiscal'] = 'La dirección fiscal no puede superar los 255 caracteres.';
         }
 
         if ($subtituloLogin !== '' && mb_strlen($subtituloLogin, 'UTF-8') > 180) {
@@ -96,9 +81,6 @@ class BrandingValidator
             'valid'   => empty($errors),
             'data'    => [
                 'nombre_comercial'        => $nombreComercial,
-                'razon_social'            => $razonSocial !== '' ? $razonSocial : null,
-                'ruc'                     => $ruc !== '' ? $ruc : null,
-                'direccion_fiscal'        => $direccionFiscal !== '' ? $direccionFiscal : null,
                 'subtitulo_login'         => $subtituloLogin !== '' ? $subtituloLogin : null,
                 'pie_login'               => $pieLogin !== '' ? $pieLogin : null,
                 'soporte_nombre'          => $soporteNombre !== '' ? $soporteNombre : null,

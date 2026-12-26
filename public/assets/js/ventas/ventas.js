@@ -62,6 +62,109 @@ if (rootEl) {
     const detTitulo = document.getElementById('vntDetTitulo');
     const detBody = document.getElementById('vntDetBody');
     const btnDetImprimir = document.getElementById('btnVentaDetImprimir');
+    const modalPrintEl = document.getElementById('modalVentaPrint');
+    const modalPrint = modalPrintEl ? new window.bootstrap.Modal(modalPrintEl) : null;
+    const modalPrintTitle = document.getElementById('modalVentaPrintTitleText');
+    const formPrint = document.getElementById('formVentaPrint');
+    const selectPrintTipo = document.getElementById('vntPrintTipo');
+    const selectPrintFormato = document.getElementById('vntPrintFormato');
+    const inputPrintCopias = document.getElementById('vntPrintCopias');
+    const clienteRequeridoHint = document.getElementById('vntClienteRequeridoHint');
+    const lineasSection = document.getElementById('vntLineasSection');
+
+    const printState = { ventaId: 0, codigo: '', estado: '' };
+
+    function abrirVistaPreviaImpresion(ventaId, codigo = '', estado = '') {
+        printState.ventaId = Number(ventaId);
+        printState.codigo = codigo;
+        printState.estado = estado;
+
+        if (!modalPrint || !selectPrintTipo || !selectPrintFormato || !inputPrintCopias) {
+            const tipoDef = (estado === 'BORRADOR' || estado === 'PROFORMA') ? 'proforma' : 'nota_venta';
+            window.open(`${baseUrl}/ventas/imprimir?id=${ventaId}&tipo=${tipoDef}&formato=a4&copias=1`, '_blank', 'noopener');
+            return;
+        }
+
+        const esBorrador = estado === 'BORRADOR' || estado === 'PROFORMA';
+        selectPrintTipo.innerHTML = '';
+        const opt1 = document.createElement('option');
+        opt1.value = esBorrador ? 'proforma' : 'nota_venta';
+        opt1.textContent = esBorrador ? 'Proforma / Cotización' : 'Nota de Venta';
+        selectPrintTipo.appendChild(opt1);
+
+        const opt2 = document.createElement('option');
+        opt2.value = 'despacho';
+        opt2.textContent = 'Orden de Despacho';
+        selectPrintTipo.appendChild(opt2);
+
+        selectPrintTipo.value = opt1.value;
+        selectPrintFormato.value = 'a4';
+        inputPrintCopias.value = '1';
+
+        if (modalPrintTitle) {
+            modalPrintTitle.textContent = codigo ? `Imprimir ${codigo}` : 'Imprimir documento';
+        }
+        modalPrint.show();
+    }
+
+    selectPrintTipo?.addEventListener('change', () => {
+        if (!inputPrintCopias) return;
+        inputPrintCopias.value = selectPrintTipo.value === 'despacho' ? '2' : '1';
+    });
+
+    const hiddenPrintFrame = document.getElementById('vntHiddenPrintFrame');
+
+    formPrint?.addEventListener('submit', (event) => {
+        event.preventDefault();
+        if (!printState.ventaId) return;
+        const tipo = selectPrintTipo?.value || 'proforma';
+        const formato = selectPrintFormato?.value || 'a4';
+        const copias = Math.max(1, Math.min(10, Number(inputPrintCopias?.value || 1)));
+        const url = `${baseUrl}/ventas/imprimir?id=${printState.ventaId}&tipo=${encodeURIComponent(tipo)}&formato=${encodeURIComponent(formato)}&copias=${copias}`;
+        modalPrint?.hide();
+
+        if (!hiddenPrintFrame) {
+            return;
+        }
+        hiddenPrintFrame.onload = () => {
+            try {
+                hiddenPrintFrame.contentWindow?.focus();
+                hiddenPrintFrame.contentWindow?.print();
+            } catch {
+                mostrarToast({ mensaje: 'No se pudo iniciar la impresión.', tipo: 'error' });
+            }
+        };
+        hiddenPrintFrame.src = url;
+    });
+
+    function tieneClienteOProspecto() {
+        if (chkProspecto?.checked) {
+            return (inputProspectoNombre?.value ?? '').trim() !== '';
+        }
+        return Number(clienteModalSelect?.getValue() || selectCliente?.value || 0) > 0;
+    }
+
+    function syncBloqueoLineasPorCliente() {
+        const habilitado = tieneClienteOProspecto();
+        if (btnAgregarLinea) btnAgregarLinea.disabled = !habilitado;
+        clienteRequeridoHint?.classList.toggle('d-none', habilitado);
+        lineasSection?.classList.toggle('opacity-75', !habilitado);
+        lineasBody?.querySelectorAll('tr[data-vnt-row]').forEach((tr) => {
+            const selItem = tr.querySelector('[data-vnt-field="item_id"]');
+            if (selItem?.tomselect) {
+                if (habilitado) selItem.tomselect.enable();
+                else selItem.tomselect.disable();
+            }
+            tr.querySelectorAll('input, select, button[data-remove-vnt-row="true"]').forEach((ctrl) => {
+                if (ctrl === selItem) return;
+                if (ctrl.dataset.vntField === 'unidad_id' && !selItem?.value) {
+                    ctrl.disabled = true;
+                    return;
+                }
+                ctrl.disabled = !habilitado;
+            });
+        });
+    }
     const btnDetDespacho = document.getElementById('btnVentaDetDespacho');
     const tcWrap = document.getElementById('vntTcWrap');
     const clienteWrap = document.getElementById('vntClienteWrap');
@@ -531,7 +634,12 @@ if (rootEl) {
                     inputProspectoDatosJson.value = JSON.stringify(data.datos);
                 }
                 const nombre = String(data.datos.razon_social || data.datos.nombre_completo || [data.datos.nombres, data.datos.apellido_paterno, data.datos.apellido_materno].filter(Boolean).join(' ')).trim();
-                if (inputProspectoNombre && nombre) inputProspectoNombre.value = nombre;
+                if (inputProspectoNombre && nombre) {
+                    inputProspectoNombre.value = nombre;
+                    inputProspectoNombre.classList.remove('is-invalid');
+                    const fbProspecto = form?.querySelector('[data-error-for="prospecto_nombre"]');
+                    if (fbProspecto) fbProspecto.textContent = '';
+                }
                 isDirty = true;
                 mostrarToast({ mensaje: 'Datos encontrados en el padrón.', tipo: 'exito' });
                 return;
@@ -542,6 +650,15 @@ if (rootEl) {
         } finally {
             if (btnBuscarProspectoDoc) btnBuscarProspectoDoc.disabled = false;
         }
+    }
+
+    if (inputProspectoNombre) {
+        inputProspectoNombre.addEventListener('input', () => {
+            inputProspectoNombre.classList.remove('is-invalid');
+            const fbProspecto = form?.querySelector('[data-error-for="prospecto_nombre"]');
+            if (fbProspecto) fbProspecto.textContent = '';
+            syncBloqueoLineasPorCliente();
+        });
     }
 
     async function ejecutarConfirmacionVenta(item, terceroIdOverride = null) {
@@ -1062,24 +1179,30 @@ if (rootEl) {
                 actualizarEstadoPrecioFila(tr, { forzarSugerido: !esEdicion });
             });
             recalcularTotales();
+            syncBloqueoLineasPorCliente();
         },
     });
 
     function renderAcciones(v) {
-        const btns = [
-            `<button type="button" class="btn btn-outline-secondary" data-action="ver" data-id="${v.id}" title="Ver detalle">${renderIcon('ver')}</button>`,
-            `<a href="${baseUrl}/ventas/imprimir?id=${v.id}" target="_blank" rel="noopener" class="btn btn-outline-dark" title="${v.estado === 'CONFIRMADO' ? 'Imprimir Nota de Venta' : 'Imprimir Proforma / Cotización'}">${renderIcon('imprimir')}</a>`,
-        ];
+        const esBorrador = v.estado === 'BORRADOR' || v.estado === 'PROFORMA';
+        const btns = [];
+
+        if (esBorrador) {
+            if (perms.confirmar) {
+                btns.push(`<button type="button" class="btn btn-outline-success" data-action="confirmar" data-id="${v.id}" title="Confirmar Venta">${renderIcon('confirmar')}</button>`);
+            }
+            if (perms.editar) {
+                btns.push(`<button type="button" class="btn btn-outline-primary" data-action="editar" data-id="${v.id}" title="Editar borrador">${renderIcon('editar')}</button>`);
+            }
+        } else {
+            btns.push(`<button type="button" class="btn btn-outline-secondary" data-action="ver" data-id="${v.id}" title="Ver detalle">${renderIcon('ver')}</button>`);
+            btns.push(`<button type="button" class="btn btn-outline-dark" data-action="imprimir" data-id="${v.id}" title="Imprimir Nota de Venta">${renderIcon('imprimir')}</button>`);
+        }
 
         const menuItems = [];
-        if (v.estado === 'BORRADOR' || v.estado === 'PROFORMA') {
-            menuItems.push(`<li><a class="dropdown-item d-flex align-items-center gap-2" href="${baseUrl}/ventas/despacho?id=${v.id}" target="_blank" rel="noopener">${renderIcon('despacho')}Orden de Despacho (Pre-Despacho)</a></li>`);
-            if (perms.editar) {
-                menuItems.push(`<li><button type="button" class="dropdown-item d-flex align-items-center gap-2" data-action="editar" data-id="${v.id}">${renderIcon('editar')}Editar borrador</button></li>`);
-            }
-            if (perms.confirmar) {
-                menuItems.push(`<li><button type="button" class="dropdown-item d-flex align-items-center gap-2 text-success fw-semibold" data-action="confirmar" data-id="${v.id}">${renderIcon('confirmar')}Confirmar Venta</button></li>`);
-            }
+        if (esBorrador) {
+            menuItems.push(`<li><button type="button" class="dropdown-item d-flex align-items-center gap-2" data-action="ver" data-id="${v.id}">${renderIcon('ver')}Ver detalle</button></li>`);
+            menuItems.push(`<li><button type="button" class="dropdown-item d-flex align-items-center gap-2" data-action="imprimir" data-id="${v.id}">${renderIcon('imprimir')}Imprimir</button></li>`);
             if (perms.adjuntos_ver) {
                 menuItems.push(`<li><button type="button" class="dropdown-item d-flex align-items-center gap-2" data-action="adjuntos" data-id="${v.id}">${renderIcon('adjunto')}Adjuntos / Evidencias</button></li>`);
             }
@@ -1139,8 +1262,10 @@ if (rootEl) {
                     <div class="small text-secondary erp-mono">${escapeHtml(v.cliente_documento || '—')}</div>
                 </td>
                 <td>
-                    <div class="small fw-semibold">${escapeHtml(v.tipo_etiqueta)}</div>
-                    <div class="small text-secondary erp-mono">${escapeHtml(v.comprobante_texto)}</div>
+                    ${(v.estado === 'BORRADOR' || v.estado === 'PROFORMA')
+                        ? '<div class="small fw-semibold">Proforma</div>'
+                        : `<div class="small fw-semibold">${escapeHtml(v.tipo_etiqueta)}</div>
+                           <div class="small text-secondary erp-mono">${escapeHtml(v.comprobante_texto)}</div>`}
                 </td>
                 <td>${almTxt}</td>
                 <td class="text-center">
@@ -1210,6 +1335,7 @@ if (rootEl) {
         ventaIaCtrl.setVisible(true);
         ventaIaCtrl.reset();
         await agregarFilaLinea();
+        syncBloqueoLineasPorCliente();
         isDirty = false;
         modal?.show();
     }
@@ -1489,6 +1615,11 @@ if (rootEl) {
             return;
         }
 
+        if (action === 'imprimir') {
+            abrirVistaPreviaImpresion(id, item.codigo_venta || '', item.estado || '');
+            return;
+        }
+
         if (action === 'adjuntos') {
             adjuntosCtrl?.open('VENTA', id, item.codigo_venta);
             return;
@@ -1501,6 +1632,31 @@ if (rootEl) {
 
         if (action === 'confirmar') {
             if (!item.tercero_id) {
+                const numDoc = String(item.prospecto_documento || '').trim();
+                const tipoDoc = String(item.prospecto_tipo_doc || '').trim().toUpperCase();
+                if (numDoc !== '') {
+                    try {
+                        const resBusq = await apiFetch(
+                            `${baseUrl}/directorio/terceros/buscar?rol=CLIENTE&q=${encodeURIComponent(numDoc)}&limit=10`,
+                            { method: 'GET' }
+                        );
+                        const candidatos = Array.isArray(resBusq?.data?.items) ? resBusq.data.items : [];
+                        const match = candidatos.find((c) => {
+                            const docParte = String(c.sublabel || '').split('·')[0].trim().toUpperCase();
+                            if (tipoDoc !== '') {
+                                return docParte === `${tipoDoc} ${numDoc}`.toUpperCase();
+                            }
+                            return docParte.endsWith(` ${numDoc}`.toUpperCase()) || docParte === numDoc.toUpperCase();
+                        });
+                        if (match && Number(match.value) > 0) {
+                            mostrarToast({ mensaje: 'Cliente ya registrado en Terceros. Continuando confirmación...', tipo: 'info' });
+                            await ejecutarConfirmacionVenta(item, Number(match.value));
+                            return;
+                        }
+                    } catch {
+                        // Si falla la verificación rápida, abrir modal de registro normal
+                    }
+                }
                 abrirModalClienteProspecto(item);
                 return;
             }
@@ -1585,6 +1741,7 @@ if (rootEl) {
         isDirty = true;
         syncProspectoUi();
         syncProspectoDocInput();
+        syncBloqueoLineasPorCliente();
     });
     selectProspectoTipoDoc?.addEventListener('change', syncProspectoDocInput);
     inputProspectoDoc?.addEventListener('input', () => {
@@ -1632,6 +1789,17 @@ if (rootEl) {
                 bodyJson: payload,
             });
             if (!res.ok) {
+                const existenteId = Number(res.data?.existente_id || 0);
+                if (existenteId > 0) {
+                    const itemPend = pendienteConfirmarItem;
+                    pendienteConfirmarItem = null;
+                    modalCp?.hide();
+                    mostrarToast({ mensaje: 'Este cliente ya está registrado en Terceros. Continuando confirmación...', tipo: 'info' });
+                    if (itemPend) {
+                        await ejecutarConfirmacionVenta(itemPend, existenteId);
+                    }
+                    return;
+                }
                 if (res.errors && typeof res.errors === 'object') {
                     Object.entries(res.errors).forEach(([k, msg]) => {
                         const fb = formCp.querySelector(`[data-error-for="${k}"]`);

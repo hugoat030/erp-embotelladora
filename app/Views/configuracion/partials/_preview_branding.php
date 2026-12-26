@@ -13,7 +13,6 @@ $config = isset($config) && is_array($config) ? $config : [];
 $nombreComercial = (string) ($config['nombre_comercial'] ?? 'ERP Embotelladora');
 $subtitulo = (string) ($config['subtitulo_login'] ?? '');
 $pie = (string) ($config['pie_login'] ?? '');
-$ruc = trim((string) ($config['ruc'] ?? ''));
 $logoUrl = is_string($config['logo_url'] ?? null) && $config['logo_url'] !== '' ? $config['logo_url'] : null;
 $loginBgUrl = is_string($config['login_bg_url'] ?? null) && $config['login_bg_url'] !== '' ? $config['login_bg_url'] : null;
 $faviconUrl = is_string($config['favicon_url'] ?? null) && $config['favicon_url'] !== '' ? $config['favicon_url'] : null;
@@ -78,9 +77,6 @@ $faviconUrl = is_string($config['favicon_url'] ?? null) && $config['favicon_url'
                         <div class="erp-preview-login-left-bottom">
                             <div id="previewLoginSubtitle" class="erp-preview-subtitle">
                                 <?= htmlspecialchars($subtitulo, ENT_QUOTES, 'UTF-8') ?>
-                            </div>
-                            <div id="previewLoginRuc" class="erp-preview-ruc erp-mono<?= $ruc === '' ? ' d-none' : '' ?>">
-                                <?= $ruc !== '' ? 'RUC ' . htmlspecialchars($ruc, ENT_QUOTES, 'UTF-8') : '' ?>
                             </div>
                         </div>
 

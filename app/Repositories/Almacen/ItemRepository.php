@@ -247,13 +247,21 @@ class ItemRepository extends BaseRepository
                     u.codigo AS unidad_codigo,
                     u.abreviatura AS unidad_abrev,
                     u.nombre AS unidad_nombre,
-                    u.permite_decimales
+                    u.permite_decimales,
+                    COALESCE(st.stock_total, 0) AS stock_total
                 FROM items i
                 INNER JOIN unidades_medida u ON u.id = i.unidad_base_id
+                LEFT JOIN (
+                    SELECT item_id, SUM(stock_actual) AS stock_total
+                    FROM stock_almacen
+                    WHERE empresa_id = :st_empresa_id
+                    GROUP BY item_id
+                ) st ON st.item_id = i.id
                 WHERE {$whereSql}
                 ORDER BY i.sku ASC, i.nombre ASC
                 LIMIT :limit";
 
+        $params['st_empresa_id'] = $empresaId;
         $stmt = $this->pdo->prepare($sql);
         foreach ($params as $k => $v) {
             $stmt->bindValue(':' . $k, $v);

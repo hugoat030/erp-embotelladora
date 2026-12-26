@@ -336,22 +336,32 @@ class VentaController
 
     public function imprimir(): void
     {
-        $this->renderImpresion('ventas/imprimir');
+        $tipoRaw = strtolower(trim((string) ($_GET['tipo'] ?? '')));
+        $vista = match ($tipoRaw) {
+            'despacho'          => 'ventas/despacho',
+            'proforma', 'nota_venta', '' => 'ventas/imprimir',
+            // Preparado para futuros comprobantes electrónicos XML de SUNAT:
+            // 'sunat_comprobante' => 'ventas/sunat_comprobante',
+            // 'sunat_guia'        => 'ventas/sunat_guia',
+            default             => 'ventas/imprimir',
+        };
+        $this->renderImpresion($vista, $tipoRaw);
     }
 
     public function despacho(): void
     {
-        $this->renderImpresion('ventas/despacho');
+        $this->renderImpresion('ventas/despacho', 'despacho');
     }
 
-    private function renderImpresion(string $vista): void
+    private function renderImpresion(string $vista, string $tipoParam = ''): void
     {
         $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
         $usuarioId = (int) ($_SESSION['user_id'] ?? 0);
         $id = (int) ($_GET['id'] ?? 0);
-        $formato = in_array((string) ($_GET['formato'] ?? 'a4'), ['80mm', 'a4'], true)
-            ? (string) ($_GET['formato'] ?? 'a4')
-            : 'a4';
+        $formatoRaw = strtolower(trim((string) ($_GET['formato'] ?? 'a4')));
+        $formato = in_array($formatoRaw, ['ticket', '80mm'], true) ? '80mm' : 'a4';
+        $defaultCopias = $vista === 'ventas/despacho' ? 2 : 1;
+        $copias = max(1, min(10, (int) ($_GET['copias'] ?? $defaultCopias)));
 
         if ($id <= 0) {
             http_response_code(422);
@@ -368,12 +378,15 @@ class VentaController
             }
 
             $branding = (new BrandingService())->obtenerConfiguracion($empresaId);
-            $empresa = (new EmpresaRepository())->buscarPorId($empresaId) ?? [];
+            $empresaRepo = new EmpresaRepository();
+            $empresa = $empresaRepo->buscarPorId($empresaId) ?? $empresaRepo->buscarPrincipal() ?? [];
 
             View::render($vista, [
                 'venta'    => $res['data']['venta'],
                 'detalles' => $res['data']['detalles'],
+                'tipo'     => $tipoParam,
                 'formato'  => $formato,
+                'copias'   => $copias,
                 'branding' => $branding,
                 'empresa'  => $empresa,
             ]);

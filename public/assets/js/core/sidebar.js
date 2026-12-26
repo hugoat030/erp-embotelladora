@@ -11,6 +11,7 @@ import { notificarLogoutMultiPestana } from './session.js';
 import { confirmarAccion, limpiarToasts, mostrarToast } from './ui.js';
 
 const STORAGE_KEY_COLLAPSED = 'erp_sidebar_collapsed';
+const STORAGE_KEY_SCROLL_TOP = 'erp_sidebar_scroll_top';
 const DESKTOP_BREAKPOINT = 992;
 
 function initSidebar() {
@@ -109,6 +110,49 @@ function initSidebar() {
 
     syncDesktopToggleUI();
     syncTooltips();
+
+    // Persistencia y restauración de scroll vertical del sidebar
+    const sidebarNav = document.querySelector('#erpSidebar .erp-sidebar-nav');
+    if (sidebarNav) {
+        const saveSidebarScroll = () => {
+            try {
+                window.sessionStorage.setItem(STORAGE_KEY_SCROLL_TOP, String(Math.round(sidebarNav.scrollTop)));
+            } catch {
+                // Ignorar si sessionStorage está bloqueado
+            }
+        };
+
+        let restored = sidebarNav.dataset.scrollRestored === '1';
+        if (!restored) {
+            try {
+                const rawScroll = window.sessionStorage.getItem(STORAGE_KEY_SCROLL_TOP);
+                if (rawScroll !== null) {
+                    const parsedScroll = Number(rawScroll);
+                    if (Number.isFinite(parsedScroll) && parsedScroll >= 0) {
+                        sidebarNav.scrollTop = parsedScroll;
+                        restored = true;
+                    }
+                }
+            } catch {
+                // Ignorar si sessionStorage está bloqueado
+            }
+        }
+
+        const activeLink = sidebarNav.querySelector('.erp-sidebar-link.active');
+        if (activeLink) {
+            const navRect = sidebarNav.getBoundingClientRect();
+            const activeRect = activeLink.getBoundingClientRect();
+            const outOfView = activeRect.top < navRect.top || activeRect.bottom > navRect.bottom;
+            if (!restored || outOfView) {
+                activeLink.scrollIntoView({ block: 'nearest', behavior: 'auto' });
+            }
+        }
+
+        sidebarNav.addEventListener('scroll', saveSidebarScroll, { passive: true });
+        sidebarNav.querySelectorAll('a.erp-sidebar-link').forEach((link) => {
+            link.addEventListener('click', saveSidebarScroll);
+        });
+    }
 
     // Botón colapsar / expandir en escritorio
     if (toggleBtn) {

@@ -2,6 +2,7 @@
  * Módulo base de formularios: prevención de doble envío y utilidades compartidas.
  */
 import { renderIcon } from './icons.js';
+import { confirmarAccion } from './ui.js';
 
 /**
  * Evita envíos duplicados deshabilitando el botón de envío y mostrando indicador de carga.
@@ -57,21 +58,56 @@ export function preventDoubleSubmit(form, options = {}) {
 }
 
 /**
- * Rastrea cambios sin guardar en un formulario y muestra advertencia del navegador
- * si el usuario intenta abandonar la página antes de guardar.
+ * Rastrea cambios sin guardar en un formulario e intercepta la navegación interna
+ * (clics en enlaces del ERP) mostrando un SweetAlert2 antes de abandonar la página.
+ * No utiliza el evento nativo `beforeunload`.
  *
  * @param {HTMLFormElement} form
  * @returns {{ markDirty: () => void, markClean: () => void }}
  */
 export function trackUnsavedChanges(form) {
     let isDirty = false;
+    let allowingNavigation = false;
 
-    const onBeforeUnload = (event) => {
-        if (!isDirty) {
+    const onDocumentClick = async (event) => {
+        if (!isDirty || allowingNavigation) {
             return;
         }
+        const link = event.target?.closest?.('a[href]');
+        if (!link) {
+            return;
+        }
+        const href = link.getAttribute('href') ?? '';
+        if (
+            href === ''
+            || href.startsWith('#')
+            || href.startsWith('javascript:')
+            || link.target === '_blank'
+            || link.hasAttribute('download')
+            || event.metaKey
+            || event.ctrlKey
+            || event.shiftKey
+            || event.altKey
+            || event.button !== 0
+        ) {
+            return;
+        }
+
         event.preventDefault();
-        event.returnValue = '';
+        const confirmado = await confirmarAccion({
+            titulo: 'Cambios sin guardar',
+            texto: 'Tienes cambios pendientes en este formulario. ¿Deseas salir sin guardar?',
+            textoConfirmar: 'Sí, salir',
+            textoCancelar: 'Seguir editando',
+            icono: 'warning',
+            peligro: true,
+        });
+
+        if (confirmado) {
+            isDirty = false;
+            allowingNavigation = true;
+            window.location.href = link.href;
+        }
     };
 
     if (form) {
@@ -84,7 +120,7 @@ export function trackUnsavedChanges(form) {
         form.addEventListener('submit', () => {
             isDirty = false;
         });
-        window.addEventListener('beforeunload', onBeforeUnload);
+        document.addEventListener('click', onDocumentClick);
         window.addEventListener('erp:force-close-modals', () => {
             isDirty = false;
         });

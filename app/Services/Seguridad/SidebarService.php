@@ -44,6 +44,8 @@ class SidebarService
 
         $secciones = $this->definirCatalogoMenu();
         $resultado = [];
+        $rutaActiva = null;
+        $mejorLongitud = -1;
 
         foreach ($secciones as $seccion) {
             $itemsVisibles = [];
@@ -55,14 +57,22 @@ class SidebarService
 
                 $rutaItem = $item['ruta'];
                 $disponible = array_key_exists($rutaItem, $rutasRegistradas);
-                $activo = $rutaNormalizada === $rutaItem
+                $coincide = $rutaNormalizada === $rutaItem
                     || ($rutaItem !== '/' && $rutaItem !== '/dashboard' && str_starts_with($rutaNormalizada, $rutaItem . '/'));
+
+                if ($coincide) {
+                    $longitud = strlen($rutaItem);
+                    if ($longitud > $mejorLongitud) {
+                        $mejorLongitud = $longitud;
+                        $rutaActiva = $rutaItem;
+                    }
+                }
 
                 $itemsVisibles[] = [
                     'etiqueta'   => $item['etiqueta'],
                     'ruta'       => $rutaItem,
                     'icono'      => $item['icono'],
-                    'activo'     => $activo,
+                    'activo'     => false,
                     'disponible' => $disponible,
                     'badge'      => $item['badge'] ?? null,
                 ];
@@ -74,6 +84,16 @@ class SidebarService
                     'items'  => $itemsVisibles,
                 ];
             }
+        }
+
+        if ($rutaActiva !== null) {
+            foreach ($resultado as &$seccion) {
+                foreach ($seccion['items'] as &$item) {
+                    $item['activo'] = $item['ruta'] === $rutaActiva;
+                }
+                unset($item);
+            }
+            unset($seccion);
         }
 
         return $resultado;
@@ -120,7 +140,7 @@ class SidebarService
                         'cargos_defecto' => ['ADMIN', 'ALMACEN'],
                     ],
                     [
-                        'etiqueta'       => 'Stock',
+                        'etiqueta'       => 'Inventario',
                         'ruta'           => '/almacen/stock',
                         'icono'          => 'stock',
                         'permiso'        => 'almacen.stock.ver',

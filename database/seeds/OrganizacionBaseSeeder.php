@@ -56,12 +56,11 @@ class OrganizacionBaseSeeder extends AbstractSeed
             $sucursalId = (int) $pdo->lastInsertId();
         }
 
-        // 3. Almacenes físicos industriales base (idempotente por código)
+        // 3. Almacenes físicos multipropósito base (idempotente por código)
         $almacenesBase = [
             [
                 'codigo'           => 'ALM-MP',
                 'nombre'           => 'Almacén de Materia Prima y Preformas',
-                'tipo_industrial'  => 'MATERIA_PRIMA',
                 'responsable'      => 'Jefatura de Almacén',
                 'ubicacion'        => 'Nave A - Zona de Recepción',
                 'permite_despacho' => 0,
@@ -69,7 +68,6 @@ class OrganizacionBaseSeeder extends AbstractSeed
             [
                 'codigo'           => 'ALM-SE',
                 'nombre'           => 'Almacén de Semielaborados (Soplado)',
-                'tipo_industrial'  => 'SEMIELABORADO',
                 'responsable'      => 'Supervisión de Producción',
                 'ubicacion'        => 'Nave B - Línea de Soplado',
                 'permite_despacho' => 0,
@@ -77,7 +75,6 @@ class OrganizacionBaseSeeder extends AbstractSeed
             [
                 'codigo'           => 'ALM-PT',
                 'nombre'           => 'Almacén de Producto Terminado',
-                'tipo_industrial'  => 'PRODUCTO_TERMINADO',
                 'responsable'      => 'Jefatura de Despachos',
                 'ubicacion'        => 'Nave C - Muelle de Carga',
                 'permite_despacho' => 1,
@@ -85,7 +82,6 @@ class OrganizacionBaseSeeder extends AbstractSeed
             [
                 'codigo'           => 'ALM-ENV',
                 'nombre'           => 'Almacén de Envases Retornables y Bidones',
-                'tipo_industrial'  => 'ENVASE_RETORNABLE',
                 'responsable'      => 'Control de Retornables',
                 'ubicacion'        => 'Patio Norte - Zona de Lavado y Bidones',
                 'permite_despacho' => 1,
@@ -97,10 +93,10 @@ class OrganizacionBaseSeeder extends AbstractSeed
         );
         $stmtInsAlm = $pdo->prepare(
             "INSERT INTO almacenes (
-                empresa_id, sucursal_id, codigo, nombre, tipo_industrial, responsable, ubicacion,
+                empresa_id, sucursal_id, codigo, nombre, responsable, ubicacion,
                 permite_despacho, estado, created_by, updated_by
             ) VALUES (
-                1, :sucursal_id, :codigo, :nombre, :tipo_industrial, :responsable, :ubicacion,
+                1, :sucursal_id, :codigo, :nombre, :responsable, :ubicacion,
                 :permite_despacho, 'ACTIVO', 1, 1
             )"
         );
@@ -115,7 +111,6 @@ class OrganizacionBaseSeeder extends AbstractSeed
                 'sucursal_id'      => $sucursalId,
                 'codigo'           => $alm['codigo'],
                 'nombre'           => $alm['nombre'],
-                'tipo_industrial'  => $alm['tipo_industrial'],
                 'responsable'      => $alm['responsable'],
                 'ubicacion'        => $alm['ubicacion'],
                 'permite_despacho' => $alm['permite_despacho'],

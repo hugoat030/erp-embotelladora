@@ -262,7 +262,8 @@ class CompraController
             }
 
             $branding = (new BrandingService())->obtenerConfiguracion($empresaId);
-            $empresa = (new EmpresaRepository())->buscarPorId($empresaId) ?? [];
+            $empresaRepo = new EmpresaRepository();
+            $empresa = $empresaRepo->buscarPorId($empresaId) ?? $empresaRepo->buscarPrincipal() ?? [];
 
             View::render('compras/imprimir', [
                 'compra'   => $res['data']['compra'],

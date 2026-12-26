@@ -123,6 +123,21 @@ $miCuentaActiva = $rutaActual === '/mi-cuenta' || str_starts_with($rutaActual, '
             </div>
         <?php endforeach; ?>
     </nav>
+    <script>
+        (function () {
+            try {
+                var nav = document.querySelector('#erpSidebar .erp-sidebar-nav');
+                if (!nav) return;
+                var raw = window.sessionStorage.getItem('erp_sidebar_scroll_top');
+                if (raw === null) return;
+                var pos = Number(raw);
+                if (Number.isFinite(pos) && pos >= 0) {
+                    nav.scrollTop = pos;
+                    nav.dataset.scrollRestored = '1';
+                }
+            } catch (e) {}
+        })();
+    </script>
 
     <!-- Pie fijo inferior: Usuario actual + Mi Cuenta + Cerrar sesión -->
     <div class="erp-sidebar-footer">

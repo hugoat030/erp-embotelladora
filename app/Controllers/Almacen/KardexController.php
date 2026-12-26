@@ -20,7 +20,7 @@ class KardexController
         $service = new KardexService();
 
         View::renderWithLayout('almacen/kardex', [
-            'pageTitle'           => 'Kardex Transaccional',
+            'pageTitle'           => 'Kardex de Almacén',
             'breadcrumbs'         => [
                 ['etiqueta' => 'Almacén'],
                 ['etiqueta' => 'Kardex'],

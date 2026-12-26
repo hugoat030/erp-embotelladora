@@ -130,7 +130,7 @@ $almacenesJson = json_encode(
 }
 </style>
 <div class="modal fade" id="modalVenta" tabindex="-1" aria-labelledby="modalVentaTitle" aria-hidden="true" data-almacenes="<?= htmlspecialchars($almacenesJson ?: '[]', ENT_QUOTES, 'UTF-8') ?>">
-    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-dialog modal-xl modal-fullscreen-sm-down modal-dialog-centered modal-dialog-scrollable">
         <form id="formVenta" class="modal-content" novalidate>
             <div class="modal-header">
                 <h2 class="modal-title h6 fw-bold d-flex align-items-center gap-2" id="modalVentaTitle">
@@ -240,7 +240,7 @@ $almacenesJson = json_encode(
                     <div class="alert alert-warning py-2 px-3 small mb-3 d-none" id="vntIaAvisoBox" role="alert"></div>
                 <?php endif; ?>
 
-                <div class="row g-3 align-items-end mb-3">
+                <div class="row g-3 align-items-start mb-3">
                     <div class="col-12 col-md-9" id="vntClienteWrap">
                         <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1">
                             <label for="vnt_tercero_id" class="form-label small fw-semibold mb-0">
@@ -359,7 +359,12 @@ $almacenesJson = json_encode(
                     </button>
                 </div>
 
-                <div class="erp-alm-kardex-lines">
+                <div class="small text-secondary mb-2 d-flex align-items-center gap-1" id="vntClienteRequeridoHint">
+                    <i class="<?= htmlspecialchars($icons['info'] ?? 'bi bi-info-circle', ENT_QUOTES, 'UTF-8') ?> text-primary" aria-hidden="true"></i>
+                    <span>Selecciona un cliente o ingresa el nombre del prospecto para habilitar los ítems y calcular precios.</span>
+                </div>
+
+                <div class="erp-alm-kardex-lines" id="vntLineasSection">
                     <div class="table-responsive">
                         <table class="table table-sm align-middle mb-0 erp-vnt-lines-table">
                             <thead class="table-light small">

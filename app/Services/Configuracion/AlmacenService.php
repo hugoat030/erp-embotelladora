@@ -13,15 +13,6 @@ use Throwable;
 
 class AlmacenService
 {
-    public const TIPO_INDUSTRIAL_META = [
-        'MATERIA_PRIMA'      => ['etiqueta' => 'Materia Prima / Preformas', 'badge' => 'info'],
-        'SEMIELABORADO'      => ['etiqueta' => 'Semielaborados / Soplado', 'badge' => 'warning'],
-        'PRODUCTO_TERMINADO' => ['etiqueta' => 'Producto Terminado', 'badge' => 'success'],
-        'ENVASE_RETORNABLE'  => ['etiqueta' => 'Envases Retornables / Bidones', 'badge' => 'info'],
-        'INSUMOS_GENERALES'  => ['etiqueta' => 'Insumos y Repuestos', 'badge' => 'info'],
-        'MERMA_CUARENTENA'   => ['etiqueta' => 'Merma y Cuarentena', 'badge' => 'danger'],
-    ];
-
     private PDO $pdo;
     private AlmacenRepository $repository;
     private SucursalRepository $sucursalRepository;
@@ -40,7 +31,7 @@ class AlmacenService
     }
 
     /**
-     * @param array{q?: string, sucursal_id?: int, tipo_industrial?: string, estado?: string} $filtros
+     * @param array{q?: string, sucursal_id?: int, estado?: string} $filtros
      * @return array<string, mixed>
      */
     public function listarPaginado(int $empresaId, array $filtros, int $page, int $perPage): array
@@ -49,9 +40,6 @@ class AlmacenService
         $items = [];
 
         foreach ($res['items'] as $row) {
-            $tipo = (string) $row['tipo_industrial'];
-            $metaTipo = self::TIPO_INDUSTRIAL_META[$tipo] ?? ['etiqueta' => $tipo, 'badge' => 'info'];
-
             $items[] = [
                 'id'                 => (int) $row['id'],
                 'sucursal_id'        => (int) $row['sucursal_id'],
@@ -59,9 +47,6 @@ class AlmacenService
                 'sucursal_nombre'    => (string) $row['sucursal_nombre'],
                 'codigo'             => (string) $row['codigo'],
                 'nombre'             => (string) $row['nombre'],
-                'tipo_industrial'    => $tipo,
-                'tipo_etiqueta'      => $metaTipo['etiqueta'],
-                'tipo_badge'         => $metaTipo['badge'],
                 'responsable'        => (string) ($row['responsable'] ?? ''),
                 'ubicacion'          => (string) ($row['ubicacion'] ?? ''),
                 'permite_despacho'   => (bool) $row['permite_despacho'],
@@ -127,7 +112,6 @@ class AlmacenService
                 'codigo'           => $data['codigo'],
                 'nombre'           => $data['nombre'],
                 'sucursal_id'      => $data['sucursal_id'],
-                'tipo_industrial'  => $data['tipo_industrial'],
                 'permite_despacho' => $data['permite_despacho'],
             ],
             $actorId,
@@ -212,14 +196,12 @@ class AlmacenService
                 'codigo'           => $actual['codigo'],
                 'nombre'           => $actual['nombre'],
                 'sucursal_id'      => (int) $actual['sucursal_id'],
-                'tipo_industrial'  => $actual['tipo_industrial'],
                 'permite_despacho' => (bool) $actual['permite_despacho'],
             ],
             [
                 'codigo'           => $data['codigo'],
                 'nombre'           => $data['nombre'],
                 'sucursal_id'      => $data['sucursal_id'],
-                'tipo_industrial'  => $data['tipo_industrial'],
                 'permite_despacho' => $data['permite_despacho'],
             ],
             $actorId,
@@ -325,11 +307,10 @@ class AlmacenService
             'almacenes',
             $id,
             [
-                'codigo'          => $codigoOriginal,
-                'nombre'          => (string) $actual['nombre'],
-                'sucursal_id'     => (int) $actual['sucursal_id'],
-                'tipo_industrial' => (string) $actual['tipo_industrial'],
-                'estado'          => (string) $actual['estado'],
+                'codigo'      => $codigoOriginal,
+                'nombre'      => (string) $actual['nombre'],
+                'sucursal_id' => (int) $actual['sucursal_id'],
+                'estado'      => (string) $actual['estado'],
             ],
             [
                 'eliminado_logico' => true,

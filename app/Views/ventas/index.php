@@ -56,10 +56,27 @@ $permisosUi = [
 
         <div class="erp-alm-header-actions">
             <?php if ($puedeExportar): ?>
-                <button type="button" class="btn btn-outline-success d-inline-flex align-items-center gap-1" id="btnExportVentasExcel">
-                    <i class="<?= htmlspecialchars($icons['exportar_excel'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
-                    <span>Excel</span>
-                </button>
+                <div class="dropdown">
+                    <button type="button" class="btn btn-outline-secondary dropdown-toggle d-inline-flex align-items-center gap-1" data-bs-toggle="dropdown" aria-expanded="false">
+                        <i class="<?= htmlspecialchars($icons['reportes'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
+                        <span>Reportes</span>
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+                        <li>
+                            <button type="button" class="dropdown-item d-flex align-items-center gap-2" id="btnExportVentasExcel">
+                                <i class="<?= htmlspecialchars($icons['exportar_excel'] ?? '', ENT_QUOTES, 'UTF-8') ?> text-success" aria-hidden="true"></i>
+                                <span>Exportar Excel</span>
+                            </button>
+                        </li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li>
+                            <a href="<?= htmlspecialchars((defined('BASE_URL') ? (string) BASE_URL : '') . '/almacen/reportes', ENT_QUOTES, 'UTF-8') ?>" class="dropdown-item d-flex align-items-center gap-2">
+                                <i class="<?= htmlspecialchars($icons['reportes'] ?? '', ENT_QUOTES, 'UTF-8') ?> text-primary" aria-hidden="true"></i>
+                                <span>Centro de Reportes</span>
+                            </a>
+                        </li>
+                    </ul>
+                </div>
             <?php endif; ?>
             <?php if ($puedeCrear): ?>
                 <button type="button" class="btn btn-primary d-inline-flex align-items-center gap-2" id="btnNuevaVenta">
@@ -190,3 +207,44 @@ $permisosUi = [
 <?php require __DIR__ . '/partials/_modal_venta.php'; ?>
 <?php require __DIR__ . '/partials/_modal_venta_detalle.php'; ?>
 <?php require dirname(__DIR__) . '/components/_modal_adjuntos.php'; ?>
+
+<div class="modal fade" id="modalVentaPrint" tabindex="-1" aria-labelledby="modalVentaPrintTitle" aria-hidden="true">
+    <div class="modal-dialog modal-sm modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header py-2">
+                <h2 class="modal-title h6 fw-bold d-flex align-items-center gap-2 mb-0" id="modalVentaPrintTitle">
+                    <i class="<?= htmlspecialchars($icons['imprimir'] ?? '', ENT_QUOTES, 'UTF-8') ?> text-primary" aria-hidden="true"></i>
+                    <span id="modalVentaPrintTitleText">Imprimir documento</span>
+                </h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <form id="formVentaPrint" novalidate>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label for="vntPrintTipo" class="form-label small fw-semibold mb-1">Tipo de documento</label>
+                        <select class="form-select form-select-sm" id="vntPrintTipo" name="tipo"></select>
+                    </div>
+                    <div class="mb-3">
+                        <label for="vntPrintFormato" class="form-label small fw-semibold mb-1">Formato</label>
+                        <select class="form-select form-select-sm" id="vntPrintFormato" name="formato">
+                            <option value="a4">A4 / A5</option>
+                            <option value="ticket">Ticket 80mm</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="vntPrintCopias" class="form-label small fw-semibold mb-1">Cantidad de copias</label>
+                        <input type="number" class="form-control form-control-sm erp-mono text-end" id="vntPrintCopias" name="copias" min="1" max="10" value="1" required>
+                    </div>
+                </div>
+                <div class="modal-footer py-2">
+                    <button type="button" class="btn btn-outline-secondary btn-sm flex-fill flex-sm-grow-0" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-primary btn-sm d-inline-flex align-items-center justify-content-center gap-1 flex-fill flex-sm-grow-0" id="btnPrintModalEjecutar">
+                        <i class="<?= htmlspecialchars($icons['imprimir'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
+                        <span>Imprimir</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<iframe id="vntHiddenPrintFrame" title="Impresión directa" class="d-none" src="about:blank"></iframe>

@@ -12,8 +12,8 @@ declare(strict_types=1);
  */
 
 $escFoot = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
-$nombreComercialFoot = trim((string) ($empresa['nombre_comercial'] ?? ($branding['nombre_comercial'] ?? 'ERP Embotelladora')));
-$telefonoFoot = trim((string) ($empresa['telefono'] ?? ($branding['soporte_telefono'] ?? '')));
+$nombreComercialFoot = trim((string) ($empresa['nombre_comercial'] ?? ($branding['nombre_comercial'] ?? '')));
+$telefonoFoot = trim((string) ($empresa['telefono'] ?? ''));
 ?>
 <footer class="erp-doc-footer">
     <div><?= $escFoot($docAvisoPie) ?></div>

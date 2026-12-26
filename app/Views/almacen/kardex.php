@@ -33,23 +33,42 @@ $permisosUi = [
         <div>
             <h1 class="h5 fw-bold mb-1 d-flex align-items-center gap-2">
                 <i class="<?= htmlspecialchars($icons['kardex'] ?? '', ENT_QUOTES, 'UTF-8') ?> text-primary" aria-hidden="true"></i>
-                Kardex Transaccional Atómico
+                Kardex de Almacén
             </h1>
             <p class="small text-secondary mb-0">
-                Documentos multi-ítem inmutables con bloqueo ACID, prohibición de stock negativo, costo promedio ponderado y anulaciones por contra-movimiento.
+                Historial de entradas, salidas, transferencias y ajustes de inventario.
             </p>
         </div>
 
-        <div class="erp-alm-header-actions">
+        <div class="erp-alm-header-actions flex-nowrap">
             <?php if ($puedeExportar): ?>
-                <button type="button" class="btn btn-outline-success d-inline-flex align-items-center gap-1" id="btnExportKardexExcel">
-                    <i class="<?= htmlspecialchars($icons['exportar_excel'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
-                    <span>Excel</span>
-                </button>
-                <button type="button" class="btn btn-outline-danger d-inline-flex align-items-center gap-1" id="btnExportKardexPdf">
-                    <i class="<?= htmlspecialchars($icons['exportar_pdf'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
-                    <span>PDF</span>
-                </button>
+                <div class="dropdown">
+                    <button type="button" class="btn btn-outline-secondary dropdown-toggle d-inline-flex align-items-center gap-1" data-bs-toggle="dropdown" aria-expanded="false">
+                        <i class="<?= htmlspecialchars($icons['reportes'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
+                        <span>Reportes</span>
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+                        <li>
+                            <button type="button" class="dropdown-item d-flex align-items-center gap-2" id="btnExportKardexExcel">
+                                <i class="<?= htmlspecialchars($icons['exportar_excel'] ?? '', ENT_QUOTES, 'UTF-8') ?> text-success" aria-hidden="true"></i>
+                                <span>Exportar Excel</span>
+                            </button>
+                        </li>
+                        <li>
+                            <button type="button" class="dropdown-item d-flex align-items-center gap-2" id="btnExportKardexPdf">
+                                <i class="<?= htmlspecialchars($icons['exportar_pdf'] ?? '', ENT_QUOTES, 'UTF-8') ?> text-danger" aria-hidden="true"></i>
+                                <span>Exportar PDF</span>
+                            </button>
+                        </li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li>
+                            <a href="<?= htmlspecialchars((defined('BASE_URL') ? (string) BASE_URL : '') . '/almacen/reportes', ENT_QUOTES, 'UTF-8') ?>" class="dropdown-item d-flex align-items-center gap-2">
+                                <i class="<?= htmlspecialchars($icons['reportes'] ?? '', ENT_QUOTES, 'UTF-8') ?> text-primary" aria-hidden="true"></i>
+                                <span>Centro de Reportes</span>
+                            </a>
+                        </li>
+                    </ul>
+                </div>
             <?php endif; ?>
             <?php if ($puedeCrear || $puedeAjustar): ?>
                 <button type="button" class="btn btn-primary d-inline-flex align-items-center gap-2" id="btnNuevoKardex">
@@ -150,7 +169,7 @@ $permisosUi = [
 
                 <button type="button" class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1" id="btnLimpiarFiltrosKardex">
                     <i class="<?= htmlspecialchars($icons['limpiar'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
-                    <span>Limpiar</span>
+                    <span>Limpiar filtros</span>
                 </button>
             </div>
 

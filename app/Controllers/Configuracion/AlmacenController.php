@@ -26,7 +26,6 @@ class AlmacenController
             ],
             'sucursalesActivas' => $sucRepo->listarActivas($empresaId),
             'sucursalesTodas'   => $sucRepo->listarTodasEmpresa($empresaId),
-            'tiposIndustriales' => AlmacenService::TIPO_INDUSTRIAL_META,
             'pageStyles'        => ['/assets/css/configuracion/organizacion.css'],
             'pageScripts'       => ['/assets/js/configuracion/almacenes.js'],
         ]);
@@ -38,10 +37,9 @@ class AlmacenController
         $page = (int) ($_GET['page'] ?? 1);
         $perPage = (int) ($_GET['per_page'] ?? 25);
         $filtros = [
-            'q'               => (string) ($_GET['q'] ?? ''),
-            'sucursal_id'     => (int) ($_GET['sucursal_id'] ?? 0),
-            'tipo_industrial' => (string) ($_GET['tipo_industrial'] ?? ''),
-            'estado'          => (string) ($_GET['estado'] ?? ''),
+            'q'           => (string) ($_GET['q'] ?? ''),
+            'sucursal_id' => (int) ($_GET['sucursal_id'] ?? 0),
+            'estado'      => (string) ($_GET['estado'] ?? ''),
         ];
 
         try {

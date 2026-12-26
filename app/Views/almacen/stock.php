@@ -19,10 +19,10 @@ $puedeKardex = isset($tienePermiso) ? (bool) $tienePermiso('almacen.kardex.ver')
         <div>
             <h1 class="h5 fw-bold mb-1 d-flex align-items-center gap-2">
                 <i class="<?= htmlspecialchars($icons['stock'] ?? '', ENT_QUOTES, 'UTF-8') ?> text-primary" aria-hidden="true"></i>
-                Stock en Tiempo Real y Lotes (FEFO)
+                Inventario Actual
             </h1>
             <p class="small text-secondary mb-0">
-                Saldos por almacén calculados exclusivamente desde Kardex confirmado, con trazabilidad de lotes, caducidad FEFO y valorización por costo promedio.
+                Saldos por almacén calculados desde Kardex confirmado y valorización por costo promedio.
             </p>
         </div>
 
@@ -34,14 +34,33 @@ $puedeKardex = isset($tienePermiso) ? (bool) $tienePermiso('almacen.kardex.ver')
                 </a>
             <?php endif; ?>
             <?php if ($puedeExportar): ?>
-                <button type="button" class="btn btn-outline-success d-inline-flex align-items-center gap-1" id="btnExportStockExcel">
-                    <i class="<?= htmlspecialchars($icons['exportar_excel'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
-                    <span>Excel</span>
-                </button>
-                <button type="button" class="btn btn-outline-danger d-inline-flex align-items-center gap-1" id="btnExportStockPdf">
-                    <i class="<?= htmlspecialchars($icons['exportar_pdf'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
-                    <span>PDF</span>
-                </button>
+                <div class="dropdown">
+                    <button type="button" class="btn btn-outline-secondary dropdown-toggle d-inline-flex align-items-center gap-1" data-bs-toggle="dropdown" aria-expanded="false">
+                        <i class="<?= htmlspecialchars($icons['reportes'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
+                        <span>Reportes</span>
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+                        <li>
+                            <button type="button" class="dropdown-item d-flex align-items-center gap-2" id="btnExportStockExcel">
+                                <i class="<?= htmlspecialchars($icons['exportar_excel'] ?? '', ENT_QUOTES, 'UTF-8') ?> text-success" aria-hidden="true"></i>
+                                <span>Exportar Excel</span>
+                            </button>
+                        </li>
+                        <li>
+                            <button type="button" class="dropdown-item d-flex align-items-center gap-2" id="btnExportStockPdf">
+                                <i class="<?= htmlspecialchars($icons['exportar_pdf'] ?? '', ENT_QUOTES, 'UTF-8') ?> text-danger" aria-hidden="true"></i>
+                                <span>Exportar PDF</span>
+                            </button>
+                        </li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li>
+                            <a href="<?= htmlspecialchars((defined('BASE_URL') ? (string) BASE_URL : '') . '/almacen/reportes', ENT_QUOTES, 'UTF-8') ?>" class="dropdown-item d-flex align-items-center gap-2">
+                                <i class="<?= htmlspecialchars($icons['reportes'] ?? '', ENT_QUOTES, 'UTF-8') ?> text-primary" aria-hidden="true"></i>
+                                <span>Centro de Reportes</span>
+                            </a>
+                        </li>
+                    </ul>
+                </div>
             <?php endif; ?>
         </div>
     </div>
@@ -70,7 +89,7 @@ $puedeKardex = isset($tienePermiso) ? (bool) $tienePermiso('almacen.kardex.ver')
 
         <div class="erp-alm-kpi">
             <div>
-                <div class="erp-alm-kpi-label">Agotados (0)</div>
+                <div class="erp-alm-kpi-label">Agotados</div>
                 <div class="erp-alm-kpi-value text-danger" id="kpiStockAgotados">—</div>
             </div>
             <span class="erp-alm-kpi-icon is-danger" aria-hidden="true">
@@ -90,28 +109,6 @@ $puedeKardex = isset($tienePermiso) ? (bool) $tienePermiso('almacen.kardex.ver')
         </div>
     </div>
 
-    <div class="d-flex flex-wrap align-items-center gap-2 mb-3 small" id="stockLotesResumenBar">
-        <span class="text-secondary fw-semibold me-1">
-            <i class="<?= htmlspecialchars($icons['lote'] ?? '', ENT_QUOTES, 'UTF-8') ?> me-1" aria-hidden="true"></i>
-            Caducidad FEFO:
-        </span>
-        <button type="button" class="btn btn-sm p-0 border-0 bg-transparent" data-quick-nivel="CON_LOTES" title="Filtrar ítems con lotes activos">
-            <span class="erp-alm-pill-flag">Lotes activos: <strong class="erp-mono" id="kpiLotesActivos">0</strong></span>
-        </button>
-        <button type="button" class="btn btn-sm p-0 border-0 bg-transparent" data-quick-nivel="LOTE_VENCIDO" title="Filtrar saldos con lotes vencidos">
-            <span class="badge erp-badge-danger">Vencidos: <strong class="erp-mono" id="kpiLotesVencidos">0</strong></span>
-        </button>
-        <button type="button" class="btn btn-sm p-0 border-0 bg-transparent" data-quick-nivel="LOTE_POR_VENCER" title="Filtrar saldos con lotes por vencer en 30 días o menos">
-            <span class="badge erp-badge-warning">Por vencer (≤ 30d): <strong class="erp-mono" id="kpiLotesPorVencer">0</strong></span>
-        </button>
-        <button type="button" class="btn btn-sm p-0 border-0 bg-transparent" data-quick-nivel="LOTE_VIGENTE" title="Filtrar saldos con lotes vigentes">
-            <span class="badge erp-badge-success">Vigentes: <strong class="erp-mono" id="kpiLotesVigentes">0</strong></span>
-        </button>
-        <button type="button" class="btn btn-sm p-0 border-0 bg-transparent" data-quick-nivel="CUARENTENA" title="Filtrar almacenes en cuarentena">
-            <span class="badge erp-badge-info">Cuarentena: <strong class="erp-mono" id="kpiLotesCuarentena">0</strong></span>
-        </button>
-    </div>
-
     <div class="erp-table-card">
         <div class="erp-table-toolbar">
             <div class="erp-alm-filters">
@@ -123,7 +120,7 @@ $puedeKardex = isset($tienePermiso) ? (bool) $tienePermiso('almacen.kardex.ver')
                         type="search"
                         class="form-control"
                         id="stockSearch"
-                        placeholder="Buscar por SKU, ítem, lote o almacén..."
+                        placeholder="Buscar por SKU, ítem o almacén..."
                         autocomplete="off"
                     >
                 </div>
@@ -154,7 +151,6 @@ $puedeKardex = isset($tienePermiso) ? (bool) $tienePermiso('almacen.kardex.ver')
                         <option value="AGOTADO">Solo agotados (con umbral)</option>
                         <option value="SALUDABLE">Solo saludables</option>
                         <option value="SIN_UMBRAL">Sin umbral configurado</option>
-                        <option value="CUARENTENA">En cuarentena</option>
                     </optgroup>
                     <optgroup label="Lotes y caducidad (FEFO)">
                         <option value="LOTE_ALERTA">Caducidad en alerta (Vencidos + ≤ 30d)</option>
@@ -191,7 +187,6 @@ $puedeKardex = isset($tienePermiso) ? (bool) $tienePermiso('almacen.kardex.ver')
                         <th>Almacén</th>
                         <th>SKU</th>
                         <th>Ítem</th>
-                        <th>Lotes / Caducidad (FEFO)</th>
                         <th class="text-end">Stock actual</th>
                         <th class="text-end">Stock mínimo</th>
                         <th class="text-end">Costo prom.</th>

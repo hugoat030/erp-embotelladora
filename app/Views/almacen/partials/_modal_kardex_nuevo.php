@@ -12,7 +12,7 @@ $puedeCrear = isset($puedeCrear) ? (bool) $puedeCrear : true;
 $puedeAjustar = isset($puedeAjustar) ? (bool) $puedeAjustar : false;
 ?>
 <div class="modal fade" id="modalKardexNuevo" tabindex="-1" aria-labelledby="modalKardexNuevoTitle" aria-hidden="true">
-    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-dialog modal-xl modal-fullscreen-sm-down modal-dialog-centered modal-dialog-scrollable">
         <form id="formKardexNuevo" class="modal-content" novalidate>
             <div class="modal-header">
                 <h2 class="modal-title h6 fw-bold d-flex align-items-center gap-2" id="modalKardexNuevoTitle">
@@ -23,9 +23,10 @@ $puedeAjustar = isset($puedeAjustar) ? (bool) $puedeAjustar : false;
             </div>
 
             <div class="modal-body">
-                    <div class="row g-3 mb-3">
+                    <div class="row g-2 mb-3">
+                        <!-- Fila 1 -->
                         <div class="col-12 col-md-4">
-                            <label for="kx_tipo_operacion" class="form-label small fw-semibold">
+                            <label for="kx_tipo_operacion" class="form-label small fw-semibold mb-1">
                                 Tipo de operación <span class="text-danger">*</span>
                             </label>
                             <select class="form-select" id="kx_tipo_operacion" name="tipo_operacion" required>
@@ -43,7 +44,7 @@ $puedeAjustar = isset($puedeAjustar) ? (bool) $puedeAjustar : false;
                         </div>
 
                         <div class="col-12 col-md-4">
-                            <label for="kx_subtipo" class="form-label small fw-semibold">
+                            <label for="kx_subtipo" class="form-label small fw-semibold mb-1">
                                 Concepto / Subtipo <span class="text-danger d-none" id="kxSubtipoReq">*</span>
                             </label>
                             <select class="form-select" id="kx_subtipo" name="subtipo">
@@ -58,13 +59,14 @@ $puedeAjustar = isset($puedeAjustar) ? (bool) $puedeAjustar : false;
                         </div>
 
                         <div class="col-12 col-md-4">
-                            <label for="kx_fecha_movimiento" class="form-label small fw-semibold">Fecha y hora</label>
+                            <label for="kx_fecha_movimiento" class="form-label small fw-semibold mb-1">Fecha y hora</label>
                             <input type="datetime-local" class="form-control erp-mono" id="kx_fecha_movimiento" name="fecha_movimiento">
                             <div class="invalid-feedback" data-error-for="fecha_movimiento"></div>
                         </div>
 
+                        <!-- Fila 2 -->
                         <div class="col-12 col-md-4 d-none" id="kxColAlmacenOrigen">
-                            <label for="kx_almacen_origen_id" class="form-label small fw-semibold">
+                            <label for="kx_almacen_origen_id" class="form-label small fw-semibold mb-1">
                                 Almacén origen <span class="text-danger">*</span>
                             </label>
                             <select class="form-select" id="kx_almacen_origen_id" name="almacen_origen_id">
@@ -79,7 +81,7 @@ $puedeAjustar = isset($puedeAjustar) ? (bool) $puedeAjustar : false;
                         </div>
 
                         <div class="col-12 col-md-4" id="kxColAlmacenDestino">
-                            <label for="kx_almacen_destino_id" class="form-label small fw-semibold">
+                            <label for="kx_almacen_destino_id" class="form-label small fw-semibold mb-1">
                                 Almacén destino <span class="text-danger">*</span>
                             </label>
                             <select class="form-select" id="kx_almacen_destino_id" name="almacen_destino_id">
@@ -93,37 +95,23 @@ $puedeAjustar = isset($puedeAjustar) ? (bool) $puedeAjustar : false;
                             <div class="invalid-feedback" data-error-for="almacen_destino_id"></div>
                         </div>
 
-                        <div class="col-12 col-md-4">
-                            <label for="kx_tercero_id" class="form-label small fw-semibold">Tercero (Proveedor / Cliente opc.)</label>
-                            <select class="form-select" id="kx_tercero_id" name="tercero_id"></select>
-                            <div class="invalid-feedback" data-error-for="tercero_id"></div>
-                        </div>
-
-                        <div class="col-12 col-md-4">
-                            <label for="kx_documento_referencia" class="form-label small fw-semibold">Doc. Referencia (Guía / Factura / OP)</label>
+                        <div class="col-12 col-md-3" id="kxColDocRef">
+                            <label for="kx_documento_referencia" class="form-label small fw-semibold mb-1">Doc. Referencia (opc.)</label>
                             <input type="text" class="form-control erp-mono text-uppercase" id="kx_documento_referencia" name="documento_referencia" maxlength="60" placeholder="Ej. T001-000142">
                             <div class="invalid-feedback" data-error-for="documento_referencia"></div>
                         </div>
 
-                        <div class="col-12 col-md-8">
-                            <label for="kx_motivo" class="form-label small fw-semibold">
-                                Motivo / Sustento operativo <span class="text-danger">*</span>
+                        <div class="col-12 col-md-5" id="kxColMotivo">
+                            <label for="kx_motivo" class="form-label small fw-semibold mb-1">
+                                Motivo / Observaciones <span class="text-danger">*</span>
                             </label>
-                            <input type="text" class="form-control" id="kx_motivo" name="motivo" maxlength="255" placeholder="Ej. Ingreso de preformas 24g según guía de proveedor" required>
+                            <input type="text" class="form-control" id="kx_motivo" name="motivo" maxlength="255" placeholder="Ej. Inventario inicial o ingreso de producción del turno" required>
                             <div class="invalid-feedback" data-error-for="motivo"></div>
-                        </div>
-
-                        <div class="col-12">
-                            <label for="kx_observaciones" class="form-label small fw-semibold">Observaciones adicionales</label>
-                            <input type="text" class="form-control" id="kx_observaciones" name="observaciones" placeholder="Opcional">
                         </div>
                     </div>
 
                     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-                        <div>
-                            <div class="erp-alm-section-title mb-0">Detalle de ítems del documento</div>
-                            <div class="small text-muted">Cálculo directo: <strong>Cant. Base</strong> = Cantidad × Equivalencia · <strong>Subtotal</strong> = Cant. Base × Costo unit. base (S/).</div>
-                        </div>
+                        <div class="erp-alm-section-title mb-0">Detalle de ítems</div>
                         <button type="button" class="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1" id="btnAgregarLineaKardex">
                             <i class="<?= htmlspecialchars($icons['crear'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
                             <span>Agregar línea</span>
@@ -135,13 +123,13 @@ $puedeAjustar = isset($puedeAjustar) ? (bool) $puedeAjustar : false;
                             <table class="table table-sm align-middle mb-0">
                                 <thead class="table-light small">
                                     <tr>
-                                        <th style="min-width: 225px;">Ítem (SKU / Nombre)</th>
-                                        <th style="min-width: 170px;">Unidad</th>
-                                        <th style="min-width: 95px;" class="text-end">Cantidad</th>
-                                        <th style="min-width: 110px;" class="text-end">Cant. Base</th>
-                                        <th style="min-width: 130px;" class="text-end">Costo unit. base (S/)</th>
-                                        <th style="min-width: 105px;" class="text-end">Subtotal</th>
-                                        <th style="min-width: 120px;">Lote / Venc.</th>
+                                        <th style="width: 36px;" class="text-center">#</th>
+                                        <th style="min-width: 240px;">Ítem</th>
+                                        <th style="min-width: 150px;">Unidad</th>
+                                        <th style="min-width: 100px;" class="text-end">Cantidad</th>
+                                        <th style="min-width: 130px;" class="text-end" data-kx-costo-col>Costo unit. (S/)</th>
+                                        <th style="min-width: 110px;" class="text-end" data-kx-costo-col>Subtotal</th>
+                                        <th style="min-width: 140px;" class="d-none" data-kx-venc-col>Vencimiento</th>
                                         <th style="width: 44px;"></th>
                                     </tr>
                                 </thead>
@@ -150,10 +138,9 @@ $puedeAjustar = isset($puedeAjustar) ? (bool) $puedeAjustar : false;
                         </div>
                         <div class="erp-alm-kardex-summary">
                             <div class="small text-secondary" id="kxLineasErrorBox"></div>
-                            <div class="d-flex flex-wrap align-items-center gap-3">
-                                <span class="badge bg-light text-secondary border erp-mono" id="kxTotalLineas">1 línea</span>
-                                <span class="small text-secondary">Total estimado:</span>
-                                <span class="h6 fw-bold erp-mono mb-0 text-primary" id="kxTotalEstimado">S/ 0.00</span>
+                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                <span class="small text-secondary" data-kx-costo-col>Total:</span>
+                                <span class="h6 fw-bold erp-mono mb-0 text-primary" id="kxTotalEstimado" data-kx-costo-col>S/ 0.00</span>
                             </div>
                         </div>
                     </div>

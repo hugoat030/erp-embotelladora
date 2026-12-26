@@ -16,12 +16,12 @@ declare(strict_types=1);
 
 $escPrint = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
 
-$razonSocial = trim((string) ($empresa['razon_social'] ?? ($branding['razon_social'] ?? '')));
+$razonSocial = trim((string) ($empresa['razon_social'] ?? ''));
 $nombreComercial = trim((string) ($empresa['nombre_comercial'] ?? ($branding['nombre_comercial'] ?? 'ERP Embotelladora')));
-$ruc = trim((string) ($empresa['ruc'] ?? ($branding['ruc'] ?? '')));
-$direccionFiscal = trim((string) ($empresa['direccion_fiscal'] ?? ($branding['direccion_fiscal'] ?? '')));
-$telefono = trim((string) ($empresa['telefono'] ?? ($branding['soporte_telefono'] ?? '')));
-$correo = trim((string) ($empresa['correo'] ?? ($branding['soporte_correo'] ?? '')));
+$ruc = trim((string) ($empresa['ruc'] ?? ''));
+$direccionFiscal = trim((string) ($empresa['direccion_fiscal'] ?? ''));
+$telefono = trim((string) ($empresa['telefono'] ?? ''));
+$correo = trim((string) ($empresa['correo'] ?? ''));
 $logoUrl = trim((string) ($branding['logo_url'] ?? ''));
 
 $tituloEmpresa = $razonSocial !== '' ? $razonSocial : $nombreComercial;

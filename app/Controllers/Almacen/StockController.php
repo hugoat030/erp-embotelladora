@@ -8,7 +8,6 @@ use App\Core\Response;
 use App\Core\View;
 use App\Services\Almacen\ItemService;
 use App\Services\Almacen\StockService;
-use App\Services\Configuracion\AlmacenService;
 use Throwable;
 
 class StockController
@@ -20,13 +19,12 @@ class StockController
         $stockService = new StockService();
 
         View::renderWithLayout('almacen/stock', [
-            'pageTitle'           => 'Stock en Tiempo Real',
+            'pageTitle'           => 'Inventario Actual',
             'breadcrumbs'         => [
                 ['etiqueta' => 'Almacén'],
-                ['etiqueta' => 'Stock'],
+                ['etiqueta' => 'Inventario'],
             ],
             'almacenesPermitidos' => $stockService->obtenerAlmacenesPermitidos($usuarioId, $empresaId),
-            'tiposIndustrial'     => AlmacenService::TIPO_INDUSTRIAL_META,
             'tiposItem'           => ItemService::TIPO_ITEM_META,
             'pageStyles'          => ['/assets/css/almacen/almacen.css'],
             'pageScripts'         => ['/assets/js/almacen/stock.js'],
@@ -40,11 +38,10 @@ class StockController
         $page = (int) ($_GET['page'] ?? 1);
         $perPage = (int) ($_GET['per_page'] ?? 25);
         $filtros = [
-            'q'               => (string) ($_GET['q'] ?? ''),
-            'almacen_id'      => (int) ($_GET['almacen_id'] ?? 0),
-            'tipo_industrial' => (string) ($_GET['tipo_industrial'] ?? ''),
-            'tipo_item'       => (string) ($_GET['tipo_item'] ?? ''),
-            'nivel'           => (string) ($_GET['nivel'] ?? ''),
+            'q'          => (string) ($_GET['q'] ?? ''),
+            'almacen_id' => (int) ($_GET['almacen_id'] ?? 0),
+            'tipo_item'  => (string) ($_GET['tipo_item'] ?? ''),
+            'nivel'      => (string) ($_GET['nivel'] ?? ''),
         ];
 
         try {
@@ -67,11 +64,10 @@ class StockController
         $page = (int) ($_GET['page'] ?? 1);
         $perPage = (int) ($_GET['per_page'] ?? 25);
         $filtros = [
-            'q'               => (string) ($_GET['q'] ?? ''),
-            'almacen_id'      => (int) ($_GET['almacen_id'] ?? 0),
-            'tipo_industrial' => (string) ($_GET['tipo_industrial'] ?? ''),
-            'tipo_item'       => (string) ($_GET['tipo_item'] ?? ''),
-            'nivel'           => (string) ($_GET['nivel'] ?? ''),
+            'q'          => (string) ($_GET['q'] ?? ''),
+            'almacen_id' => (int) ($_GET['almacen_id'] ?? 0),
+            'tipo_item'  => (string) ($_GET['tipo_item'] ?? ''),
+            'nivel'      => (string) ($_GET['nivel'] ?? ''),
         ];
 
         try {
