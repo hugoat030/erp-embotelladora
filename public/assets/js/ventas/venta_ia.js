@@ -20,8 +20,12 @@ export function createVentaIAController({ baseUrl, onApplySuggestion }) {
     const textoInput = document.getElementById('vntIaTexto');
     const btnDictar = document.getElementById('btnDictarVentaIA');
     const imagenInput = document.getElementById('vntIaImagen');
+    const dropzone = document.getElementById('vntIaDropzone');
+    const dropPrompt = document.getElementById('vntIaDropPrompt');
     const previewWrap = document.getElementById('vntIaPreviewWrap');
     const previewImg = document.getElementById('vntIaPreviewImg');
+    const previewName = document.getElementById('vntIaImgName');
+    const previewSize = document.getElementById('vntIaImgSize');
     const btnQuitarImg = document.getElementById('btnQuitarVentaIaImg');
     const btnLimpiar = document.getElementById('btnLimpiarVentaIA');
     const btnExtraer = document.getElementById('btnExtraerVentaIA');
@@ -38,6 +42,7 @@ export function createVentaIAController({ baseUrl, onApplySuggestion }) {
     const maxImageMb = Number(wrap.dataset.iaMaxMb || 4);
     const iaEnabled = wrap.dataset.iaEnabled === '1';
     let objectUrl = null;
+    let selectedFile = null;
     let busy = false;
 
     // Dictado por voz (Web Speech API, es-PE) como apoyo para llenar el textarea.
@@ -151,13 +156,66 @@ export function createVentaIAController({ baseUrl, onApplySuggestion }) {
         }
     }
 
+    function formatBytes(bytes) {
+        if (!Number.isFinite(bytes) || bytes <= 0) return '—';
+        if (bytes < 1024) return `${bytes} B`;
+        if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+        return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+    }
+
     function revokePreview() {
+        selectedFile = null;
         if (objectUrl) {
             URL.revokeObjectURL(objectUrl);
             objectUrl = null;
         }
         if (previewImg) previewImg.removeAttribute('src');
+        if (previewName) previewName.textContent = 'Imagen adjunta';
+        if (previewSize) previewSize.textContent = '—';
         previewWrap?.classList.add('d-none');
+        previewWrap?.classList.remove('d-flex');
+        dropPrompt?.classList.remove('d-none');
+    }
+
+    function aplicarArchivoImagen(file, origen = 'archivo') {
+        if (!file) return false;
+        const allowed = ['image/jpeg', 'image/png', 'image/webp'];
+        if (!allowed.includes(file.type)) {
+            if (imagenInput) imagenInput.value = '';
+            revokePreview();
+            setStatus('Formato no permitido. Usa una imagen JPG, PNG o WEBP.', 'danger');
+            return false;
+        }
+        if (file.size > maxImageMb * 1024 * 1024) {
+            if (imagenInput) imagenInput.value = '';
+            revokePreview();
+            setStatus(`La imagen supera el máximo permitido de ${maxImageMb} MB.`, 'danger');
+            return false;
+        }
+
+        if (objectUrl) {
+            URL.revokeObjectURL(objectUrl);
+            objectUrl = null;
+        }
+        selectedFile = file;
+        objectUrl = URL.createObjectURL(file);
+        if (previewImg) previewImg.src = objectUrl;
+        if (previewName) {
+            previewName.textContent = file.name && file.name !== 'image.png'
+                ? file.name
+                : (origen === 'paste' ? 'Captura pegada' : 'Imagen adjunta');
+        }
+        if (previewSize) previewSize.textContent = formatBytes(file.size);
+        dropPrompt?.classList.add('d-none');
+        previewWrap?.classList.remove('d-none');
+        previewWrap?.classList.add('d-flex');
+
+        if (origen === 'paste') {
+            setStatus('Imagen pegada desde el portapapeles.', 'success');
+        } else {
+            setStatus('');
+        }
+        return true;
     }
 
     function setStatus(mensaje = '', tipo = 'info') {
@@ -250,31 +308,66 @@ export function createVentaIAController({ baseUrl, onApplySuggestion }) {
     }
 
     imagenInput?.addEventListener('change', () => {
-        revokePreview();
-        setStatus('');
         const file = imagenInput.files?.[0];
-        if (!file) return;
-
-        const allowed = ['image/jpeg', 'image/png', 'image/webp'];
-        if (!allowed.includes(file.type)) {
-            imagenInput.value = '';
-            setStatus('Formato no permitido. Selecciona una imagen JPG, PNG o WEBP.', 'danger');
+        if (!file) {
+            revokePreview();
             return;
         }
-        if (file.size > maxImageMb * 1024 * 1024) {
-            imagenInput.value = '';
-            setStatus(`La imagen supera el máximo permitido de ${maxImageMb} MB.`, 'danger');
-            return;
-        }
-
-        objectUrl = URL.createObjectURL(file);
-        if (previewImg) previewImg.src = objectUrl;
-        previewWrap?.classList.remove('d-none');
+        aplicarArchivoImagen(file, 'archivo');
     });
 
-    btnQuitarImg?.addEventListener('click', () => {
+    dropzone?.addEventListener('click', (ev) => {
+        if (ev.target.closest('#btnQuitarVentaIaImg')) return;
+        imagenInput?.click();
+    });
+
+    dropzone?.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter' || ev.key === ' ') {
+            ev.preventDefault();
+            imagenInput?.click();
+        }
+    });
+
+    dropzone?.addEventListener('dragover', (ev) => {
+        ev.preventDefault();
+        dropzone.classList.add('border-primary', 'bg-light');
+    });
+
+    dropzone?.addEventListener('dragleave', () => {
+        dropzone.classList.remove('border-primary', 'bg-light');
+    });
+
+    dropzone?.addEventListener('drop', (ev) => {
+        ev.preventDefault();
+        dropzone.classList.remove('border-primary', 'bg-light');
+        const file = ev.dataTransfer?.files?.[0];
+        if (file) {
+            aplicarArchivoImagen(file, 'drop');
+        }
+    });
+
+    // Pegar recortes (Ctrl + V) desde cualquier parte del panel de IA (incluyendo el textarea)
+    wrap.addEventListener('paste', (ev) => {
+        const items = ev.clipboardData?.items;
+        if (!items) return;
+        for (let i = 0; i < items.length; i += 1) {
+            const item = items[i];
+            if (item.type && item.type.startsWith('image/')) {
+                const file = item.getAsFile();
+                if (file) {
+                    ev.preventDefault();
+                    aplicarArchivoImagen(file, 'paste');
+                    return;
+                }
+            }
+        }
+    });
+
+    btnQuitarImg?.addEventListener('click', (ev) => {
+        ev.stopPropagation();
         if (imagenInput) imagenInput.value = '';
         revokePreview();
+        setStatus('');
     });
 
     btnLimpiar?.addEventListener('click', () => {
@@ -290,7 +383,7 @@ export function createVentaIAController({ baseUrl, onApplySuggestion }) {
         }
 
         const texto = String(textoInput?.value || '').trim();
-        const file = imagenInput?.files?.[0] || null;
+        const file = selectedFile || imagenInput?.files?.[0] || null;
         if (!texto && !file) {
             setStatus('Pega el mensaje del cliente o adjunta una captura del pedido.', 'warning');
             textoInput?.focus();

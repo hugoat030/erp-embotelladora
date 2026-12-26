@@ -196,24 +196,49 @@ $almacenesJson = json_encode(
                                 </div>
                                 <div class="col-12 col-md-5">
                                     <label for="vntIaImagen" class="form-label small fw-semibold mb-1">
-                                        Captura / foto del pedido (opcional, máx. <?= (int) $ventasIaMaxImageMb ?> MB)
+                                        Captura / foto del pedido (máx. <?= (int) $ventasIaMaxImageMb ?> MB)
                                     </label>
                                     <input
                                         type="file"
-                                        class="form-control form-control-sm"
+                                        class="d-none"
                                         id="vntIaImagen"
                                         accept="image/jpeg,image/png,image/webp"
                                     >
-                                    <div class="d-none mt-2 align-items-center gap-2" id="vntIaPreviewWrap">
-                                        <img
-                                            id="vntIaPreviewImg"
-                                            alt="Vista previa del pedido"
-                                            class="rounded border"
-                                            style="max-height: 64px; max-width: 120px; object-fit: cover;"
-                                        >
-                                        <button type="button" class="btn btn-sm btn-outline-danger" id="btnQuitarVentaIaImg">
-                                            Quitar imagen
-                                        </button>
+                                    <div
+                                        id="vntIaDropzone"
+                                        role="button"
+                                        tabindex="0"
+                                        aria-label="Pegar, arrastrar o seleccionar una captura del pedido"
+                                        class="border rounded-2 bg-white px-3 py-2 text-center"
+                                        style="border-style: dashed !important; border-color: var(--erp-border-strong) !important; cursor: pointer; min-height: 76px; display: flex; flex-direction: column; align-items: center; justify-content: center;"
+                                    >
+                                        <div id="vntIaDropPrompt" class="small text-secondary lh-sm">
+                                            <i class="<?= htmlspecialchars($icons['subir'] ?? '', ENT_QUOTES, 'UTF-8') ?> text-primary me-1" aria-hidden="true"></i>
+                                            <span class="fw-semibold text-dark">Ctrl + V</span> para pegar recorte, arrastra aquí o <span class="text-primary text-decoration-underline">haz clic</span>
+                                            <div class="text-muted mt-1" style="font-size: 0.72rem;">JPG, PNG o WEBP</div>
+                                        </div>
+                                        <div class="d-none align-items-center gap-2 w-100 text-start" id="vntIaPreviewWrap">
+                                            <img
+                                                id="vntIaPreviewImg"
+                                                alt="Vista previa del pedido"
+                                                class="rounded border flex-shrink-0"
+                                                style="height: 54px; width: 72px; object-fit: cover;"
+                                            >
+                                            <div class="flex-grow-1 min-w-0">
+                                                <div class="small fw-semibold text-dark text-truncate" id="vntIaImgName">Imagen adjunta</div>
+                                                <div class="text-muted erp-mono" style="font-size: 0.72rem;" id="vntIaImgSize">—</div>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                class="btn btn-sm btn-outline-danger rounded-circle d-inline-flex align-items-center justify-content-center p-0 flex-shrink-0"
+                                                style="width: 26px; height: 26px;"
+                                                id="btnQuitarVentaIaImg"
+                                                title="Quitar imagen"
+                                                aria-label="Quitar imagen"
+                                            >
+                                                <i class="<?= htmlspecialchars($icons['cancelar'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
+                                            </button>
+                                        </div>
                                     </div>
                                 </div>
                             </div>

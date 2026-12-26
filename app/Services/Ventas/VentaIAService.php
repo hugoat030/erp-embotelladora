@@ -24,6 +24,7 @@ class VentaIAService
     private readonly VentaIAProviderInterface $provider;
     /** @var array<string, mixed> */
     private readonly array $config;
+    private readonly bool $debug;
 
     /**
      * @param array<string, mixed>|null $config
@@ -35,6 +36,7 @@ class VentaIAService
     ) {
         $this->repository = $repository ?? new VentaIARepository();
         $appConfig = require dirname(__DIR__, 3) . '/config/app.php';
+        $this->debug = (bool) ($appConfig['debug'] ?? false);
         $this->config = $config ?? (is_array($appConfig['ventas_ia'] ?? null) ? $appConfig['ventas_ia'] : []);
         $this->provider = $provider ?? $this->crearProveedorDesdeConfig($this->config);
     }
@@ -95,12 +97,21 @@ class VentaIAService
         $respuesta = $this->provider->extraerPedido($prompt, $texto, $imagenBase64, $imagenMime);
 
         if (!$respuesta['ok'] || !is_array($respuesta['data'])) {
-            $this->logInfo('Fallo al consultar proveedor IA (' . $this->provider->nombre() . '): ' . (string) ($respuesta['error_tecnico'] ?? 'Error desconocido'));
+            $errorTecnico = (string) ($respuesta['error_tecnico'] ?? 'Error desconocido');
+            $this->logInfo('Fallo al consultar proveedor IA (' . $this->provider->nombre() . '): ' . $errorTecnico);
+
+            $mensaje = 'No se pudo interpretar el pedido con IA en este momento. Puedes continuar registrando la venta manualmente.';
+            $payloadError = [];
+            if ($this->debug) {
+                $mensaje .= ' [DEBUG: ' . $errorTecnico . ']';
+                $payloadError['error_tecnico'] = $errorTecnico;
+            }
+
             return [
                 'ok'      => false,
                 'status'  => 502,
-                'message' => 'No se pudo interpretar el pedido con IA en este momento. Puedes continuar registrando la venta manualmente.',
-                'data'    => [],
+                'message' => $mensaje,
+                'data'    => $payloadError,
             ];
         }
 
@@ -197,12 +208,12 @@ Tu tarea es leer el texto pegado del cliente y/o la imagen adjunta (captura de W
 
 REGLAS ESTRICTAS:
 1. Usa EXCLUSIVAMENTE los IDs reales que aparecen en los catálogos de abajo. Jamás inventes `tercero_id` ni `item_id`.
-2. Si no puedes identificar con seguridad al cliente en el catálogo, devuelve `tercero_id: null`.
-3. Incluye en `lineas` únicamente los productos que coincidan claramente con un ítem del catálogo y tengan una cantidad positiva (`cantidad > 0`).
+2. ANTI-AMBIGÜEDAD EN CLIENTES: Si el cliente mencionado coincide con 2 o más clientes del catálogo, o no puedes identificarlo con certeza, NUNCA adivines ni elijas al azar: devuelve `tercero_id: null` y explica la ambigüedad en `notas_ia` listando las opciones candidatas (ej. "Ambigüedad de cliente: coincide con Juan Pérez A y Juan Pérez B. Selecciónalo manualmente.").
+3. ANTI-AMBIGÜEDAD EN PRODUCTOS: Incluye en `lineas` únicamente los productos que coincidan de forma inequívoca con UN solo ítem del catálogo y tengan una cantidad positiva (`cantidad > 0`). Si un producto pedido es incompleto y puede corresponder a 2 o más ítems activos (ej. "agua 625" existiendo x15 y x20), NO lo agregues a `lineas`; regístralo en `no_encontrados` y explica las opciones posibles en `notas_ia` para que el usuario elija manualmente.
 4. Si en el pedido aparece el mismo ítem más de una vez, suma las cantidades en una sola línea.
 5. Si mencionan un producto o cliente que no coincide con el catálogo, regístralo brevemente en `no_encontrados`.
 6. En `observaciones` resume indicaciones de entrega, horario, dirección, envases o referencias relevantes (máximo 500 caracteres). Si no hay indicaciones, devuelve `""`.
-7. En `notas_ia` explica brevemente en una frase cualquier interpretación o ambigüedad que el usuario deba revisar.
+7. En `notas_ia` explica brevemente cualquier interpretación o ambigüedad (clientes o productos candidatos) que el usuario deba revisar manualmente.
 8. No incluyas precios, impuestos ni totales: el ERP los resolverá automáticamente desde sus reglas comerciales.
 
 CATÁLOGO DE CLIENTES ACTIVOS (id: nombre | NC | DOC):

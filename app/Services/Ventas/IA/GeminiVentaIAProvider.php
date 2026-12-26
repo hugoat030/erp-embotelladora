@@ -152,6 +152,7 @@ class GeminiVentaIAProvider implements VentaIAProviderInterface
         curl_setopt_array($ch, [
             CURLOPT_POST           => true,
             CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_IPRESOLVE      => CURL_IPRESOLVE_V4,
             CURLOPT_HTTPHEADER     => [
                 'Content-Type: application/json',
                 'x-goog-api-key: ' . $this->apiKey,
