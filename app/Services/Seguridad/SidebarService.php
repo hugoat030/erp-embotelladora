@@ -127,6 +127,13 @@ class SidebarService
                         'permiso'        => null,
                         'cargos_defecto' => ['*'],
                     ],
+                    [
+                        'etiqueta'       => 'Reportes',
+                        'ruta'           => '/reportes',
+                        'icono'          => 'reportes',
+                        'permiso'        => 'almacen.reportes.ver',
+                        'cargos_defecto' => ['ADMIN', 'ALMACEN', 'VENTAS'],
+                    ],
                 ],
             ],
             [
@@ -159,13 +166,6 @@ class SidebarService
                         'icono'          => 'envases',
                         'permiso'        => 'almacen.envases.ver',
                         'cargos_defecto' => ['ADMIN', 'ALMACEN', 'PRODUCCION', 'VENTAS'],
-                    ],
-                    [
-                        'etiqueta'       => 'Reportes',
-                        'ruta'           => '/almacen/reportes',
-                        'icono'          => 'reportes',
-                        'permiso'        => 'almacen.reportes.ver',
-                        'cargos_defecto' => ['ADMIN', 'ALMACEN', 'VENTAS'],
                     ],
                 ],
             ],

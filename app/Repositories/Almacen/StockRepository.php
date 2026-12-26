@@ -168,49 +168,80 @@ class StockRepository extends BaseRepository
 
         if (empty($almacenesPermitidosIds)) {
             return [
-                'items' => [],
-                'meta'  => $this->construirMetaPaginacion(1, $pag['per_page'], 0),
+                'items'   => [],
+                'meta'    => $this->construirMetaPaginacion(1, $pag['per_page'], 0),
+                'resumen' => [
+                    'registros'       => 0,
+                    'con_stock'       => 0,
+                    'alerta_minimo'   => 0,
+                    'agotados'        => 0,
+                    'valor_total'     => 0.0,
+                    'peso_total_kg'   => 0.0,
+                    'toneladas_total' => 0.0,
+                ],
             ];
         }
 
-        [$whereSql, $params] = $this->construirWhere($empresaId, $almacenesPermitidosIds, $filtros);
+        // Separar filtro 'nivel' para evaluarlo sobre el stock TOTAL consolidado por ítem (evita falsas alertas)
+        $nivelFiltro = strtoupper(trim((string) ($filtros['nivel'] ?? '')));
+        $filtrosBase = $filtros;
+        if (in_array($nivelFiltro, ['AGOTADO', 'MINIMO', 'ALERTA', 'SALUDABLE', 'SIN_UMBRAL'], true)) {
+            $filtrosBase['nivel'] = '';
+        }
 
-        $stmtTotal = $this->pdo->prepare(
-            "SELECT COUNT(DISTINCT sa.item_id)
-             FROM stock_almacen sa
-             INNER JOIN items i ON i.id = sa.item_id
-             INNER JOIN almacenes a ON a.id = sa.almacen_id
-             INNER JOIN sucursales s ON s.id = a.sucursal_id
-             WHERE {$whereSql}"
-        );
+        [$whereSql, $params] = $this->construirWhere($empresaId, $almacenesPermitidosIds, $filtrosBase);
+
+        $havingSql = match ($nivelFiltro) {
+            'AGOTADO'    => 'HAVING i.stock_minimo > 0 AND SUM(sa.stock_actual) <= 0',
+            'MINIMO'     => 'HAVING SUM(sa.stock_actual) > 0 AND i.stock_minimo > 0 AND SUM(sa.stock_actual) <= i.stock_minimo',
+            'ALERTA'     => 'HAVING i.stock_minimo > 0 AND SUM(sa.stock_actual) <= i.stock_minimo',
+            'SALUDABLE'  => 'HAVING SUM(sa.stock_actual) > 0 AND i.stock_minimo > 0 AND SUM(sa.stock_actual) > i.stock_minimo',
+            'SIN_UMBRAL' => 'HAVING i.stock_minimo <= 0',
+            default      => '',
+        };
+
+        $baseGroupSql = "SELECT
+                            i.id AS item_id,
+                            i.sku,
+                            i.nombre AS item_nombre,
+                            i.tipo_item,
+                            i.stock_minimo AS item_stock_minimo,
+                            i.stock_maximo AS item_stock_maximo,
+                            i.controla_lote,
+                            i.es_envase_retornable,
+                            i.peso_unitario_kg,
+                            u.codigo AS unidad_codigo,
+                            u.abreviatura AS unidad_abrev,
+                            SUM(sa.stock_actual) AS stock_total,
+                            SUM(sa.valor_total) AS valor_total,
+                            COALESCE(SUM(CASE WHEN i.peso_unitario_kg IS NOT NULL THEN sa.stock_actual * i.peso_unitario_kg ELSE 0 END), 0) AS peso_total_kg,
+                            COUNT(DISTINCT sa.almacen_id) AS almacenes_count,
+                            MAX(sa.ultimo_movimiento_at) AS ultimo_movimiento_at
+                        FROM stock_almacen sa
+                        INNER JOIN items i ON i.id = sa.item_id
+                        INNER JOIN unidades_medida u ON u.id = i.unidad_base_id
+                        INNER JOIN almacenes a ON a.id = sa.almacen_id
+                        INNER JOIN sucursales s ON s.id = a.sucursal_id
+                        WHERE {$whereSql}
+                        GROUP BY i.id, i.sku, i.nombre, i.tipo_item, i.stock_minimo, i.stock_maximo, i.controla_lote, i.es_envase_retornable, i.peso_unitario_kg, u.codigo, u.abreviatura
+                        {$havingSql}";
+
+        $stmtTotal = $this->pdo->prepare("SELECT COUNT(*) FROM ({$baseGroupSql}) AS cons_cnt");
         $stmtTotal->execute($params);
         $total = (int) $stmtTotal->fetchColumn();
 
         $meta = $this->construirMetaPaginacion($pag['page'], $pag['per_page'], $total);
         $offset = ($meta['page'] - 1) * $meta['per_page'];
 
-        $sql = "SELECT
-                    i.id AS item_id,
-                    i.sku,
-                    i.nombre AS item_nombre,
-                    i.tipo_item,
-                    i.stock_minimo AS item_stock_minimo,
-                    i.peso_unitario_kg,
-                    u.codigo AS unidad_codigo,
-                    u.abreviatura AS unidad_abrev,
-                    SUM(sa.stock_actual) AS stock_total,
-                    SUM(sa.valor_total) AS valor_total,
-                    COALESCE(SUM(CASE WHEN i.peso_unitario_kg IS NOT NULL THEN sa.stock_actual * i.peso_unitario_kg ELSE 0 END), 0) AS peso_total_kg,
-                    COUNT(DISTINCT sa.almacen_id) AS almacenes_count,
-                    MAX(sa.ultimo_movimiento_at) AS ultimo_movimiento_at
-                FROM stock_almacen sa
-                INNER JOIN items i ON i.id = sa.item_id
-                INNER JOIN unidades_medida u ON u.id = i.unidad_base_id
-                INNER JOIN almacenes a ON a.id = sa.almacen_id
-                INNER JOIN sucursales s ON s.id = a.sucursal_id
-                WHERE {$whereSql}
-                GROUP BY i.id, i.sku, i.nombre, i.tipo_item, i.stock_minimo, i.peso_unitario_kg, u.codigo, u.abreviatura
-                ORDER BY i.sku ASC
+        $sql = "SELECT *
+                FROM ({$baseGroupSql}) AS cons_ord
+                ORDER BY
+                    CASE
+                        WHEN item_stock_minimo > 0 AND stock_total <= 0 THEN 0
+                        WHEN item_stock_minimo > 0 AND stock_total <= item_stock_minimo THEN 1
+                        ELSE 2
+                    END ASC,
+                    sku ASC
                 LIMIT :limit OFFSET :offset";
 
         $stmt = $this->pdo->prepare($sql);
@@ -222,12 +253,40 @@ class StockRepository extends BaseRepository
         $stmt->execute();
 
         $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        // KPIs consolidados por ítem único (consistentes con los almacenes permitidos y filtros activos)
+        $stmtRes = $this->pdo->prepare(
+            "SELECT
+                COUNT(*) AS items_unicos,
+                COALESCE(SUM(almacenes_count), 0) AS registros_ubicaciones,
+                SUM(CASE WHEN stock_total > 0 THEN 1 ELSE 0 END) AS con_stock,
+                SUM(CASE WHEN stock_total > 0 AND item_stock_minimo > 0 AND stock_total <= item_stock_minimo THEN 1 ELSE 0 END) AS alerta_minimo,
+                SUM(CASE WHEN stock_total <= 0 AND item_stock_minimo > 0 THEN 1 ELSE 0 END) AS agotados,
+                COALESCE(SUM(valor_total), 0) AS valor_total,
+                COALESCE(SUM(peso_total_kg), 0) AS peso_total_kg
+             FROM ({$baseGroupSql}) AS cons_res"
+        );
+        $stmtRes->execute($params);
+        $r = $stmtRes->fetch(PDO::FETCH_ASSOC) ?: [];
+        $pesoTotalKg = round((float) ($r['peso_total_kg'] ?? 0), 4);
+
+        $resumen = [
+            'registros'       => (int) ($r['registros_ubicaciones'] ?? 0),
+            'items_unicos'    => (int) ($r['items_unicos'] ?? 0),
+            'con_stock'       => (int) ($r['con_stock'] ?? 0),
+            'alerta_minimo'   => (int) ($r['alerta_minimo'] ?? 0),
+            'agotados'        => (int) ($r['agotados'] ?? 0),
+            'valor_total'     => (float) ($r['valor_total'] ?? 0),
+            'peso_total_kg'   => $pesoTotalKg,
+            'toneladas_total' => round($pesoTotalKg / 1000, 4),
+        ];
+
         if (empty($items)) {
-            return ['items' => [], 'meta' => $meta];
+            return ['items' => [], 'meta' => $meta, 'resumen' => $resumen];
         }
 
         // Batch query para desglose exacto por almacén (evita N+1)
-        $itemIds = array_map(static fn (array $r): int => (int) $r['item_id'], $items);
+        $itemIds = array_map(static fn (array $rItem): int => (int) $rItem['item_id'], $items);
         [$itemInSql, $itemParams] = $this->construirInAlmacenes($itemIds, 'ci_');
         [$almInSql, $almParams] = $this->construirInAlmacenes($almacenesPermitidosIds, 'ca_');
 
@@ -251,11 +310,16 @@ class StockRepository extends BaseRepository
                 sa.almacen_id,
                 a.codigo AS almacen_codigo,
                 a.nombre AS almacen_nombre,
+                s.nombre AS sucursal_nombre,
                 sa.stock_actual,
                 sa.costo_promedio,
-                sa.valor_total
+                sa.valor_total,
+                sa.ultimo_movimiento_at,
+                COALESCE(CASE WHEN i.peso_unitario_kg IS NOT NULL THEN sa.stock_actual * i.peso_unitario_kg ELSE 0 END, 0) AS peso_total_kg
              FROM stock_almacen sa
+             INNER JOIN items i ON i.id = sa.item_id
              INNER JOIN almacenes a ON a.id = sa.almacen_id
+             INNER JOIN sucursales s ON s.id = a.sucursal_id
              WHERE %s
              ORDER BY a.codigo ASC',
             implode(' AND ', $desgloseWhere)
@@ -275,8 +339,9 @@ class StockRepository extends BaseRepository
         unset($it);
 
         return [
-            'items' => $items,
-            'meta'  => $meta,
+            'items'   => $items,
+            'meta'    => $meta,
+            'resumen' => $resumen,
         ];
     }
 
@@ -360,6 +425,42 @@ class StockRepository extends BaseRepository
             'stock_actual'   => (float) $row['stock_actual'],
             'costo_promedio' => (float) $row['costo_promedio'],
         ];
+    }
+
+    /**
+     * Obtiene un mapa [item_id => [almacen_id => stock_actual]] en una sola consulta (sin N+1).
+     *
+     * @param array<int, int> $itemIds
+     * @param array<int, int> $almacenIds
+     * @return array<int, array<int, float>>
+     */
+    public function obtenerMapaStockPorAlmacenes(int $empresaId, array $itemIds, array $almacenIds): array
+    {
+        $itemIds = array_values(array_unique(array_filter(array_map('intval', $itemIds), static fn (int $v): bool => $v > 0)));
+        $almacenIds = array_values(array_unique(array_filter(array_map('intval', $almacenIds), static fn (int $v): bool => $v > 0)));
+
+        if (empty($itemIds) || empty($almacenIds)) {
+            return [];
+        }
+
+        [$itemIn, $itemParams] = $this->construirInAlmacenes($itemIds, 'stk_i_');
+        [$almIn, $almParams] = $this->construirInAlmacenes($almacenIds, 'stk_a_');
+
+        $sql = "SELECT item_id, almacen_id, stock_actual
+                FROM stock_almacen
+                WHERE empresa_id = :empresa_id
+                  AND item_id IN ({$itemIn})
+                  AND almacen_id IN ({$almIn})";
+
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute(array_merge(['empresa_id' => $empresaId], $itemParams, $almParams));
+
+        $mapa = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $mapa[(int) $row['item_id']][(int) $row['almacen_id']] = (float) $row['stock_actual'];
+        }
+
+        return $mapa;
     }
 
     /**

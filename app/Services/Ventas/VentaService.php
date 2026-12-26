@@ -6,6 +6,7 @@ namespace App\Services\Ventas;
 
 use App\Core\Database;
 use App\Repositories\Almacen\ItemRepository;
+use App\Repositories\Almacen\StockRepository;
 use App\Repositories\Configuracion\AlmacenRepository;
 use App\Repositories\Configuracion\SucursalRepository;
 use App\Repositories\Terceros\TerceroRepository;
@@ -112,6 +113,7 @@ class VentaService
                 'tipo_etiqueta'        => self::TIPO_COMPROBANTE_META[$tipo] ?? $tipo,
                 'comprobante_texto'    => $serieNum !== '' ? $serieNum : '—',
                 'fecha_emision'        => (string) $row['fecha_emision'],
+                'fecha_despacho'       => !empty($row['fecha_despacho']) ? (string) $row['fecha_despacho'] : null,
                 'fecha_vencimiento'    => $row['fecha_vencimiento'] !== null ? (string) $row['fecha_vencimiento'] : null,
                 'condicion_pago'       => (string) $row['condicion_pago'],
                 'estado_pago'          => (string) ($row['estado_pago'] ?? 'PENDIENTE'),
@@ -129,7 +131,10 @@ class VentaService
                 'cliente_documento'    => trim((string) ($row['cliente_tipo_doc'] ?? '') . ' ' . (string) ($row['cliente_documento'] ?? '')),
                 'almacen_codigo'       => (string) ($row['almacen_codigo'] ?? ''),
                 'almacen_nombre'       => (string) ($row['almacen_nombre'] ?? ''),
+                'almacenes_count'      => (int) ($row['almacenes_count'] ?? (!empty($row['almacen_codigo']) ? 1 : 0)),
                 'kardex_codigo'        => (string) ($row['kardex_codigo'] ?? ''),
+                'kardex_codigos'       => (string) ($row['kardex_codigos'] ?? $row['kardex_codigo'] ?? ''),
+                'kardex_count'         => (int) ($row['kardex_count'] ?? (!empty($row['kardex_codigo']) ? 1 : 0)),
                 'total_items'          => (int) ($row['total_items'] ?? 0),
                 'adjuntos_count'       => (int) ($row['adjuntos_count'] ?? 0),
                 'subtotal_neto'        => (float) $row['subtotal_neto'],
@@ -172,6 +177,32 @@ class VentaService
         }
 
         $detalles = $this->repository->listarDetalles($ventaId, $empresaId);
+        $docsKardex = $this->kardexService->listarDocumentosPorReferencia($empresaId, 'VENTA', $ventaId, null, false);
+        $kardexCodigosList = array_values(array_filter(array_map(
+            static fn (array $kd): string => (string) ($kd['codigo_documento'] ?? ''),
+            $docsKardex
+        )));
+        $kardexCodigosTxt = !empty($kardexCodigosList)
+            ? implode(', ', $kardexCodigosList)
+            : (string) ($row['kardex_codigo'] ?? '');
+
+        $almacenIdsSet = [];
+        foreach ($detalles as $dTmp) {
+            $aid = $dTmp['almacen_id'] !== null
+                ? (int) $dTmp['almacen_id']
+                : ($row['almacen_origen_id'] !== null ? (int) $row['almacen_origen_id'] : 0);
+            if ($aid > 0) {
+                $almacenIdsSet[$aid] = true;
+            }
+        }
+        $almacenesCount = count($almacenIdsSet) > 0
+            ? count($almacenIdsSet)
+            : ($row['almacen_origen_id'] !== null ? 1 : 0);
+
+        $headerAlmId = $row['almacen_origen_id'] !== null ? (int) $row['almacen_origen_id'] : null;
+        $headerAlmCod = (string) ($row['almacen_codigo'] ?? '');
+        $headerAlmNom = (string) ($row['almacen_nombre'] ?? '');
+
         $prospectoDatos = null;
         if (!empty($row['prospecto_datos_json'])) {
             $decodedP = json_decode((string) $row['prospecto_datos_json'], true);
@@ -207,6 +238,7 @@ class VentaService
                     'serie_comprobante'    => (string) ($row['serie_comprobante'] ?? ''),
                     'numero_comprobante'   => (string) ($row['numero_comprobante'] ?? ''),
                     'fecha_emision'        => (string) $row['fecha_emision'],
+                    'fecha_despacho'       => !empty($row['fecha_despacho']) ? (string) $row['fecha_despacho'] : null,
                     'fecha_vencimiento'    => $row['fecha_vencimiento'] !== null ? (string) $row['fecha_vencimiento'] : '',
                     'condicion_pago'       => (string) $row['condicion_pago'],
                     'estado_pago'          => (string) ($row['estado_pago'] ?? 'PENDIENTE'),
@@ -222,6 +254,8 @@ class VentaService
                     'peso_total_kg'        => (float) ($row['peso_total_kg'] ?? 0),
                     'kardex_documento_id'  => $row['kardex_documento_id'] !== null ? (int) $row['kardex_documento_id'] : null,
                     'kardex_codigo'        => (string) ($row['kardex_codigo'] ?? ''),
+                    'kardex_codigos'       => $kardexCodigosTxt,
+                    'almacenes_count'      => $almacenesCount,
                     'observaciones'        => (string) ($row['observaciones'] ?? ''),
                     'origen'               => (string) $row['origen'],
                     'estado'               => (string) $row['estado'],
@@ -237,6 +271,9 @@ class VentaService
                 ],
                 'detalles' => array_map(static fn (array $d): array => [
                     'id'                          => (int) $d['id'],
+                    'almacen_id'                  => $d['almacen_id'] !== null ? (int) $d['almacen_id'] : $headerAlmId,
+                    'almacen_codigo'              => $d['almacen_id'] !== null ? (string) ($d['almacen_codigo'] ?? '') : $headerAlmCod,
+                    'almacen_nombre'              => $d['almacen_id'] !== null ? (string) ($d['almacen_nombre'] ?? '') : $headerAlmNom,
                     'item_id'                     => (int) $d['item_id'],
                     'sku'                         => (string) $d['sku'],
                     'item_nombre'                 => (string) $d['item_nombre'],
@@ -490,6 +527,126 @@ class VentaService
     }
 
     /**
+     * Devuelve el contexto de disponibilidad de stock por almacén y la preselección inteligente
+     * para abrir el modal de Confirmar Venta.
+     *
+     * @return array{ok: bool, message: string, data: array<string, mixed>}
+     */
+    public function obtenerContextoConfirmacion(int $empresaId, int $usuarioId, int $ventaId): array
+    {
+        $venta = $this->repository->buscarPorId($ventaId, $empresaId);
+        if ($venta === null) {
+            return ['ok' => false, 'message' => 'La venta solicitada no existe.', 'data' => []];
+        }
+        if (!in_array((string) $venta['estado'], ['BORRADOR', 'PROFORMA'], true)) {
+            return ['ok' => false, 'message' => 'Solo se pueden confirmar ventas en estado BORRADOR o PROFORMA.', 'data' => []];
+        }
+
+        $detalles = $this->repository->listarDetalles($ventaId, $empresaId);
+        if (empty($detalles)) {
+            return ['ok' => false, 'message' => 'La venta no tiene líneas de detalle para confirmar.', 'data' => []];
+        }
+
+        $permitidos = $this->obtenerAlmacenesPermitidos($usuarioId, $empresaId);
+        $almacenesIds = array_map(static fn (array $a): int => (int) $a['id'], $permitidos);
+        $itemIds = array_map(static fn (array $d): int => (int) $d['item_id'], $detalles);
+
+        $stockRepo = new StockRepository($this->pdo);
+        $mapaStock = $stockRepo->obtenerMapaStockPorAlmacenes($empresaId, $itemIds, $almacenesIds);
+
+        $fechaEmision = (string) $venta['fecha_emision'];
+        $hoy = date('Y-m-d');
+        $fechaDespachoSugerida = $hoy >= $fechaEmision ? $hoy : $fechaEmision;
+
+        $lineas = [];
+        foreach ($detalles as $d) {
+            $itemId = (int) $d['item_id'];
+            $cant = (float) $d['cantidad'];
+            $cantBonif = (float) ($d['cantidad_bonificada'] ?? 0);
+            $factor = max(0.0001, (float) $d['factor_conversion']);
+            $cantFisicaTotal = round($cant + $cantBonif, 4);
+            $cantBaseTotal = round($cantFisicaTotal * $factor, 4);
+            $requiereAlmacen = ((bool) $d['controla_stock']) || ((bool) ($d['es_envase_retornable'] ?? false));
+
+            $stocksPorAlmacen = [];
+            $almacenesConStock = [];
+            $almacenesStockPositivo = [];
+
+            foreach ($permitidos as $alm) {
+                $almId = (int) $alm['id'];
+                $stockBase = (float) ($mapaStock[$itemId][$almId] ?? 0.0);
+                $stockEnUnidad = round($stockBase / $factor, 4);
+                $suficiente = !$requiereAlmacen || ($stockBase + 0.00001 >= $cantBaseTotal);
+                $stocksPorAlmacen[$almId] = [
+                    'stock_base'      => $stockBase,
+                    'stock_en_unidad' => $stockEnUnidad,
+                    'suficiente'      => $suficiente,
+                ];
+                if ($requiereAlmacen && $stockBase > 0.00001) {
+                    $almacenesStockPositivo[] = $almId;
+                }
+                if ($requiereAlmacen && $stockBase + 0.00001 >= $cantBaseTotal) {
+                    $almacenesConStock[] = $almId;
+                }
+            }
+
+            // Preselección inteligente:
+            // Si un ítem solo tiene stock suficiente en un único almacén, preseleccionarlo automáticamente.
+            $almacenSugeridoId = null;
+            if ($requiereAlmacen && count($almacenesConStock) === 1) {
+                $almacenSugeridoId = $almacenesConStock[0];
+            }
+
+            $lineas[] = [
+                'detalle_id'            => (int) $d['id'],
+                'item_id'               => $itemId,
+                'sku'                   => (string) $d['sku'],
+                'item_nombre'           => (string) $d['item_nombre'],
+                'unidad_abrev'          => (string) $d['unidad_abrev'],
+                'unidad_base_abrev'     => (string) $d['unidad_base_abrev'],
+                'factor_conversion'     => $factor,
+                'cantidad'              => $cant,
+                'cantidad_bonificada'   => $cantBonif,
+                'cantidad_fisica_total' => $cantFisicaTotal,
+                'cantidad_base'         => $cantBaseTotal,
+                'controla_stock'        => (bool) $d['controla_stock'],
+                'es_envase_retornable'  => (bool) ($d['es_envase_retornable'] ?? false),
+                'requiere_almacen'      => $requiereAlmacen,
+                'almacen_sugerido_id'   => $almacenSugeridoId,
+                'almacenes_suficientes' => count($almacenesConStock),
+                'almacenes_con_stock'   => count($almacenesStockPositivo),
+                'stocks'                => $stocksPorAlmacen,
+            ];
+        }
+
+        return [
+            'ok'      => true,
+            'message' => 'Contexto de confirmación obtenido.',
+            'data'    => [
+                'venta' => [
+                    'id'                      => (int) $venta['id'],
+                    'codigo_venta'            => (string) $venta['codigo_venta'],
+                    'estado'                  => (string) $venta['estado'],
+                    'fecha_emision'           => $fechaEmision,
+                    'fecha_despacho_sugerida' => $fechaDespachoSugerida,
+                    'almacen_origen_id'       => $venta['almacen_origen_id'] !== null ? (int) $venta['almacen_origen_id'] : null,
+                    'tercero_id'              => $venta['tercero_id'] !== null ? (int) $venta['tercero_id'] : null,
+                    'cliente_nombre'          => (string) ($venta['cliente_nombre'] ?? ''),
+                    'moneda'                  => (string) ($venta['moneda'] ?? 'PEN'),
+                    'total'                   => (float) $venta['total'],
+                ],
+                'almacenes' => array_map(static fn (array $a): array => [
+                    'id'     => (int) $a['id'],
+                    'codigo' => (string) ($a['codigo'] ?? ''),
+                    'nombre' => (string) ($a['nombre'] ?? ''),
+                ], $permitidos),
+                'lineas' => $lineas,
+            ],
+        ];
+    }
+
+    /**
+     * @param array<int, int> $lineasAlmacen Mapa [venta_detalle_id => almacen_id]
      * @return array{ok: bool, message: string, data: array<string, mixed>}
      */
     public function confirmar(
@@ -498,7 +655,9 @@ class VentaService
         int $ventaId,
         ?int $almacenOrigenId = null,
         ?int $terceroIdOverride = null,
-        string $modoPrecio = 'MANTENER'
+        string $modoPrecio = 'MANTENER',
+        ?string $fechaDespacho = null,
+        array $lineasAlmacen = []
     ): array {
         $venta = $this->repository->buscarPorId($ventaId, $empresaId);
         if ($venta === null) {
@@ -507,6 +666,26 @@ class VentaService
         $estadoActual = (string) $venta['estado'];
         if (!in_array($estadoActual, ['BORRADOR', 'PROFORMA'], true)) {
             return ['ok' => false, 'message' => 'Solo se pueden confirmar ventas en estado BORRADOR.', 'data' => []];
+        }
+
+        $fechaEmision = (string) $venta['fecha_emision'];
+        $fechaDespachoEfectiva = $fechaDespacho !== null && trim($fechaDespacho) !== ''
+            ? trim($fechaDespacho)
+            : max(date('Y-m-d'), $fechaEmision);
+
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $fechaDespachoEfectiva)) {
+            return ['ok' => false, 'message' => 'La fecha de despacho no tiene un formato válido (YYYY-MM-DD).', 'data' => []];
+        }
+        if ($fechaDespachoEfectiva < $fechaEmision) {
+            return [
+                'ok'      => false,
+                'message' => sprintf(
+                    'La fecha de despacho (%s) no puede ser anterior a la fecha de emisión (%s).',
+                    date('d/m/Y', strtotime($fechaDespachoEfectiva)),
+                    date('d/m/Y', strtotime($fechaEmision))
+                ),
+                'data'    => [],
+            ];
         }
 
         $terceroEfectivoId = $venta['tercero_id'] !== null ? (int) $venta['tercero_id'] : null;
@@ -589,58 +768,157 @@ class VentaService
             $venta = $this->repository->buscarPorId($ventaId, $empresaId) ?? $venta;
         }
 
-        $lineasKardex = [];
-        $lineasEnvases = [];
-        foreach ($detalles as $d) {
-            $cantTotalFisica = round((float) $d['cantidad'] + (float) ($d['cantidad_bonificada'] ?? 0), 4);
-            $cantBaseTotal = round($cantTotalFisica * (float) $d['factor_conversion'], 4);
-
-            if ((bool) $d['controla_stock']) {
-                $lineasKardex[] = [
-                    'item_id'        => (int) $d['item_id'],
-                    'unidad_id'      => (int) $d['unidad_id'],
-                    'item_unidad_id' => $d['item_unidad_id'] !== null ? (int) $d['item_unidad_id'] : null,
-                    'cantidad'       => $cantTotalFisica,
-                    'costo_unitario' => (float) $d['precio_unitario_base'],
-                    'lote_codigo'    => $d['lote_codigo'] !== null && $d['lote_codigo'] !== '' ? (string) $d['lote_codigo'] : null,
-                ];
-            }
-
-            if ((bool) ($d['es_envase_retornable'] ?? false) && $cantBaseTotal > 0) {
-                $lineasEnvases[] = [
-                    'item_id'  => (int) $d['item_id'],
-                    'cantidad' => $cantBaseTotal,
-                ];
-            }
+        $permitidos = $this->obtenerAlmacenesPermitidos($usuarioId, $empresaId);
+        $almMap = [];
+        foreach ($permitidos as $a) {
+            $almMap[(int) $a['id']] = $a;
         }
 
-        $almEfectivoId = $venta['almacen_origen_id'] !== null ? (int) $venta['almacen_origen_id'] : null;
-        if ($almacenOrigenId !== null && $almacenOrigenId > 0) {
-            $permitidos = $this->obtenerAlmacenesPermitidos($usuarioId, $empresaId);
-            $almMap = [];
-            foreach ($permitidos as $a) {
-                $almMap[(int) $a['id']] = $a;
-            }
-            if (!isset($almMap[$almacenOrigenId])) {
-                return [
-                    'ok'      => false,
-                    'message' => 'No tienes autorización operativa sobre el almacén origen seleccionado.',
-                    'data'    => [],
-                ];
-            }
-            $almEfectivoId = $almacenOrigenId;
-        }
-
-        if ((!empty($lineasKardex) || !empty($lineasEnvases)) && $almEfectivoId === null) {
+        if ($almacenOrigenId !== null && $almacenOrigenId > 0 && !isset($almMap[$almacenOrigenId])) {
             return [
                 'ok'      => false,
-                'message' => 'Selecciona un almacén origen para confirmar la salida de ítems inventariables o envases retornables.',
-                'data'    => ['requiere_almacen' => true],
+                'message' => 'No tienes autorización operativa sobre el almacén origen seleccionado.',
+                'data'    => [],
             ];
         }
 
-        $kardexDocId = null;
-        $kardexCodigo = '';
+        $almHeaderFallback = ($almacenOrigenId !== null && $almacenOrigenId > 0)
+            ? $almacenOrigenId
+            : ($venta['almacen_origen_id'] !== null ? (int) $venta['almacen_origen_id'] : null);
+
+        // Normalizar asignaciones de almacén (soporta formato dividido [{detalle_id, almacen_id, cantidad}] y mapa legacy [detId => almId])
+        $asignacionesPorDetalle = [];
+        foreach ($lineasAlmacen as $k => $v) {
+            if (is_array($v)) {
+                $dId = (int) ($v['detalle_id'] ?? 0);
+                $aId = (int) ($v['almacen_id'] ?? 0);
+                $cRaw = $v['cantidad'] ?? null;
+                $cVal = ($cRaw !== null && $cRaw !== '' && is_numeric($cRaw)) ? round((float) $cRaw, 4) : null;
+            } else {
+                $dId = (int) $k;
+                $aId = (int) $v;
+                $cVal = null;
+            }
+            if ($dId > 0 && $aId > 0) {
+                $asignacionesPorDetalle[$dId][] = ['almacen_id' => $aId, 'cantidad' => $cVal];
+            }
+        }
+
+        $gruposKardex = [];
+        $gruposEnvases = [];
+        $almacenPorDetalle = [];
+        $almacenesUsados = [];
+
+        foreach ($detalles as $d) {
+            $detalleId = (int) $d['id'];
+            $cantTotalFisica = round((float) $d['cantidad'] + (float) ($d['cantidad_bonificada'] ?? 0), 4);
+            $factor = (float) $d['factor_conversion'];
+            $controlaStock = (bool) $d['controla_stock'];
+            $esEnvase = (bool) ($d['es_envase_retornable'] ?? false) && $cantTotalFisica > 0;
+
+            if (!$controlaStock && !$esEnvase) {
+                $almacenPorDetalle[$detalleId] = null;
+                continue;
+            }
+
+            $asigs = $asignacionesPorDetalle[$detalleId] ?? [];
+            if (empty($asigs)) {
+                if ($almHeaderFallback === null || $almHeaderFallback <= 0) {
+                    return [
+                        'ok'      => false,
+                        'message' => sprintf('Selecciona un almacén de salida para el ítem %s.', (string) $d['item_nombre']),
+                        'data'    => ['requiere_almacen' => true],
+                    ];
+                }
+                $asigs = [['almacen_id' => $almHeaderFallback, 'cantidad' => $cantTotalFisica]];
+            }
+
+            // Resolver cantidades exactas, impedir almacenes duplicados y validar suma == cantidad física total
+            $vistosAlm = [];
+            $sumaAsignada = 0.0;
+            $splitsNormalizados = [];
+            foreach ($asigs as $asig) {
+                $almLineaId = (int) $asig['almacen_id'];
+                if (!isset($almMap[$almLineaId])) {
+                    return [
+                        'ok'      => false,
+                        'message' => sprintf('No tienes autorización operativa sobre el almacén seleccionado para %s.', (string) $d['item_nombre']),
+                        'data'    => [],
+                    ];
+                }
+                if (isset($vistosAlm[$almLineaId])) {
+                    return [
+                        'ok'      => false,
+                        'message' => sprintf('No puedes seleccionar el mismo almacén dos veces para el ítem %s.', (string) $d['item_nombre']),
+                        'data'    => [],
+                    ];
+                }
+                $vistosAlm[$almLineaId] = true;
+
+                $cantAsig = $asig['cantidad'] !== null
+                    ? round((float) $asig['cantidad'], 4)
+                    : (count($asigs) === 1 ? $cantTotalFisica : 0.0);
+
+                if ($cantAsig <= 0) {
+                    return [
+                        'ok'      => false,
+                        'message' => sprintf('La cantidad asignada en cada almacén para %s debe ser mayor a 0.', (string) $d['item_nombre']),
+                        'data'    => [],
+                    ];
+                }
+
+                $sumaAsignada = round($sumaAsignada + $cantAsig, 4);
+                $splitsNormalizados[] = [
+                    'almacen_id' => $almLineaId,
+                    'cantidad'   => $cantAsig,
+                    'cant_base'  => round($cantAsig * $factor, 4),
+                ];
+            }
+
+            if (abs($sumaAsignada - $cantTotalFisica) > 0.0001) {
+                return [
+                    'ok'      => false,
+                    'message' => sprintf(
+                        'La suma asignada (%s) para %s no coincide con la cantidad física total requerida (%s).',
+                        rtrim(rtrim(number_format($sumaAsignada, 4, '.', ''), '0'), '.'),
+                        (string) $d['item_nombre'],
+                        rtrim(rtrim(number_format($cantTotalFisica, 4, '.', ''), '0'), '.')
+                    ),
+                    'data'    => [],
+                ];
+            }
+
+            $almacenPorDetalle[$detalleId] = $splitsNormalizados[0]['almacen_id'];
+            foreach ($splitsNormalizados as $sp) {
+                $almLineaId = $sp['almacen_id'];
+                $almacenesUsados[$almLineaId] = true;
+
+                if ($controlaStock) {
+                    $gruposKardex[$almLineaId][] = [
+                        'item_id'        => (int) $d['item_id'],
+                        'unidad_id'      => (int) $d['unidad_id'],
+                        'item_unidad_id' => $d['item_unidad_id'] !== null ? (int) $d['item_unidad_id'] : null,
+                        'cantidad'       => $sp['cantidad'],
+                        'costo_unitario' => (float) $d['precio_unitario_base'],
+                        'lote_codigo'    => $d['lote_codigo'] !== null && $d['lote_codigo'] !== '' ? (string) $d['lote_codigo'] : null,
+                    ];
+                }
+
+                if ($esEnvase && $sp['cant_base'] > 0) {
+                    $gruposEnvases[$almLineaId][] = [
+                        'item_id'  => (int) $d['item_id'],
+                        'cantidad' => $sp['cant_base'],
+                    ];
+                }
+            }
+        }
+
+        $almacenesIdsUsados = array_keys($almacenesUsados);
+        $almPrincipalId = !empty($almacenesIdsUsados) ? (int) $almacenesIdsUsados[0] : $almHeaderFallback;
+
+        $kardexDocIdPrincipal = null;
+        $kardexCodigos = [];
+        $kardexDocsCreados = [];
 
         $this->pdo->beginTransaction();
         try {
@@ -653,66 +931,85 @@ class VentaService
                 $this->repository->vincularTercero($ventaId, $empresaId, $terceroEfectivoId, $usuarioId);
             }
 
-            if ($almEfectivoId !== null && (int) ($locked['almacen_origen_id'] ?? 0) !== $almEfectivoId) {
+            // Persistir almacén asignado por cada línea de detalle
+            foreach ($almacenPorDetalle as $detId => $almIdDet) {
+                $this->repository->actualizarAlmacenDetalle($detId, $ventaId, $empresaId, $almIdDet);
+            }
+
+            if ($almPrincipalId !== null && (int) ($locked['almacen_origen_id'] ?? 0) !== $almPrincipalId) {
                 $stmtUpdAlm = $this->pdo->prepare(
                     'UPDATE ventas SET almacen_origen_id = :almacen_id, updated_by = :updated_by WHERE id = :id AND empresa_id = :empresa_id'
                 );
                 $stmtUpdAlm->execute([
-                    'almacen_id' => $almEfectivoId,
+                    'almacen_id' => $almPrincipalId,
                     'updated_by' => $usuarioId,
                     'id'         => $ventaId,
                     'empresa_id' => $empresaId,
                 ]);
             }
 
-            if (!empty($lineasKardex)) {
+            if (!empty($gruposKardex)) {
                 $serieNum = trim(implode('-', array_filter([
                     (string) ($venta['serie_comprobante'] ?? ''),
                     (string) ($venta['numero_comprobante'] ?? ''),
                 ])));
                 $docRef = $serieNum !== '' ? $serieNum : (string) $venta['codigo_venta'];
-                $fechaMov = (string) $venta['fecha_emision'] . ' ' . date('H:i:s');
+                $fechaMov = $fechaDespachoEfectiva . ' ' . date('H:i:s');
 
-                $resKx = $this->kardexService->registrarMovimiento($empresaId, $usuarioId, [
-                    'tipo_operacion'       => 'SALIDA',
-                    'subtipo'              => 'VENTA',
-                    'fecha_movimiento'     => $fechaMov,
-                    'almacen_origen_id'    => (int) $almEfectivoId,
-                    'almacen_destino_id'   => null,
-                    'tercero_id'           => (int) $terceroEfectivoId,
-                    'documento_referencia' => $docRef,
-                    'referencia_tipo'      => 'VENTA',
-                    'referencia_id'        => $ventaId,
-                    'motivo'               => sprintf('Salida por Venta %s (%s)', (string) $venta['codigo_venta'], (string) $venta['cliente_nombre']),
-                    'observaciones'        => $venta['observaciones'],
-                    'origen'               => (string) ($venta['origen'] ?? 'MANUAL'),
-                    'lineas'               => $lineasKardex,
-                ]);
+                foreach ($gruposKardex as $almId => $lineasGrupo) {
+                    $almNombre = (string) ($almMap[$almId]['nombre'] ?? '');
+                    $resKx = $this->kardexService->registrarMovimiento($empresaId, $usuarioId, [
+                        'tipo_operacion'       => 'SALIDA',
+                        'subtipo'              => 'VENTA',
+                        'fecha_movimiento'     => $fechaMov,
+                        'almacen_origen_id'    => (int) $almId,
+                        'almacen_destino_id'   => null,
+                        'tercero_id'           => (int) $terceroEfectivoId,
+                        'documento_referencia' => $docRef,
+                        'referencia_tipo'      => 'VENTA',
+                        'referencia_id'        => $ventaId,
+                        'motivo'               => sprintf('Salida por Venta %s (%s)%s', (string) $venta['codigo_venta'], (string) $venta['cliente_nombre'], count($gruposKardex) > 1 && $almNombre !== '' ? ' — ' . $almNombre : ''),
+                        'observaciones'        => $venta['observaciones'],
+                        'origen'               => (string) ($venta['origen'] ?? 'MANUAL'),
+                        'lineas'               => $lineasGrupo,
+                    ]);
 
-                if (!$resKx['ok']) {
-                    throw new DomainException($resKx['message'] ?? 'No se pudo generar la salida en Kardex.');
-                }
+                    if (!$resKx['ok']) {
+                        throw new DomainException($resKx['message'] ?? 'No se pudo generar la salida en Kardex.');
+                    }
 
-                $kardexDocId = (int) $resKx['data']['id'];
-                $kardexCodigo = (string) $resKx['data']['codigo_documento'];
-            }
-
-            foreach ($lineasEnvases as $env) {
-                $resEnv = $this->envaseService->registrarEvento($empresaId, $usuarioId, [
-                    'tipo_evento'          => 'ENTREGA_TERCERO',
-                    'almacen_id'           => (int) $almEfectivoId,
-                    'item_id'              => $env['item_id'],
-                    'tercero_id'           => (int) $terceroEfectivoId,
-                    'cantidad'             => $env['cantidad'],
-                    'documento_referencia' => (string) $venta['codigo_venta'],
-                    'motivo'               => sprintf('Entrega por Venta %s (incluye bonificación)', (string) $venta['codigo_venta']),
-                ]);
-                if (!$resEnv['ok']) {
-                    throw new DomainException($resEnv['message'] ?? 'No se pudo registrar la entrega de envases retornables.');
+                    $docIdKx = (int) $resKx['data']['id'];
+                    $codKx = (string) $resKx['data']['codigo_documento'];
+                    $kardexDocsCreados[] = [
+                        'id'               => $docIdKx,
+                        'codigo_documento' => $codKx,
+                        'almacen_id'       => (int) $almId,
+                    ];
+                    $kardexCodigos[] = $codKx;
+                    if ($kardexDocIdPrincipal === null) {
+                        $kardexDocIdPrincipal = $docIdKx;
+                    }
                 }
             }
 
-            $this->repository->marcarConfirmada($ventaId, $empresaId, $kardexDocId, $usuarioId);
+            foreach ($gruposEnvases as $almId => $envLista) {
+                foreach ($envLista as $env) {
+                    $resEnv = $this->envaseService->registrarEvento($empresaId, $usuarioId, [
+                        'tipo_evento'          => 'ENTREGA_TERCERO',
+                        'almacen_id'           => (int) $almId,
+                        'item_id'              => $env['item_id'],
+                        'tercero_id'           => (int) $terceroEfectivoId,
+                        'cantidad'             => $env['cantidad'],
+                        'documento_referencia' => (string) $venta['codigo_venta'],
+                        'motivo'               => sprintf('Entrega por Venta %s (incluye bonificación)', (string) $venta['codigo_venta']),
+                    ]);
+                    if (!$resEnv['ok']) {
+                        throw new DomainException($resEnv['message'] ?? 'No se pudo registrar la entrega de envases retornables.');
+                    }
+                }
+            }
+
+            $this->repository->marcarConfirmada($ventaId, $empresaId, $kardexDocIdPrincipal, $usuarioId, $fechaDespachoEfectiva);
 
             $this->pdo->commit();
         } catch (DomainException $e) {
@@ -727,6 +1024,7 @@ class VentaService
             throw $e;
         }
 
+        $kardexCodigoTxt = implode(', ', $kardexCodigos);
         $accionAudit = $estadoActual === 'PROFORMA' ? 'CONVERTIR_PROFORMA' : 'CONFIRMAR_VENTA';
         $this->auditLogger->registrar(
             $accionAudit,
@@ -736,24 +1034,34 @@ class VentaService
             [
                 'estado'              => 'CONFIRMADO',
                 'codigo_venta'        => $venta['codigo_venta'],
-                'kardex_documento_id' => $kardexDocId,
-                'kardex_codigo'       => $kardexCodigo,
+                'fecha_despacho'      => $fechaDespachoEfectiva,
+                'almacenes_ids'       => $almacenesIdsUsados,
+                'kardex_documento_id' => $kardexDocIdPrincipal,
+                'kardex_codigo'       => $kardexCodigoTxt,
+                'kardex_documentos'   => $kardexDocsCreados,
                 'total_pen'           => (float) $venta['total_pen'],
             ],
             $usuarioId,
             $empresaId
         );
 
-        $msg = $kardexCodigo !== ''
-            ? sprintf('Venta %s confirmada. Salida generada en Kardex: %s.', (string) $venta['codigo_venta'], $kardexCodigo)
+        $msg = $kardexCodigoTxt !== ''
+            ? sprintf(
+                'Venta %s confirmada. %s: %s.',
+                (string) $venta['codigo_venta'],
+                count($kardexCodigos) > 1 ? 'Salidas generadas en Kardex' : 'Salida generada en Kardex',
+                $kardexCodigoTxt
+            )
             : sprintf('Venta %s (solo servicios) confirmada correctamente.', (string) $venta['codigo_venta']);
 
         return [
             'ok'      => true,
             'message' => $msg,
             'data'    => [
-                'id'            => $ventaId,
-                'kardex_codigo' => $kardexCodigo,
+                'id'                => $ventaId,
+                'fecha_despacho'    => $fechaDespachoEfectiva,
+                'kardex_codigo'     => $kardexCodigoTxt,
+                'kardex_documentos' => $kardexDocsCreados,
             ],
         ];
     }
@@ -784,46 +1092,92 @@ class VentaService
         }
 
         $detalles = $this->repository->listarDetalles($ventaId, $empresaId);
-        $kardexDocId = $venta['kardex_documento_id'] !== null ? (int) $venta['kardex_documento_id'] : null;
-        $contraCodigo = '';
+        $kardexDocIdHeader = $venta['kardex_documento_id'] !== null ? (int) $venta['kardex_documento_id'] : null;
+        $terceroEfectivoId = (int) $venta['tercero_id'];
+        $contraCodigos = [];
 
         $this->pdo->beginTransaction();
         try {
-            if ($kardexDocId !== null) {
+            // Anulación multi-almacén: obtener TODOS los documentos de Kardex confirmados asociados a esta venta
+            $docsKardex = $this->kardexService->listarDocumentosPorReferencia($empresaId, 'VENTA', $ventaId, 'CONFIRMADO', true);
+            $docIdsARevertir = array_map(static fn (array $kd): int => (int) $kd['id'], $docsKardex);
+            if ($kardexDocIdHeader !== null && !in_array($kardexDocIdHeader, $docIdsARevertir, true)) {
+                $docIdsARevertir[] = $kardexDocIdHeader;
+            }
+
+            // Mapear movimientos reales por ítem/almacén antes de anular para revertir envases retornables con exactitud en ventas divididas
+            $kardexMovsEnvases = [];
+            $kxRepo = new \App\Repositories\Almacen\KardexRepository($this->pdo);
+            foreach ($docIdsARevertir as $docIdKx) {
+                foreach ($kxRepo->listarLineasDocumento($docIdKx, $empresaId) as $movKx) {
+                    $itKx = (int) $movKx['item_id'];
+                    $alKx = (int) $movKx['almacen_id'];
+                    $kardexMovsEnvases[$itKx][$alKx] = round(($kardexMovsEnvases[$itKx][$alKx] ?? 0.0) + (float) $movKx['cantidad_base'], 4);
+                }
+
                 $resAnu = $this->kardexService->anularDocumento(
                     $empresaId,
                     $usuarioId,
-                    $kardexDocId,
+                    $docIdKx,
                     sprintf('Anulación de Venta %s: %s', (string) $venta['codigo_venta'], $motivo)
                 );
                 if (!$resAnu['ok']) {
                     throw new DomainException($resAnu['message'] ?? 'No se pudo revertir la salida en Kardex.');
                 }
-                $contraCodigo = (string) ($resAnu['data']['contra_codigo'] ?? '');
+                $codContra = (string) ($resAnu['data']['contra_codigo'] ?? '');
+                if ($codContra !== '') {
+                    $contraCodigos[] = $codContra;
+                }
             }
 
-            if ($venta['almacen_origen_id'] !== null) {
-                foreach ($detalles as $d) {
-                    if (!(bool) ($d['es_envase_retornable'] ?? false)) {
-                        continue;
+            foreach ($detalles as $d) {
+                if (!(bool) ($d['es_envase_retornable'] ?? false)) {
+                    continue;
+                }
+                $itemIdEnv = (int) $d['item_id'];
+                if (!empty($kardexMovsEnvases[$itemIdEnv])) {
+                    foreach ($kardexMovsEnvases[$itemIdEnv] as $almEnvaseId => $cantBaseRev) {
+                        if ($almEnvaseId <= 0 || $cantBaseRev <= 0) {
+                            continue;
+                        }
+                        $resEnv = $this->envaseService->registrarEvento($empresaId, $usuarioId, [
+                            'tipo_evento'          => 'DEVOLUCION_TERCERO',
+                            'almacen_id'           => $almEnvaseId,
+                            'item_id'              => $itemIdEnv,
+                            'tercero_id'           => $terceroEfectivoId,
+                            'cantidad'             => $cantBaseRev,
+                            'documento_referencia' => (string) $venta['codigo_venta'],
+                            'motivo'               => sprintf('Reversión por anulación de Venta %s: %s', (string) $venta['codigo_venta'], $motivo),
+                        ]);
+                        if (!$resEnv['ok']) {
+                            throw new DomainException($resEnv['message'] ?? 'No se pudo revertir el movimiento de envases retornables.');
+                        }
                     }
-                    $cantTotalFisica = round((float) $d['cantidad'] + (float) ($d['cantidad_bonificada'] ?? 0), 4);
-                    $cantBaseTotal = round($cantTotalFisica * (float) $d['factor_conversion'], 4);
-                    if ($cantBaseTotal <= 0) {
-                        continue;
-                    }
-                    $resEnv = $this->envaseService->registrarEvento($empresaId, $usuarioId, [
-                        'tipo_evento'          => 'DEVOLUCION_TERCERO',
-                        'almacen_id'           => (int) $venta['almacen_origen_id'],
-                        'item_id'              => (int) $d['item_id'],
-                        'tercero_id'           => (int) $terceroEfectivoId,
-                        'cantidad'             => $cantBaseTotal,
-                        'documento_referencia' => (string) $venta['codigo_venta'],
-                        'motivo'               => sprintf('Reversión por anulación de Venta %s: %s', (string) $venta['codigo_venta'], $motivo),
-                    ]);
-                    if (!$resEnv['ok']) {
-                        throw new DomainException($resEnv['message'] ?? 'No se pudo revertir el movimiento de envases retornables.');
-                    }
+                    continue;
+                }
+
+                $almEnvaseId = $d['almacen_id'] !== null
+                    ? (int) $d['almacen_id']
+                    : ($venta['almacen_origen_id'] !== null ? (int) $venta['almacen_origen_id'] : 0);
+                if ($almEnvaseId <= 0) {
+                    continue;
+                }
+                $cantTotalFisica = round((float) $d['cantidad'] + (float) ($d['cantidad_bonificada'] ?? 0), 4);
+                $cantBaseTotal = round($cantTotalFisica * (float) $d['factor_conversion'], 4);
+                if ($cantBaseTotal <= 0) {
+                    continue;
+                }
+                $resEnv = $this->envaseService->registrarEvento($empresaId, $usuarioId, [
+                    'tipo_evento'          => 'DEVOLUCION_TERCERO',
+                    'almacen_id'           => $almEnvaseId,
+                    'item_id'              => $itemIdEnv,
+                    'tercero_id'           => $terceroEfectivoId,
+                    'cantidad'             => $cantBaseTotal,
+                    'documento_referencia' => (string) $venta['codigo_venta'],
+                    'motivo'               => sprintf('Reversión por anulación de Venta %s: %s', (string) $venta['codigo_venta'], $motivo),
+                ]);
+                if (!$resEnv['ok']) {
+                    throw new DomainException($resEnv['message'] ?? 'No se pudo revertir el movimiento de envases retornables.');
                 }
             }
 
@@ -841,12 +1195,18 @@ class VentaService
             throw $e;
         }
 
+        $contraCodigo = implode(', ', $contraCodigos);
         $this->auditLogger->registrar(
             'ANULAR_VENTA',
             'ventas',
             $ventaId,
             ['estado' => 'CONFIRMADO', 'codigo_venta' => $venta['codigo_venta']],
-            ['estado' => 'ANULADO', 'motivo_anulacion' => $motivo, 'contra_kardex' => $contraCodigo],
+            [
+                'estado'           => 'ANULADO',
+                'motivo_anulacion' => $motivo,
+                'contra_kardex'    => $contraCodigo,
+                'contra_codigos'   => $contraCodigos,
+            ],
             $usuarioId,
             $empresaId
         );
@@ -855,7 +1215,7 @@ class VentaService
             ? sprintf('Venta %s anulada y revertida en Kardex (%s).', (string) $venta['codigo_venta'], $contraCodigo)
             : sprintf('Venta %s anulada correctamente.', (string) $venta['codigo_venta']);
 
-        return ['ok' => true, 'message' => $msg, 'data' => ['id' => $ventaId]];
+        return ['ok' => true, 'message' => $msg, 'data' => ['id' => $ventaId, 'contra_kardex' => $contraCodigo]];
     }
 
     /**

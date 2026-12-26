@@ -13,6 +13,113 @@ $tiposOperacion = isset($tiposOperacion) && is_array($tiposOperacion) ? $tiposOp
 
 /** @var callable(string): bool $tienePermiso */
 $puedeExportar = isset($tienePermiso) ? (bool) $tienePermiso('almacen.reportes.exportar') : false;
+
+$catalogoReportes = [
+    // ALMACÉN (Activos)
+    [
+        'key'         => 'stock',
+        'modulo'      => 'almacen',
+        'modulo_lbl'  => 'Almacén',
+        'titulo'      => 'Stock Valorizado y Alertas',
+        'descripcion' => 'Existencias actuales por almacén, stock mínimo, costo promedio y valorización total en PEN.',
+        'icono'       => $icons['stock'] ?? '',
+        'icono_cls'   => 'is-success',
+        'activo'      => true,
+    ],
+    [
+        'key'         => 'kardex',
+        'modulo'      => 'almacen',
+        'modulo_lbl'  => 'Almacén',
+        'titulo'      => 'Kardex Detallado por Periodo',
+        'descripcion' => 'Historial línea por línea con saldo anterior, saldo posterior, costo unitario y documento de respaldo.',
+        'icono'       => $icons['kardex'] ?? '',
+        'icono_cls'   => 'is-primary',
+        'activo'      => true,
+    ],
+    [
+        'key'         => 'envases',
+        'modulo'      => 'almacen',
+        'modulo_lbl'  => 'Almacén',
+        'titulo'      => 'Envases Retornables y Terceros',
+        'descripcion' => 'Consolidado de bidones llenos, vacíos, por lavar, dañados y saldos en poder de terceros.',
+        'icono'       => $icons['envases'] ?? '',
+        'icono_cls'   => 'is-info',
+        'activo'      => true,
+    ],
+    // VENTAS (Próximamente)
+    [
+        'key'         => 'ventas_periodo',
+        'modulo'      => 'ventas',
+        'modulo_lbl'  => 'Ventas',
+        'titulo'      => 'Ventas por Periodo',
+        'descripcion' => 'Consolidado comercial de comprobantes emitidos, montos netos, IGV y totales del periodo.',
+        'icono'       => $icons['ventas'] ?? '',
+        'icono_cls'   => 'is-primary',
+        'activo'      => false,
+    ],
+    [
+        'key'         => 'ventas_cliente',
+        'modulo'      => 'ventas',
+        'modulo_lbl'  => 'Ventas',
+        'titulo'      => 'Ventas por Cliente / Distribuidor',
+        'descripcion' => 'Ranking y detalle de facturación acumulada por cliente o distribuidor en el rango elegido.',
+        'icono'       => $icons['cliente'] ?? '',
+        'icono_cls'   => 'is-success',
+        'activo'      => false,
+    ],
+    [
+        'key'         => 'resumen_despachos',
+        'modulo'      => 'ventas',
+        'modulo_lbl'  => 'Ventas',
+        'titulo'      => 'Resumen de Despachos',
+        'descripcion' => 'Consolidado de órdenes despachadas, cantidades físicas, bonificaciones y peso total (kg).',
+        'icono'       => $icons['despacho'] ?? '',
+        'icono_cls'   => 'is-info',
+        'activo'      => false,
+    ],
+    // COMPRAS (Próximamente)
+    [
+        'key'         => 'compras_periodo',
+        'modulo'      => 'compras',
+        'modulo_lbl'  => 'Compras',
+        'titulo'      => 'Compras por Periodo',
+        'descripcion' => 'Registro consolidado de compras e ingresos de almacén con impuestos y totales en PEN.',
+        'icono'       => $icons['compras'] ?? '',
+        'icono_cls'   => 'is-warning',
+        'activo'      => false,
+    ],
+    [
+        'key'         => 'compras_proveedor',
+        'modulo'      => 'compras',
+        'modulo_lbl'  => 'Compras',
+        'titulo'      => 'Compras por Proveedor',
+        'descripcion' => 'Volumen de adquisición, frecuencia de compra y montos acumulados por proveedor.',
+        'icono'       => $icons['proveedor'] ?? '',
+        'icono_cls'   => 'is-info',
+        'activo'      => false,
+    ],
+    // TESORERÍA (Próximamente)
+    [
+        'key'         => 'tesoreria_flujo',
+        'modulo'      => 'tesoreria',
+        'modulo_lbl'  => 'Tesorería',
+        'titulo'      => 'Flujo de Caja y Movimientos',
+        'descripcion' => 'Ingresos, egresos y saldo neto acumulado por caja o cuenta bancaria en el periodo.',
+        'icono'       => $icons['bancos'] ?? '',
+        'icono_cls'   => 'is-success',
+        'activo'      => false,
+    ],
+    [
+        'key'         => 'tesoreria_cxc',
+        'modulo'      => 'tesoreria',
+        'modulo_lbl'  => 'Tesorería',
+        'titulo'      => 'Cuentas por Cobrar',
+        'descripcion' => 'Estado de saldos pendientes, pagos parciales y documentos vencidos por cliente.',
+        'icono'       => $icons['cxc'] ?? '',
+        'icono_cls'   => 'is-warning',
+        'activo'      => false,
+    ],
+];
 ?>
 
 <div id="erpReportesAlmacenApp">
@@ -20,29 +127,118 @@ $puedeExportar = isset($tienePermiso) ? (bool) $tienePermiso('almacen.reportes.e
         <div>
             <h1 class="h5 fw-bold mb-1 d-flex align-items-center gap-2">
                 <i class="<?= htmlspecialchars($icons['reportes'] ?? '', ENT_QUOTES, 'UTF-8') ?> text-primary" aria-hidden="true"></i>
-                Centro de Reportes de Almacén
+                Centro de Reportes
             </h1>
             <p class="small text-secondary mb-0">
-                Emite reportes gerenciales en PDF y Excel (.xlsx sanitizado) respetando tu alcance de almacenes asignados.
+                Selecciona un reporte del catálogo para configurar sus filtros y exportarlo en Excel (.xlsx) o PDF.
             </p>
         </div>
     </div>
 
-    <div class="row g-3">
-        <!-- REPORTE 1: STOCK VALORIZADO -->
-        <div class="col-12 col-lg-4">
-            <div class="erp-alm-report-card">
-                <div>
-                    <div class="d-flex align-items-center justify-content-between mb-2">
-                        <h2 class="h6 fw-bold mb-0">Stock Valorizado y Alertas</h2>
-                        <span class="erp-alm-kpi-icon is-success" aria-hidden="true">
-                            <i class="<?= htmlspecialchars($icons['stock'] ?? '', ENT_QUOTES, 'UTF-8') ?>"></i>
-                        </span>
-                    </div>
-                    <p class="small text-secondary mb-3">
-                        Existencias actuales por almacén, stock mínimo, costo promedio ponderado y valorización total en soles (PEN).
-                    </p>
+    <!-- Barra superior de filtrado -->
+    <div class="erp-rep-toolbar mb-3">
+        <div class="row g-2 align-items-center">
+            <div class="col-12 col-lg-5">
+                <div class="input-group input-group-sm">
+                    <span class="input-group-text bg-white text-secondary">
+                        <i class="<?= htmlspecialchars($icons['buscar'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
+                    </span>
+                    <input
+                        type="search"
+                        class="form-control"
+                        id="repCatalogSearch"
+                        placeholder="Buscar reporte por nombre o descripción..."
+                        autocomplete="off"
+                    >
+                </div>
+            </div>
+            <div class="col-12 col-lg-7">
+                <ul class="nav nav-pills erp-rep-pills flex-wrap gap-1 justify-content-lg-end" id="repModulePills" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button type="button" class="nav-link active" data-rep-filter-mod="todos" role="tab" aria-selected="true">Todos</button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button type="button" class="nav-link" data-rep-filter-mod="almacen" role="tab" aria-selected="false">Almacén</button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button type="button" class="nav-link" data-rep-filter-mod="ventas" role="tab" aria-selected="false">Ventas</button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button type="button" class="nav-link" data-rep-filter-mod="compras" role="tab" aria-selected="false">Compras</button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button type="button" class="nav-link" data-rep-filter-mod="tesoreria" role="tab" aria-selected="false">Tesorería</button>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </div>
 
+    <!-- Catálogo compacto de tarjetas -->
+    <div class="erp-rep-catalog-grid" id="repCatalogGrid">
+        <?php foreach ($catalogoReportes as $rep): ?>
+            <?php
+            $searchText = mb_strtolower($rep['titulo'] . ' ' . $rep['descripcion'] . ' ' . $rep['modulo_lbl'], 'UTF-8');
+            ?>
+            <div
+                data-rep-item
+                data-rep-modulo="<?= htmlspecialchars($rep['modulo'], ENT_QUOTES, 'UTF-8') ?>"
+                data-rep-search="<?= htmlspecialchars($searchText, ENT_QUOTES, 'UTF-8') ?>"
+            >
+                <?php if ($rep['activo']): ?>
+                    <button
+                        type="button"
+                        class="erp-rep-catalog-card"
+                        data-rep-open="<?= htmlspecialchars($rep['key'], ENT_QUOTES, 'UTF-8') ?>"
+                        data-rep-title="<?= htmlspecialchars($rep['titulo'], ENT_QUOTES, 'UTF-8') ?>"
+                        data-rep-desc="<?= htmlspecialchars($rep['descripcion'], ENT_QUOTES, 'UTF-8') ?>"
+                    >
+                        <div class="erp-rep-card-top">
+                            <span class="erp-alm-kpi-icon erp-rep-card-icon <?= htmlspecialchars($rep['icono_cls'], ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true">
+                                <i class="<?= htmlspecialchars($rep['icono'], ENT_QUOTES, 'UTF-8') ?>"></i>
+                            </span>
+                            <h2 class="erp-rep-card-title fw-bold text-dark mb-0"><?= htmlspecialchars($rep['titulo'], ENT_QUOTES, 'UTF-8') ?></h2>
+                            <span class="badge bg-primary-subtle text-primary border erp-rep-card-badge"><?= htmlspecialchars($rep['modulo_lbl'], ENT_QUOTES, 'UTF-8') ?></span>
+                        </div>
+                        <p class="small mb-0 erp-rep-card-desc"><?= htmlspecialchars($rep['descripcion'], ENT_QUOTES, 'UTF-8') ?></p>
+                    </button>
+                <?php else: ?>
+                    <div class="erp-rep-catalog-card is-disabled" aria-disabled="true">
+                        <div class="erp-rep-card-top">
+                            <span class="erp-alm-kpi-icon erp-rep-card-icon <?= htmlspecialchars($rep['icono_cls'], ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true">
+                                <i class="<?= htmlspecialchars($rep['icono'], ENT_QUOTES, 'UTF-8') ?>"></i>
+                            </span>
+                            <h2 class="erp-rep-card-title fw-bold text-secondary mb-0"><?= htmlspecialchars($rep['titulo'], ENT_QUOTES, 'UTF-8') ?></h2>
+                            <span class="badge bg-secondary-subtle text-secondary border erp-rep-card-badge">Próximamente</span>
+                        </div>
+                        <p class="small mb-0 erp-rep-card-desc"><?= htmlspecialchars($rep['descripcion'], ENT_QUOTES, 'UTF-8') ?></p>
+                    </div>
+                <?php endif; ?>
+            </div>
+        <?php endforeach; ?>
+    </div>
+
+    <div class="text-center py-5 d-none" id="repCatalogEmpty">
+        <i class="<?= htmlspecialchars($icons['vacio'] ?? '', ENT_QUOTES, 'UTF-8') ?> fs-2 text-secondary d-block mb-2" aria-hidden="true"></i>
+        <p class="small text-secondary mb-0">No se encontraron reportes que coincidan con tu búsqueda.</p>
+    </div>
+</div>
+
+<!-- Modal único de filtros y exportación -->
+<div class="modal fade" id="modalGenerarReporte" tabindex="-1" aria-labelledby="modalGenerarReporteTitle" aria-hidden="true">
+    <div class="modal-dialog modal-md modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <div>
+                    <h2 class="modal-title h6 fw-bold mb-1" id="modalGenerarReporteTitle">Generar reporte</h2>
+                    <p class="small text-secondary mb-0" id="modalGenerarReporteDesc"></p>
+                </div>
+                <button type="button" class="btn-close align-self-start" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+
+            <div class="modal-body">
+                <!-- Filtros: Stock Valorizado y Alertas -->
+                <div class="d-none" data-rep-pane="stock">
                     <div class="row g-2">
                         <div class="col-12">
                             <label class="form-label small fw-semibold mb-1" for="repStockAlmacen">Almacén</label>
@@ -74,35 +270,8 @@ $puedeExportar = isset($tienePermiso) ? (bool) $tienePermiso('almacen.reportes.e
                     </div>
                 </div>
 
-                <?php if ($puedeExportar): ?>
-                    <div class="d-flex gap-2 pt-2 border-top">
-                        <button type="button" class="btn btn-sm btn-outline-success flex-fill d-inline-flex align-items-center justify-content-center gap-1" id="btnRepStockExcel">
-                            <i class="<?= htmlspecialchars($icons['exportar_excel'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
-                            <span>Excel (.xlsx)</span>
-                        </button>
-                        <button type="button" class="btn btn-sm btn-outline-danger flex-fill d-inline-flex align-items-center justify-content-center gap-1" id="btnRepStockPdf">
-                            <i class="<?= htmlspecialchars($icons['exportar_pdf'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
-                            <span>PDF</span>
-                        </button>
-                    </div>
-                <?php endif; ?>
-            </div>
-        </div>
-
-        <!-- REPORTE 2: KARDEX DETALLADO -->
-        <div class="col-12 col-lg-4">
-            <div class="erp-alm-report-card">
-                <div>
-                    <div class="d-flex align-items-center justify-content-between mb-2">
-                        <h2 class="h6 fw-bold mb-0">Kardex Detallado por Periodo</h2>
-                        <span class="erp-alm-kpi-icon is-primary" aria-hidden="true">
-                            <i class="<?= htmlspecialchars($icons['kardex'] ?? '', ENT_QUOTES, 'UTF-8') ?>"></i>
-                        </span>
-                    </div>
-                    <p class="small text-secondary mb-3">
-                        Historial línea por línea con saldo anterior, saldo posterior, costo unitario, lote y documento de respaldo.
-                    </p>
-
+                <!-- Filtros: Kardex Detallado por Periodo -->
+                <div class="d-none" data-rep-pane="kardex">
                     <div class="row g-2">
                         <div class="col-12">
                             <label class="form-label small fw-semibold mb-1" for="repKxAlmacen">Almacén</label>
@@ -137,35 +306,8 @@ $puedeExportar = isset($tienePermiso) ? (bool) $tienePermiso('almacen.reportes.e
                     </div>
                 </div>
 
-                <?php if ($puedeExportar): ?>
-                    <div class="d-flex gap-2 pt-2 border-top">
-                        <button type="button" class="btn btn-sm btn-outline-success flex-fill d-inline-flex align-items-center justify-content-center gap-1" id="btnRepKxExcel">
-                            <i class="<?= htmlspecialchars($icons['exportar_excel'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
-                            <span>Excel (.xlsx)</span>
-                        </button>
-                        <button type="button" class="btn btn-sm btn-outline-danger flex-fill d-inline-flex align-items-center justify-content-center gap-1" id="btnRepKxPdf">
-                            <i class="<?= htmlspecialchars($icons['exportar_pdf'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
-                            <span>PDF</span>
-                        </button>
-                    </div>
-                <?php endif; ?>
-            </div>
-        </div>
-
-        <!-- REPORTE 3: ENVASES RETORNABLES -->
-        <div class="col-12 col-lg-4">
-            <div class="erp-alm-report-card">
-                <div>
-                    <div class="d-flex align-items-center justify-content-between mb-2">
-                        <h2 class="h6 fw-bold mb-0">Envases Retornables y Terceros</h2>
-                        <span class="erp-alm-kpi-icon is-info" aria-hidden="true">
-                            <i class="<?= htmlspecialchars($icons['envases'] ?? '', ENT_QUOTES, 'UTF-8') ?>"></i>
-                        </span>
-                    </div>
-                    <p class="small text-secondary mb-3">
-                        Consolidado de bidones llenos, vacíos disponibles, por lavar, dañados en almacén y cuenta corriente en poder de clientes y distribuidores.
-                    </p>
-
+                <!-- Filtros: Envases Retornables y Terceros -->
+                <div class="d-none" data-rep-pane="envases">
                     <div class="row g-2">
                         <div class="col-12">
                             <label class="form-label small fw-semibold mb-1" for="repEnvAlmacen">Almacén (para hoja de planta)</label>
@@ -178,14 +320,17 @@ $puedeExportar = isset($tienePermiso) ? (bool) $tienePermiso('almacen.reportes.e
                         </div>
                     </div>
                 </div>
+            </div>
 
+            <div class="modal-footer justify-content-between">
+                <button type="button" class="btn btn-outline-secondary flex-fill flex-sm-grow-0" data-bs-dismiss="modal">Cancelar</button>
                 <?php if ($puedeExportar): ?>
-                    <div class="d-flex gap-2 pt-2 border-top">
-                        <button type="button" class="btn btn-sm btn-outline-success flex-fill d-inline-flex align-items-center justify-content-center gap-1" id="btnRepEnvExcel">
+                    <div class="d-flex gap-2 flex-fill flex-sm-grow-0">
+                        <button type="button" class="btn btn-outline-success flex-fill flex-sm-grow-0 d-inline-flex align-items-center justify-content-center gap-1" id="btnRepModalExcel">
                             <i class="<?= htmlspecialchars($icons['exportar_excel'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
                             <span>Excel (.xlsx)</span>
                         </button>
-                        <button type="button" class="btn btn-sm btn-outline-danger flex-fill d-inline-flex align-items-center justify-content-center gap-1" id="btnRepEnvPdf">
+                        <button type="button" class="btn btn-outline-danger flex-fill flex-sm-grow-0 d-inline-flex align-items-center justify-content-center gap-1" id="btnRepModalPdf">
                             <i class="<?= htmlspecialchars($icons['exportar_pdf'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
                             <span>PDF</span>
                         </button>

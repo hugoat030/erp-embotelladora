@@ -43,6 +43,10 @@ return [
             'handler'    => [VentaController::class, 'prevalidarProforma'],
             'middleware' => $guardGet('ventas.proformas.gestionar'),
         ],
+        '/ventas/contexto-confirmacion' => [
+            'handler'    => [VentaController::class, 'contextoConfirmacion'],
+            'middleware' => $guardGet('ventas.ordenes.confirmar'),
+        ],
         '/ventas/imprimir' => [
             'handler'    => [VentaController::class, 'imprimir'],
             'middleware' => $guardGet('ventas.ordenes.ver'),

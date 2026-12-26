@@ -2,9 +2,11 @@
 
 declare(strict_types=1);
 
+use App\Controllers\Almacen\ReporteAlmacenController;
 use App\Controllers\DashboardController;
 use App\Middleware\AuthMiddleware;
 use App\Middleware\ForcePasswordChangeMiddleware;
+use App\Middleware\PermissionMiddleware;
 use App\Middleware\SessionTimeoutMiddleware;
 
 $seguridadRoutes = require __DIR__ . '/seguridad.php';
@@ -24,6 +26,15 @@ $webRoutes = [
                 AuthMiddleware::class,
                 SessionTimeoutMiddleware::class,
                 ForcePasswordChangeMiddleware::class,
+            ],
+        ],
+        '/reportes' => [
+            'handler'    => [ReporteAlmacenController::class, 'index'],
+            'middleware' => [
+                AuthMiddleware::class,
+                SessionTimeoutMiddleware::class,
+                ForcePasswordChangeMiddleware::class,
+                [PermissionMiddleware::class, ['permission' => 'almacen.reportes.ver']],
             ],
         ],
     ],

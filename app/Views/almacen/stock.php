@@ -33,35 +33,6 @@ $puedeKardex = isset($tienePermiso) ? (bool) $tienePermiso('almacen.kardex.ver')
                     <span>Ir al Kardex</span>
                 </a>
             <?php endif; ?>
-            <?php if ($puedeExportar): ?>
-                <div class="dropdown">
-                    <button type="button" class="btn btn-outline-secondary dropdown-toggle d-inline-flex align-items-center gap-1" data-bs-toggle="dropdown" aria-expanded="false">
-                        <i class="<?= htmlspecialchars($icons['reportes'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
-                        <span>Reportes</span>
-                    </button>
-                    <ul class="dropdown-menu dropdown-menu-end shadow-sm">
-                        <li>
-                            <button type="button" class="dropdown-item d-flex align-items-center gap-2" id="btnExportStockExcel">
-                                <i class="<?= htmlspecialchars($icons['exportar_excel'] ?? '', ENT_QUOTES, 'UTF-8') ?> text-success" aria-hidden="true"></i>
-                                <span>Exportar Excel</span>
-                            </button>
-                        </li>
-                        <li>
-                            <button type="button" class="dropdown-item d-flex align-items-center gap-2" id="btnExportStockPdf">
-                                <i class="<?= htmlspecialchars($icons['exportar_pdf'] ?? '', ENT_QUOTES, 'UTF-8') ?> text-danger" aria-hidden="true"></i>
-                                <span>Exportar PDF</span>
-                            </button>
-                        </li>
-                        <li><hr class="dropdown-divider"></li>
-                        <li>
-                            <a href="<?= htmlspecialchars((defined('BASE_URL') ? (string) BASE_URL : '') . '/almacen/reportes', ENT_QUOTES, 'UTF-8') ?>" class="dropdown-item d-flex align-items-center gap-2">
-                                <i class="<?= htmlspecialchars($icons['reportes'] ?? '', ENT_QUOTES, 'UTF-8') ?> text-primary" aria-hidden="true"></i>
-                                <span>Centro de Reportes</span>
-                            </a>
-                        </li>
-                    </ul>
-                </div>
-            <?php endif; ?>
         </div>
     </div>
 
@@ -126,7 +97,7 @@ $puedeKardex = isset($tienePermiso) ? (bool) $tienePermiso('almacen.kardex.ver')
                 </div>
 
                 <select class="form-select form-select-sm erp-alm-filter-select" id="stockFilterAlmacen" aria-label="Filtrar por almacén">
-                    <option value="">Todos los almacenes permitidos</option>
+                    <option value="">Todos los almacenes</option>
                     <?php foreach ($almacenesPermitidos as $alm): ?>
                         <option value="<?= (int) $alm['id'] ?>">
                             <?= htmlspecialchars((string) $alm['codigo'] . ' — ' . (string) $alm['nombre'], ENT_QUOTES, 'UTF-8') ?>
@@ -184,6 +155,7 @@ $puedeKardex = isset($tienePermiso) ? (bool) $tienePermiso('almacen.kardex.ver')
             <table class="table table-hover align-middle erp-table">
                 <thead>
                     <tr>
+                        <th class="text-center" style="width: 44px;">#</th>
                         <th>Almacén</th>
                         <th>SKU</th>
                         <th>Ítem</th>

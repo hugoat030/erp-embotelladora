@@ -20,10 +20,10 @@ class ReporteAlmacenController
         $service = new ReporteAlmacenService();
 
         View::renderWithLayout('almacen/reportes', [
-            'pageTitle'           => 'Reportes de Almacén',
+            'pageTitle'           => 'Centro de Reportes',
             'breadcrumbs'         => [
-                ['etiqueta' => 'Almacén'],
-                ['etiqueta' => 'Reportes'],
+                ['etiqueta' => 'Principal'],
+                ['etiqueta' => 'Centro de Reportes'],
             ],
             'almacenesPermitidos' => $service->obtenerAlmacenesPermitidos($usuarioId, $empresaId),
             'tiposItem'           => ItemService::TIPO_ITEM_META,

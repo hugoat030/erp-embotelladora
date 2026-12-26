@@ -50,6 +50,9 @@ class VentaRepository extends BaseRepository
                     a.codigo AS almacen_codigo,
                     a.nombre AS almacen_nombre,
                     kd.codigo_documento AS kardex_codigo,
+                    COALESCE(kx_agg.almacenes_count, IF(v.almacen_origen_id IS NOT NULL, 1, 0)) AS almacenes_count,
+                    COALESCE(kx_agg.kardex_count, IF(v.kardex_documento_id IS NOT NULL, 1, 0)) AS kardex_count,
+                    COALESCE(kx_agg.kardex_codigos, kd.codigo_documento) AS kardex_codigos,
                     COALESCE(det.lineas_count, 0) AS total_items,
                     COALESCE(adj.adjuntos_count, 0) AS adjuntos_count,
                     u.usuario AS actor_usuario,
@@ -58,6 +61,18 @@ class VentaRepository extends BaseRepository
                 LEFT JOIN terceros t ON t.id = v.tercero_id AND t.deleted_at IS NULL
                 LEFT JOIN almacenes a ON a.id = v.almacen_origen_id
                 LEFT JOIN kardex_documentos kd ON kd.id = v.kardex_documento_id
+                LEFT JOIN (
+                    SELECT
+                        referencia_id,
+                        COUNT(DISTINCT almacen_origen_id) AS almacenes_count,
+                        COUNT(*) AS kardex_count,
+                        GROUP_CONCAT(codigo_documento ORDER BY id ASC SEPARATOR ', ') AS kardex_codigos
+                    FROM kardex_documentos
+                    WHERE empresa_id = :kx_emp
+                      AND referencia_tipo = 'VENTA'
+                      AND tipo_operacion <> 'ANULACION'
+                    GROUP BY referencia_id
+                ) kx_agg ON kx_agg.referencia_id = v.id
                 LEFT JOIN (
                     SELECT venta_id, COUNT(*) AS lineas_count
                     FROM venta_detalles
@@ -81,6 +96,7 @@ class VentaRepository extends BaseRepository
                 LIMIT :limit OFFSET :offset";
 
         $stmt = $this->pdo->prepare($sql);
+        $stmt->bindValue(':kx_emp', $empresaId, PDO::PARAM_INT);
         $stmt->bindValue(':adj_emp', $empresaId, PDO::PARAM_INT);
         foreach ($params as $k => $v) {
             $stmt->bindValue(':' . $k, $v);
@@ -220,12 +236,15 @@ class VentaRepository extends BaseRepository
                     u.nombre AS unidad_nombre,
                     u.abreviatura AS unidad_abrev,
                     ub.abreviatura AS unidad_base_abrev,
-                    iu.etiqueta AS presentacion_etiqueta
+                    iu.etiqueta AS presentacion_etiqueta,
+                    da.codigo AS almacen_codigo,
+                    da.nombre AS almacen_nombre
                 FROM venta_detalles d
                 INNER JOIN items i ON i.id = d.item_id
                 INNER JOIN unidades_medida u ON u.id = d.unidad_id
                 INNER JOIN unidades_medida ub ON ub.id = i.unidad_base_id
                 LEFT JOIN item_unidades iu ON iu.id = d.item_unidad_id
+                LEFT JOIN almacenes da ON da.id = d.almacen_id
                 WHERE d.venta_id = :venta_id
                   AND d.empresa_id = :empresa_id
                 ORDER BY d.id ASC";
@@ -480,23 +499,40 @@ class VentaRepository extends BaseRepository
         }
     }
 
-    public function marcarConfirmada(int $id, int $empresaId, ?int $kardexDocId, int $actorId): void
+    public function actualizarAlmacenDetalle(int $detalleId, int $ventaId, int $empresaId, ?int $almacenId): void
+    {
+        $stmt = $this->pdo->prepare(
+            'UPDATE venta_detalles
+             SET almacen_id = :almacen_id
+             WHERE id = :id AND venta_id = :venta_id AND empresa_id = :empresa_id'
+        );
+        $stmt->execute([
+            'almacen_id' => $almacenId,
+            'id'         => $detalleId,
+            'venta_id'   => $ventaId,
+            'empresa_id' => $empresaId,
+        ]);
+    }
+
+    public function marcarConfirmada(int $id, int $empresaId, ?int $kardexDocId, int $actorId, ?string $fechaDespacho = null): void
     {
         $stmt = $this->pdo->prepare(
             "UPDATE ventas SET
                 estado = 'CONFIRMADO',
                 kardex_documento_id = :kardex_doc_id,
+                fecha_despacho = :fecha_despacho,
                 confirmado_by = :actor_id,
                 confirmado_at = NOW(),
                 updated_by = :updated_by
              WHERE id = :id AND empresa_id = :empresa_id"
         );
         $stmt->execute([
-            'kardex_doc_id' => $kardexDocId,
-            'actor_id'      => $actorId,
-            'updated_by'    => $actorId,
-            'id'            => $id,
-            'empresa_id'    => $empresaId,
+            'kardex_doc_id'  => $kardexDocId,
+            'fecha_despacho' => $fechaDespacho,
+            'actor_id'       => $actorId,
+            'updated_by'     => $actorId,
+            'id'             => $id,
+            'empresa_id'     => $empresaId,
         ]);
     }
 

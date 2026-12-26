@@ -83,6 +83,27 @@ class KardexService
     }
 
     /**
+     * Lista todos los documentos de Kardex asociados a una referencia operativa (ej. VENTA).
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function listarDocumentosPorReferencia(
+        int $empresaId,
+        string $referenciaTipo,
+        int $referenciaId,
+        ?string $estado = 'CONFIRMADO',
+        bool $forUpdate = false
+    ): array {
+        return $this->kardexRepo->listarDocumentosPorReferencia(
+            $empresaId,
+            $referenciaTipo,
+            $referenciaId,
+            $estado,
+            $forUpdate
+        );
+    }
+
+    /**
      * @param array<string, mixed> $filtros
      * @return array<string, mixed>
      */

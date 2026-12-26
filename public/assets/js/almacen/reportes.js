@@ -1,5 +1,5 @@
 /**
- * Módulo Almacén — Centro de Reportes PDF y Excel.
+ * Centro de Reportes — Catálogo compacto con buscador, pills por módulo y modal único.
  */
 import { createRemoteSelect } from '../core/select.js';
 
@@ -7,12 +7,60 @@ const rootEl = document.getElementById('erpReportesAlmacenApp');
 
 if (rootEl) {
     const baseUrl = document.body?.dataset?.baseUrl ?? '';
-    const repKxItem = document.getElementById('repKxItem');
+    const searchInput = document.getElementById('repCatalogSearch');
+    const pillsWrap = document.getElementById('repModulePills');
+    const catalogGrid = document.getElementById('repCatalogGrid');
+    const emptyState = document.getElementById('repCatalogEmpty');
 
+    const modalEl = document.getElementById('modalGenerarReporte');
+    const modal = modalEl ? new window.bootstrap.Modal(modalEl) : null;
+    const modalTitle = document.getElementById('modalGenerarReporteTitle');
+    const modalDesc = document.getElementById('modalGenerarReporteDesc');
+    const btnModalExcel = document.getElementById('btnRepModalExcel');
+    const btnModalPdf = document.getElementById('btnRepModalPdf');
+
+    const repKxItem = document.getElementById('repKxItem');
     createRemoteSelect(repKxItem, {
         endpoint: `${baseUrl}/almacen/items/buscar`,
         placeholder: 'Todos los ítems...',
         wrapperClass: 'erp-ts-modal-sm',
+        dropdownParent: 'body',
+    });
+
+    let moduloActivo = 'todos';
+    let reporteActivo = '';
+
+    function filtrarCatalogo() {
+        const q = (searchInput?.value ?? '').trim().toLowerCase();
+        let visibles = 0;
+
+        catalogGrid?.querySelectorAll('[data-rep-item]').forEach((col) => {
+            const mod = col.dataset.repModulo || '';
+            const txt = col.dataset.repSearch || '';
+            const coincideModulo = moduloActivo === 'todos' || mod === moduloActivo;
+            const coincideTexto = q === '' || txt.includes(q);
+            const mostrar = coincideModulo && coincideTexto;
+
+            col.classList.toggle('d-none', !mostrar);
+            if (mostrar) visibles += 1;
+        });
+
+        emptyState?.classList.toggle('d-none', visibles > 0);
+    }
+
+    searchInput?.addEventListener('input', filtrarCatalogo);
+
+    pillsWrap?.addEventListener('click', (ev) => {
+        const btn = ev.target.closest('button[data-rep-filter-mod]');
+        if (!btn) return;
+        pillsWrap.querySelectorAll('.nav-link').forEach((el) => {
+            el.classList.remove('active');
+            el.setAttribute('aria-selected', 'false');
+        });
+        btn.classList.add('active');
+        btn.setAttribute('aria-selected', 'true');
+        moduloActivo = btn.dataset.repFilterMod || 'todos';
+        filtrarCatalogo();
     });
 
     function qsStock() {
@@ -48,30 +96,53 @@ if (rootEl) {
         return p.toString();
     }
 
-    document.getElementById('btnRepStockExcel')?.addEventListener('click', () => {
-        const qs = qsStock();
-        window.location.href = `${baseUrl}/almacen/reportes/stock/excel${qs ? `?${qs}` : ''}`;
-    });
-    document.getElementById('btnRepStockPdf')?.addEventListener('click', () => {
-        const qs = qsStock();
-        window.open(`${baseUrl}/almacen/reportes/stock/pdf${qs ? `?${qs}` : ''}`, '_blank', 'noopener');
+    const REPORT_ENDPOINTS = {
+        stock: {
+            excel: `${baseUrl}/almacen/reportes/stock/excel`,
+            pdf: `${baseUrl}/almacen/reportes/stock/pdf`,
+            buildQs: qsStock,
+        },
+        kardex: {
+            excel: `${baseUrl}/almacen/reportes/kardex/excel`,
+            pdf: `${baseUrl}/almacen/reportes/kardex/pdf`,
+            buildQs: qsKardex,
+        },
+        envases: {
+            excel: `${baseUrl}/almacen/reportes/envases/excel`,
+            pdf: `${baseUrl}/almacen/reportes/envases/pdf`,
+            buildQs: qsEnvases,
+        },
+    };
+
+    catalogGrid?.addEventListener('click', (ev) => {
+        const card = ev.target.closest('button[data-rep-open]');
+        if (!card || !modal) return;
+
+        const key = card.dataset.repOpen || '';
+        if (!REPORT_ENDPOINTS[key]) return;
+
+        reporteActivo = key;
+        if (modalTitle) modalTitle.textContent = card.dataset.repTitle || 'Generar reporte';
+        if (modalDesc) modalDesc.textContent = card.dataset.repDesc || '';
+
+        modalEl?.querySelectorAll('[data-rep-pane]').forEach((pane) => {
+            pane.classList.toggle('d-none', pane.dataset.repPane !== key);
+        });
+
+        modal.show();
     });
 
-    document.getElementById('btnRepKxExcel')?.addEventListener('click', () => {
-        const qs = qsKardex();
-        window.location.href = `${baseUrl}/almacen/reportes/kardex/excel${qs ? `?${qs}` : ''}`;
-    });
-    document.getElementById('btnRepKxPdf')?.addEventListener('click', () => {
-        const qs = qsKardex();
-        window.open(`${baseUrl}/almacen/reportes/kardex/pdf${qs ? `?${qs}` : ''}`, '_blank', 'noopener');
+    btnModalExcel?.addEventListener('click', () => {
+        const cfg = REPORT_ENDPOINTS[reporteActivo];
+        if (!cfg) return;
+        const qs = cfg.buildQs();
+        window.location.href = `${cfg.excel}${qs ? `?${qs}` : ''}`;
     });
 
-    document.getElementById('btnRepEnvExcel')?.addEventListener('click', () => {
-        const qs = qsEnvases();
-        window.location.href = `${baseUrl}/almacen/reportes/envases/excel${qs ? `?${qs}` : ''}`;
-    });
-    document.getElementById('btnRepEnvPdf')?.addEventListener('click', () => {
-        const qs = qsEnvases();
-        window.open(`${baseUrl}/almacen/reportes/envases/pdf${qs ? `?${qs}` : ''}`, '_blank', 'noopener');
+    btnModalPdf?.addEventListener('click', () => {
+        const cfg = REPORT_ENDPOINTS[reporteActivo];
+        if (!cfg) return;
+        const qs = cfg.buildQs();
+        window.open(`${cfg.pdf}${qs ? `?${qs}` : ''}`, '_blank', 'noopener');
     });
 }

@@ -109,10 +109,8 @@ if (rootEl) {
 
     selectPrintTipo?.addEventListener('change', () => {
         if (!inputPrintCopias) return;
-        inputPrintCopias.value = selectPrintTipo.value === 'despacho' ? '2' : '1';
+        inputPrintCopias.value = '1';
     });
-
-    const hiddenPrintFrame = document.getElementById('vntHiddenPrintFrame');
 
     formPrint?.addEventListener('submit', (event) => {
         event.preventDefault();
@@ -122,19 +120,7 @@ if (rootEl) {
         const copias = Math.max(1, Math.min(10, Number(inputPrintCopias?.value || 1)));
         const url = `${baseUrl}/ventas/imprimir?id=${printState.ventaId}&tipo=${encodeURIComponent(tipo)}&formato=${encodeURIComponent(formato)}&copias=${copias}`;
         modalPrint?.hide();
-
-        if (!hiddenPrintFrame) {
-            return;
-        }
-        hiddenPrintFrame.onload = () => {
-            try {
-                hiddenPrintFrame.contentWindow?.focus();
-                hiddenPrintFrame.contentWindow?.print();
-            } catch {
-                mostrarToast({ mensaje: 'No se pudo iniciar la impresión.', tipo: 'error' });
-            }
-        };
-        hiddenPrintFrame.src = url;
+        window.open(url, '_blank', 'noopener');
     });
 
     function tieneClienteOProspecto() {
@@ -204,6 +190,32 @@ if (rootEl) {
     const btnGuardarCp = document.getElementById('btnGuardarClienteProspecto');
     let prospectoLookupCache = null;
     let pendienteConfirmarItem = null;
+
+    // Modal Confirmar Venta (Multi-almacén + Fecha de despacho)
+    const modalConfEl = document.getElementById('modalConfirmarVenta');
+    const modalConf = modalConfEl ? new window.bootstrap.Modal(modalConfEl) : null;
+    const formConf = document.getElementById('formConfirmarVenta');
+    const confTitleText = document.getElementById('confVentaTitleText');
+    const confCliente = document.getElementById('confVentaCliente');
+    const confFechaEmision = document.getElementById('confVentaFechaEmision');
+    const confTotal = document.getElementById('confVentaTotal');
+    const confFechaDespacho = document.getElementById('conf_fecha_despacho');
+    const confStockAlert = document.getElementById('confStockAlert');
+    const confStockAlertText = document.getElementById('confStockAlertText');
+    const confLineasBody = document.getElementById('confLineasBody');
+    const btnConfEditarBorrador = document.getElementById('btnConfEditarBorrador');
+    const btnEjecutarConfirmar = document.getElementById('btnEjecutarConfirmarVenta');
+    const confState = {
+        ventaId: 0,
+        fechaEmision: '',
+        terceroIdOverride: null,
+        modoPrecio: 'MANTENER',
+        lineas: [],
+        almacenes: [],
+        // [{ key, detalle_id, almacen_id, cantidad, es_subfila }]
+        asignaciones: [],
+        splitSeq: 0,
+    };
 
     const adjuntosCtrl = createAdjuntosController({
         baseUrl,
@@ -661,6 +673,365 @@ if (rootEl) {
         });
     }
 
+    function obtenerAlmacenesConStockPositivo(ln) {
+        return confState.almacenes.filter((a) => {
+            const stk = ln.stocks?.[a.id];
+            return stk && Number(stk.stock_base || 0) > 0.00001;
+        });
+    }
+
+    function renderTablaConfirmacion() {
+        if (!confLineasBody) return;
+        if (confState.lineas.length === 0) {
+            confLineasBody.innerHTML = '<tr><td colspan="5" class="text-center py-3 small text-secondary">Esta venta no tiene líneas de detalle.</td></tr>';
+            actualizarEstadoValidacionConfirmacion();
+            return;
+        }
+
+        const html = [];
+        confState.lineas.forEach((ln, idx) => {
+            const detId = Number(ln.detalle_id);
+            const cantTotal = Number(ln.cantidad_fisica_total || 0);
+            const bonif = Number(ln.cantidad_bonificada || 0);
+            const bonifTxt = bonif > 0
+                ? `<div class="small text-muted">(incl. +${escapeHtml(formatQty(bonif))} bonif.)</div>`
+                : '';
+
+            if (!ln.requiere_almacen) {
+                html.push(`
+                    <tr data-conf-det-id="${detId}">
+                        <td class="text-center small erp-mono text-secondary">${idx + 1}</td>
+                        <td><div class="fw-semibold small">${escapeHtml(ln.item_nombre)}</div></td>
+                        <td class="text-end erp-mono small fw-semibold">${escapeHtml(formatQty(cantTotal))} ${escapeHtml(ln.unidad_abrev)}${bonifTxt}</td>
+                        <td class="small text-secondary">Servicio (no requiere almacén)</td>
+                        <td></td>
+                    </tr>
+                `);
+                return;
+            }
+
+            const almPositivos = obtenerAlmacenesConStockPositivo(ln);
+            const asigs = confState.asignaciones.filter((a) => a.detalle_id === detId);
+            const esDividida = asigs.length > 1;
+            const puedeAgregarSplit = almPositivos.length > asigs.length;
+
+            asigs.forEach((asig, subIdx) => {
+                const esPrincipal = subIdx === 0;
+                const otrosAlms = asigs
+                    .filter((o) => o.key !== asig.key && Number(o.almacen_id) > 0)
+                    .map((o) => Number(o.almacen_id));
+
+                let selectHtml = '';
+                if (almPositivos.length === 0) {
+                    selectHtml = `
+                        <select class="form-select form-select-sm" data-conf-almacen data-conf-key="${asig.key}" disabled aria-label="Sin stock disponible para ${escapeHtml(ln.item_nombre)}">
+                            <option value="" disabled selected>Sin stock disponible</option>
+                        </select>
+                    `;
+                } else {
+                    const opts = almPositivos.map((a) => {
+                        const aid = Number(a.id);
+                        const stk = ln.stocks?.[aid] ?? { stock_en_unidad: 0 };
+                        const dispTxt = formatQty(stk.stock_en_unidad ?? 0);
+                        const selected = Number(asig.almacen_id) === aid ? ' selected' : '';
+                        const disabled = otrosAlms.includes(aid) ? ' disabled' : '';
+                        return `<option value="${aid}"${selected}${disabled}>${escapeHtml(a.nombre)} — Disp: ${escapeHtml(dispTxt)} ${escapeHtml(ln.unidad_abrev)}</option>`;
+                    }).join('');
+                    selectHtml = `
+                        <select class="form-select form-select-sm" data-conf-almacen data-conf-key="${asig.key}" aria-label="Almacén de salida para ${escapeHtml(ln.item_nombre)}">
+                            <option value="">Selecciona almacén...</option>
+                            ${opts}
+                        </select>
+                    `;
+                }
+
+                const cantColHtml = esDividida
+                    ? `<div class="input-group input-group-sm">
+                            <input type="number" step="0.0001" min="0.0001" class="form-control form-control-sm text-end erp-mono" data-conf-cant data-conf-key="${asig.key}" value="${escapeHtml(String(asig.cantidad ?? ''))}" aria-label="Cantidad">
+                            <span class="input-group-text">${escapeHtml(ln.unidad_abrev)}</span>
+                       </div>`
+                    : `<div class="erp-mono small fw-semibold">${escapeHtml(formatQty(cantTotal))} ${escapeHtml(ln.unidad_abrev)}</div>${bonifTxt}`;
+
+                const actionBtn = esPrincipal
+                    ? (puedeAgregarSplit
+                        ? `<button type="button" class="btn btn-sm btn-outline-primary px-2 py-1" data-conf-split="${detId}" title="Dividir entre almacenes" aria-label="Dividir ${escapeHtml(ln.item_nombre)} entre almacenes">${renderIcon('crear')}</button>`
+                        : '')
+                    : `<button type="button" class="btn btn-sm btn-outline-danger px-2 py-1" data-conf-remove="${asig.key}" title="Quitar sub-línea" aria-label="Quitar sub-línea">${renderIcon('eliminar')}</button>`;
+
+                html.push(`
+                    <tr data-conf-det-id="${detId}" data-conf-key="${asig.key}"${!esPrincipal ? ' class="bg-light-subtle"' : ''}>
+                        <td class="text-center small erp-mono text-secondary">${esPrincipal ? idx + 1 : '↳'}</td>
+                        <td>
+                            ${esPrincipal
+                                ? `<div class="fw-semibold small">${escapeHtml(ln.item_nombre)}</div>`
+                                : `<div class="small text-secondary">${escapeHtml(ln.item_nombre)} <span class="text-muted">(parte ${subIdx + 1})</span></div>`}
+                            ${esPrincipal && esDividida ? `<div class="small text-muted">Total físico: <strong class="erp-mono">${escapeHtml(formatQty(cantTotal))} ${escapeHtml(ln.unidad_abrev)}</strong>${bonif > 0 ? ` (+${escapeHtml(formatQty(bonif))} bonif.)` : ''}</div>` : ''}
+                            <div class="mt-1" data-conf-status></div>
+                        </td>
+                        <td class="text-end">${cantColHtml}</td>
+                        <td>${selectHtml}</td>
+                        <td class="text-end">${actionBtn}</td>
+                    </tr>
+                `);
+            });
+        });
+
+        confLineasBody.innerHTML = html.join('');
+
+        confLineasBody.querySelectorAll('select[data-conf-almacen]').forEach((sel) => {
+            sel.addEventListener('change', () => {
+                const key = sel.dataset.confKey || '';
+                const asig = confState.asignaciones.find((a) => a.key === key);
+                if (asig) {
+                    asig.almacen_id = Number(sel.value || 0);
+                }
+                renderTablaConfirmacion();
+            });
+        });
+
+        confLineasBody.querySelectorAll('input[data-conf-cant]').forEach((inp) => {
+            inp.addEventListener('input', () => {
+                const key = inp.dataset.confKey || '';
+                const asig = confState.asignaciones.find((a) => a.key === key);
+                if (asig) {
+                    asig.cantidad = inp.value === '' ? '' : Number(inp.value);
+                }
+                actualizarEstadoValidacionConfirmacion();
+            });
+        });
+
+        confLineasBody.querySelectorAll('button[data-conf-split]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const detId = Number(btn.dataset.confSplit || 0);
+                const ln = confState.lineas.find((x) => Number(x.detalle_id) === detId);
+                if (!ln) return;
+                const existentes = confState.asignaciones.filter((a) => a.detalle_id === detId);
+                const usados = new Set(existentes.map((a) => Number(a.almacen_id)).filter((id) => id > 0));
+                const almPos = obtenerAlmacenesConStockPositivo(ln);
+                const libre = almPos.find((a) => !usados.has(Number(a.id)));
+                if (!libre) return;
+
+                const totalFisico = Number(ln.cantidad_fisica_total || 0);
+                if (existentes.length === 1) {
+                    const prim = existentes[0];
+                    const dispPrim = prim.almacen_id > 0 ? Number(ln.stocks?.[prim.almacen_id]?.stock_en_unidad || 0) : totalFisico;
+                    const cantPrim = Math.max(0, Math.min(totalFisico, dispPrim > 0 && dispPrim < totalFisico ? dispPrim : totalFisico));
+                    prim.cantidad = Math.round(cantPrim * 10000) / 10000;
+                }
+
+                const sumaAct = existentes.reduce((acc, a) => acc + Math.max(0, Number(a.cantidad || 0)), 0);
+                const restante = Math.max(0, Math.round((totalFisico - sumaAct) * 10000) / 10000);
+                const dispLibre = Number(ln.stocks?.[Number(libre.id)]?.stock_en_unidad || 0);
+
+                confState.splitSeq += 1;
+                confState.asignaciones.push({
+                    key: `s-${detId}-${confState.splitSeq}`,
+                    detalle_id: detId,
+                    almacen_id: Number(libre.id),
+                    cantidad: restante > 0 ? Math.min(restante, dispLibre) : '',
+                });
+                renderTablaConfirmacion();
+            });
+        });
+
+        confLineasBody.querySelectorAll('button[data-conf-remove]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const key = btn.dataset.confRemove || '';
+                const target = confState.asignaciones.find((a) => a.key === key);
+                if (!target) return;
+                confState.asignaciones = confState.asignaciones.filter((a) => a.key !== key);
+                const rest = confState.asignaciones.filter((a) => a.detalle_id === target.detalle_id);
+                const ln = confState.lineas.find((x) => Number(x.detalle_id) === target.detalle_id);
+                if (rest.length === 1 && ln) {
+                    rest[0].cantidad = Number(ln.cantidad_fisica_total || 0);
+                }
+                renderTablaConfirmacion();
+            });
+        });
+
+        actualizarEstadoValidacionConfirmacion();
+    }
+
+    function actualizarEstadoValidacionConfirmacion() {
+        if (!confLineasBody) return;
+        let hayErrorStock = false;
+        let hayErrorCantidad = false;
+        let haySinAlmacenElegido = false;
+        let hayErrorDuplicado = false;
+
+        confState.lineas.forEach((ln) => {
+            if (!ln.requiere_almacen) return;
+            const detId = Number(ln.detalle_id);
+            const totalFisico = Number(ln.cantidad_fisica_total || 0);
+            const almPositivos = obtenerAlmacenesConStockPositivo(ln);
+            const asigs = confState.asignaciones.filter((a) => a.detalle_id === detId);
+            const esDividida = asigs.length > 1;
+            const sinStockEnTodos = almPositivos.length === 0;
+
+            const vistos = new Set();
+            let suma = 0;
+            let hayDupLinea = false;
+
+            asigs.forEach((asig) => {
+                const almId = Number(asig.almacen_id || 0);
+                const cant = Number(asig.cantidad || 0);
+                if (almId > 0) {
+                    if (vistos.has(almId)) hayDupLinea = true;
+                    vistos.add(almId);
+                }
+                suma += Math.max(0, cant);
+            });
+            suma = Math.round(suma * 10000) / 10000;
+            const sumaNoCoincide = esDividida && Math.abs(suma - totalFisico) > 0.0001;
+
+            asigs.forEach((asig) => {
+                const tr = confLineasBody.querySelector(`tr[data-conf-key="${asig.key}"]`);
+                if (!tr) return;
+                const almId = Number(asig.almacen_id || 0);
+                const cant = Number(asig.cantidad || 0);
+                const disp = almId > 0 ? Number(ln.stocks?.[almId]?.stock_en_unidad || 0) : 0;
+                const superaStock = almId > 0 && cant > disp + 0.00001;
+                const cantInvalida = esDividida && cant <= 0;
+
+                const esErrorFila = sinStockEnTodos || superaStock || cantInvalida || sumaNoCoincide || hayDupLinea;
+                tr.classList.toggle('table-danger', esErrorFila);
+
+                const statusBadge = tr.querySelector('[data-conf-status]');
+                if (statusBadge) {
+                    if (sinStockEnTodos) {
+                        statusBadge.innerHTML = '<span class="badge bg-danger-subtle text-danger border border-danger-subtle">Sin stock en almacenes</span>';
+                    } else if (hayDupLinea) {
+                        statusBadge.innerHTML = '<span class="badge bg-danger-subtle text-danger border border-danger-subtle">Almacén repetido</span>';
+                    } else if (superaStock) {
+                        statusBadge.innerHTML = `<span class="badge bg-danger-subtle text-danger border border-danger-subtle">Supera disponible (${escapeHtml(formatQty(disp))} ${escapeHtml(ln.unidad_abrev)})</span>`;
+                    } else if (cantInvalida) {
+                        statusBadge.innerHTML = '<span class="badge bg-danger-subtle text-danger border border-danger-subtle">Cantidad mayor a 0</span>';
+                    } else if (sumaNoCoincide) {
+                        statusBadge.innerHTML = `<span class="badge bg-danger-subtle text-danger border border-danger-subtle">Suma: ${escapeHtml(formatQty(suma))} / ${escapeHtml(formatQty(totalFisico))} ${escapeHtml(ln.unidad_abrev)}</span>`;
+                    } else if (almId > 0) {
+                        statusBadge.innerHTML = '<span class="badge bg-success-subtle text-success border border-success-subtle">Disponible</span>';
+                    } else {
+                        statusBadge.innerHTML = '';
+                    }
+                }
+
+                if (sinStockEnTodos || superaStock) hayErrorStock = true;
+                if (cantInvalida || sumaNoCoincide) hayErrorCantidad = true;
+                if (almId <= 0) haySinAlmacenElegido = true;
+                if (hayDupLinea) hayErrorDuplicado = true;
+            });
+        });
+
+        const mostrarAlerta = hayErrorStock || hayErrorCantidad || hayErrorDuplicado;
+        confStockAlert?.classList.toggle('d-none', !mostrarAlerta);
+        if (confStockAlertText && mostrarAlerta) {
+            if (hayErrorDuplicado) {
+                confStockAlertText.textContent = 'No puedes asignar el mismo almacén dos veces para el mismo ítem.';
+            } else if (hayErrorCantidad) {
+                confStockAlertText.textContent = 'La suma de las sub-líneas debe coincidir exactamente con la cantidad física total del ítem.';
+            } else {
+                confStockAlertText.textContent = 'Hay ítems sin stock suficiente. Divide entre almacenes o edita el borrador para ajustar cantidades.';
+            }
+        }
+
+        if (btnConfEditarBorrador) {
+            const mostrarEditar = hayErrorStock && Boolean(perms.editar);
+            btnConfEditarBorrador.classList.toggle('d-none', !mostrarEditar);
+            btnConfEditarBorrador.classList.toggle('d-inline-flex', mostrarEditar);
+        }
+
+        if (btnEjecutarConfirmar) {
+            btnEjecutarConfirmar.disabled = hayErrorStock || hayErrorCantidad || haySinAlmacenElegido || hayErrorDuplicado;
+        }
+    }
+
+    btnConfEditarBorrador?.addEventListener('click', async () => {
+        const ventaId = confState.ventaId;
+        modalConf?.hide();
+        if (ventaId > 0) {
+            await abrirEdicion(ventaId);
+        }
+    });
+
+    formConf?.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        if (!confState.ventaId) return;
+
+        confFechaDespacho?.classList.remove('is-invalid');
+        const fbFecha = formConf.querySelector('[data-error-for="fecha_despacho"]');
+        if (fbFecha) fbFecha.textContent = '';
+
+        const fechaDespacho = (confFechaDespacho?.value || '').trim();
+        if (!fechaDespacho) {
+            confFechaDespacho?.classList.add('is-invalid');
+            if (fbFecha) fbFecha.textContent = 'La fecha de despacho es obligatoria.';
+            return;
+        }
+        if (confState.fechaEmision && fechaDespacho < confState.fechaEmision) {
+            confFechaDespacho?.classList.add('is-invalid');
+            if (fbFecha) fbFecha.textContent = 'La fecha de despacho no puede ser anterior a la fecha de emisión.';
+            return;
+        }
+
+        const lineasAlmacen = [];
+        let faltaAlmacen = false;
+        confState.asignaciones.forEach((asig) => {
+            const almId = Number(asig.almacen_id || 0);
+            const cant = Number(asig.cantidad || 0);
+            if (almId <= 0 || cant <= 0) {
+                faltaAlmacen = true;
+            } else {
+                lineasAlmacen.push({
+                    detalle_id: Number(asig.detalle_id),
+                    almacen_id: almId,
+                    cantidad: cant,
+                });
+            }
+        });
+
+        if (faltaAlmacen) {
+            await mostrarAlerta({
+                titulo: 'Almacén y cantidad requeridos',
+                texto: 'Selecciona un almacén con stock disponible y una cantidad válida para cada línea.',
+                icono: 'warning',
+            });
+            return;
+        }
+
+        const originalHtml = btnEjecutarConfirmar?.innerHTML || '';
+        if (btnEjecutarConfirmar) {
+            btnEjecutarConfirmar.disabled = true;
+            btnEjecutarConfirmar.innerHTML = `${renderIcon('cargando', 'erp-spin')}<span>Confirmando...</span>`;
+        }
+
+        try {
+            const res = await apiFetch(`${baseUrl}/ventas/confirmar`, {
+                method: 'POST',
+                bodyJson: {
+                    id: confState.ventaId,
+                    fecha_despacho: fechaDespacho,
+                    lineas_almacen: lineasAlmacen,
+                    tercero_id: confState.terceroIdOverride,
+                    modo_precio: confState.modoPrecio,
+                },
+            });
+            if (!res.success) {
+                await mostrarAlerta({ titulo: 'No se pudo confirmar', texto: res.message || 'Verifica el stock disponible en el almacén.', icono: 'warning' });
+                return;
+            }
+            modalConf?.hide();
+            mostrarToast({ mensaje: res.message || 'Venta confirmada.', tipo: 'exito' });
+            tableCtrl.reload();
+        } catch (err) {
+            await mostrarAlerta({ titulo: 'Error', texto: err.message || 'No se pudo confirmar la venta.', icono: 'error' });
+        } finally {
+            if (btnEjecutarConfirmar) {
+                btnEjecutarConfirmar.innerHTML = originalHtml;
+                actualizarEstadoValidacionConfirmacion();
+            }
+        }
+    });
+
     async function ejecutarConfirmacionVenta(item, terceroIdOverride = null) {
         let modoPrecio = 'MANTENER';
         try {
@@ -689,41 +1060,72 @@ if (rootEl) {
             // Si no se pudo prevalidar tarifas, continuar con confirmación normal
         }
 
-        let almacenOrigenId = null;
-        if (!item.almacen_codigo) {
-            almacenOrigenId = await pedirAlmacenConfirmacion(
-                `Confirmar ${item.codigo_venta}`,
-                'Al confirmar, la venta quedará inmutable y se emitirá la salida automática en Kardex.'
-            );
-            if (!almacenOrigenId) return;
-        } else if (modoPrecio === 'MANTENER') {
-            const ok = await confirmarAccion({
-                titulo: `Confirmar ${item.codigo_venta}`,
-                texto: 'Al confirmar, la venta quedará inmutable y generará la salida automática de stock en Kardex. ¿Deseas continuar?',
-                textoConfirmar: 'Confirmar y emitir salida',
-                icono: 'question',
-            });
-            if (!ok) return;
+        if (!modalConf || !confLineasBody) {
+            await mostrarAlerta({ titulo: 'Error', texto: 'No se encontró el modal de confirmación de venta.', icono: 'error' });
+            return;
         }
 
+        confState.ventaId = Number(item.id);
+        confState.terceroIdOverride = terceroIdOverride;
+        confState.modoPrecio = modoPrecio;
+        confState.lineas = [];
+        confState.almacenes = [];
+        confState.asignaciones = [];
+        confState.splitSeq = 0;
+
+        if (confTitleText) confTitleText.textContent = `Confirmar ${item.codigo_venta}`;
+        if (confCliente) confCliente.textContent = item.cliente_nombre || '—';
+        if (confFechaEmision) confFechaEmision.textContent = formatDateUi(item.fecha_emision || '');
+        if (confTotal) confTotal.textContent = formatMontoMoneda(item.total || 0, item.moneda || 'PEN');
+        confStockAlert?.classList.add('d-none');
+        btnConfEditarBorrador?.classList.add('d-none');
+        btnConfEditarBorrador?.classList.remove('d-inline-flex');
+        if (btnEjecutarConfirmar) btnEjecutarConfirmar.disabled = true;
+        confLineasBody.innerHTML = '<tr><td colspan="5" class="text-center py-4 small text-secondary">Cargando disponibilidad por almacén...</td></tr>';
+        modalConf.show();
+
         try {
-            const res = await apiFetch(`${baseUrl}/ventas/confirmar`, {
-                method: 'POST',
-                bodyJson: {
-                    id: item.id,
-                    almacen_origen_id: almacenOrigenId,
-                    tercero_id: terceroIdOverride,
-                    modo_precio: modoPrecio,
-                },
-            });
-            if (!res.success) {
-                await mostrarAlerta({ titulo: 'No se pudo confirmar', texto: res.message || 'Verifica el stock disponible en el almacén.', icono: 'warning' });
+            const ctxRes = await apiFetch(`${baseUrl}/ventas/contexto-confirmacion?id=${item.id}`, { method: 'GET' });
+            if (!ctxRes?.success) {
+                modalConf.hide();
+                await mostrarAlerta({ titulo: 'No disponible', texto: ctxRes?.message || 'No se pudo cargar la disponibilidad.', icono: 'warning' });
                 return;
             }
-            mostrarToast({ mensaje: res.message || 'Venta confirmada.', tipo: 'exito' });
-            tableCtrl.reload();
+
+            const v = ctxRes.data.venta;
+            const almacenes = Array.isArray(ctxRes.data.almacenes) ? ctxRes.data.almacenes : [];
+            const lineas = Array.isArray(ctxRes.data.lineas) ? ctxRes.data.lineas : [];
+
+            confState.fechaEmision = v.fecha_emision || '';
+            confState.almacenes = almacenes;
+            confState.lineas = lineas;
+            confState.asignaciones = [];
+
+            lineas.forEach((ln) => {
+                if (!ln.requiere_almacen) return;
+                confState.splitSeq += 1;
+                confState.asignaciones.push({
+                    key: `s-${Number(ln.detalle_id)}-${confState.splitSeq}`,
+                    detalle_id: Number(ln.detalle_id),
+                    almacen_id: ln.almacen_sugerido_id ? Number(ln.almacen_sugerido_id) : 0,
+                    cantidad: Number(ln.cantidad_fisica_total || 0),
+                });
+            });
+
+            if (confFechaEmision) confFechaEmision.textContent = formatDateUi(v.fecha_emision || '');
+            if (confFechaDespacho) {
+                confFechaDespacho.classList.remove('is-invalid');
+                confFechaDespacho.min = v.fecha_emision || '';
+                const hoy = hoyIso();
+                confFechaDespacho.value = (v.fecha_emision && hoy < v.fecha_emision)
+                    ? v.fecha_emision
+                    : (v.fecha_despacho_sugerida || hoy);
+            }
+
+            renderTablaConfirmacion();
         } catch (err) {
-            await mostrarAlerta({ titulo: 'Error', texto: err.message || 'No se pudo confirmar la venta.', icono: 'error' });
+            modalConf.hide();
+            await mostrarAlerta({ titulo: 'Error', texto: err.message || 'No se pudo cargar la disponibilidad de almacenes.', icono: 'error' });
         }
     }
 
@@ -1246,9 +1648,14 @@ if (rootEl) {
         const vencBadge = v.proforma_vencida
             ? '<div class="mt-1"><span class="badge bg-danger-subtle text-danger border">Vencida</span></div>'
             : '';
-        const almTxt = v.almacen_codigo
-            ? `<div class="small fw-semibold erp-mono">${escapeHtml(v.almacen_codigo)}</div><div class="small text-secondary erp-mono">${escapeHtml(v.kardex_codigo || 'Pendiente Kardex')}</div>`
-            : '<span class="small text-secondary">Pend. despacho</span>';
+        const almacenesCount = Number(v.almacenes_count || 0);
+        const kxTxt = v.kardex_codigos || v.kardex_codigo || 'Pendiente Kardex';
+        let almTxt = '<span class="small text-secondary">Pend. despacho</span>';
+        if (almacenesCount > 1) {
+            almTxt = `<div class="small fw-semibold">Varios almacenes (${almacenesCount})</div><div class="small text-secondary erp-mono">${escapeHtml(kxTxt)}</div>`;
+        } else if (v.almacen_codigo) {
+            almTxt = `<div class="small fw-semibold erp-mono">${escapeHtml(v.almacen_codigo)}</div><div class="small text-secondary erp-mono">${escapeHtml(kxTxt)}</div>`;
+        }
 
         return `
             <tr>
@@ -1489,10 +1896,10 @@ if (rootEl) {
                 <div class="row g-2 mb-3 small">
                     <div class="col-md-6"><strong>Cliente:</strong> ${escapeHtml(v.cliente_nombre)} (${escapeHtml(v.cliente_documento || '—')})</div>
                     <div class="col-md-6"><strong>Comprobante:</strong> ${escapeHtml(v.tipo_etiqueta)} · <span class="erp-mono">${escapeHtml(comp)}</span></div>
-                    <div class="col-md-6"><strong>Almacén origen:</strong> ${v.almacen_nombre ? escapeHtml(`${v.almacen_codigo} — ${v.almacen_nombre}`) : 'Solo servicios'}</div>
-                    <div class="col-md-6"><strong>Fecha emisión:</strong> <span class="erp-mono">${escapeHtml(formatDateUi(v.fecha_emision))}</span>${v.fecha_vencimiento ? ` · <strong>Vigencia/Venc.:</strong> <span class="erp-mono">${escapeHtml(formatDateUi(v.fecha_vencimiento))}</span>` : ''} · <strong>Condición:</strong> ${escapeHtml(v.condicion_pago)} (${escapeHtml(v.estado_pago || 'PENDIENTE')}) · <strong>Moneda:</strong> ${escapeHtml(v.moneda)}</div>
+                    <div class="col-md-6"><strong>Almacén origen:</strong> ${Number(v.almacenes_count || 0) > 1 ? `Varios almacenes (${Number(v.almacenes_count)})` : (v.almacen_nombre ? escapeHtml(`${v.almacen_codigo} — ${v.almacen_nombre}`) : 'Solo servicios')}</div>
+                    <div class="col-md-6"><strong>Fecha emisión:</strong> <span class="erp-mono">${escapeHtml(formatDateUi(v.fecha_emision))}</span>${v.fecha_despacho ? ` · <strong>Despacho:</strong> <span class="erp-mono">${escapeHtml(formatDateUi(v.fecha_despacho))}</span>` : ''}${v.fecha_vencimiento ? ` · <strong>Vigencia/Venc.:</strong> <span class="erp-mono">${escapeHtml(formatDateUi(v.fecha_vencimiento))}</span>` : ''} · <strong>Condición:</strong> ${escapeHtml(v.condicion_pago)} (${escapeHtml(v.estado_pago || 'PENDIENTE')}) · <strong>Moneda:</strong> ${escapeHtml(v.moneda)}</div>
                     <div class="col-md-6"><strong>Modo IGV:</strong> ${escapeHtml(v.modo_igv_etiqueta)} · <strong>Peso Total:</strong> <span class="erp-mono">${Number(v.peso_total_kg || 0).toFixed(2)} kg</span></div>
-                    <div class="col-md-6"><strong>Kardex:</strong> <span class="erp-mono">${escapeHtml(v.kardex_codigo || 'Sin movimiento aún')}</span></div>
+                    <div class="col-md-6"><strong>Kardex:</strong> <span class="erp-mono">${escapeHtml(v.kardex_codigos || v.kardex_codigo || 'Sin movimiento aún')}</span></div>
                     ${v.observaciones ? `<div class="col-12"><strong>Observaciones:</strong> ${escapeHtml(v.observaciones)}</div>` : ''}
                     ${v.motivo_anulacion ? `<div class="col-12 text-danger"><strong>Motivo anulación:</strong> ${escapeHtml(v.motivo_anulacion)}</div>` : ''}
                 </div>

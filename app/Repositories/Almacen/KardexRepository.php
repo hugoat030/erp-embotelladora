@@ -261,6 +261,52 @@ class KardexRepository extends BaseRepository
     }
 
     /**
+     * Lista todos los documentos de Kardex asociados a una referencia (ej. VENTA).
+     * Excluye contra-movimientos de anulación salvo que se soliciten explícitamente.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function listarDocumentosPorReferencia(
+        int $empresaId,
+        string $referenciaTipo,
+        int $referenciaId,
+        ?string $estado = 'CONFIRMADO',
+        bool $forUpdate = false
+    ): array {
+        $lock = $forUpdate ? ' FOR UPDATE' : '';
+        $params = [
+            'empresa_id' => $empresaId,
+            'ref_tipo'   => strtoupper(trim($referenciaTipo)),
+            'ref_id'     => $referenciaId,
+        ];
+        $whereEstado = '';
+        if ($estado !== null && $estado !== '') {
+            $whereEstado = ' AND d.estado = :estado';
+            $params['estado'] = strtoupper(trim($estado));
+        }
+
+        $sql = "SELECT
+                    d.*,
+                    ao.codigo AS almacen_origen_codigo,
+                    ao.nombre AS almacen_origen_nombre,
+                    ad.codigo AS almacen_destino_codigo,
+                    ad.nombre AS almacen_destino_nombre
+                FROM kardex_documentos d
+                LEFT JOIN almacenes ao ON ao.id = d.almacen_origen_id
+                LEFT JOIN almacenes ad ON ad.id = d.almacen_destino_id
+                WHERE d.empresa_id = :empresa_id
+                  AND d.referencia_tipo = :ref_tipo
+                  AND d.referencia_id = :ref_id
+                  AND d.tipo_operacion <> 'ANULACION'{$whereEstado}
+                ORDER BY d.id ASC{$lock}";
+
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute($params);
+
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /**
      * @return array<int, array<string, mixed>>
      */
     public function listarLineasDocumento(int $documentoId, int $empresaId): array

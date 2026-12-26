@@ -8,6 +8,7 @@ use App\Core\Response;
 use App\Core\View;
 use App\Repositories\Configuracion\EmpresaRepository;
 use App\Services\Configuracion\BrandingService;
+use App\Services\Documentos\PdfService;
 use App\Services\Ventas\VentaIAService;
 use App\Services\Ventas\VentaService;
 use App\Validators\Ventas\VentaIAValidator;
@@ -149,32 +150,49 @@ class VentaController
         }
     }
 
+    public function contextoConfirmacion(): void
+    {
+        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+        $usuarioId = (int) ($_SESSION['user_id'] ?? 0);
+        $id = (int) ($_GET['id'] ?? 0);
+        if ($id <= 0) {
+            Response::json(false, 'Identificador de venta inválido.', [], [], null, 422);
+        }
+
+        try {
+            $res = (new VentaService())->obtenerContextoConfirmacion($empresaId, $usuarioId, $id);
+            if (!$res['ok']) {
+                Response::json(false, $res['message'], [], [], null, 422);
+            }
+            Response::json(true, $res['message'], $res['data']);
+        } catch (Throwable $e) {
+            $this->logError('Error al obtener contexto de confirmación de venta: ' . $e->getMessage());
+            Response::json(false, 'No se pudo cargar la disponibilidad de almacenes para confirmar.', [], [], null, 500);
+        }
+    }
+
     public function confirmar(): void
     {
         $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
         $actorId = (int) ($_SESSION['user_id'] ?? 0);
         $input = $this->obtenerPayload();
 
-        $val = (new VentaValidator())->validateId($input);
+        $val = (new VentaValidator())->validateConfirmar($input);
         if (!$val['valid']) {
-            Response::json(false, $val['message'] ?? 'Venta inválida.', [], $val['errors'], null, 422);
-        }
-
-        $almacenRaw = $input['almacen_origen_id'] ?? null;
-        $almacenOrigenId = ($almacenRaw === null || $almacenRaw === '' || (int) $almacenRaw <= 0)
-            ? null
-            : (int) $almacenRaw;
-        $terceroRaw = $input['tercero_id'] ?? null;
-        $terceroIdOverride = ($terceroRaw === null || $terceroRaw === '' || (int) $terceroRaw <= 0)
-            ? null
-            : (int) $terceroRaw;
-        $modoPrecio = strtoupper(trim((string) ($input['modo_precio'] ?? 'MANTENER')));
-        if (!in_array($modoPrecio, ['MANTENER', 'ACTUALIZAR'], true)) {
-            $modoPrecio = 'MANTENER';
+            Response::json(false, $val['message'] ?? 'Datos inválidos para confirmar.', [], $val['errors'], null, 422);
         }
 
         try {
-            $res = (new VentaService())->confirmar($empresaId, $actorId, $val['data']['id'], $almacenOrigenId, $terceroIdOverride, $modoPrecio);
+            $res = (new VentaService())->confirmar(
+                $empresaId,
+                $actorId,
+                $val['data']['id'],
+                $val['data']['almacen_origen_id'],
+                $val['data']['tercero_id'],
+                $val['data']['modo_precio'],
+                $val['data']['fecha_despacho'],
+                $val['data']['lineas_almacen']
+            );
             if (!$res['ok']) {
                 Response::json(false, $res['message'], $res['data'], [], null, 422);
             }
@@ -360,8 +378,7 @@ class VentaController
         $id = (int) ($_GET['id'] ?? 0);
         $formatoRaw = strtolower(trim((string) ($_GET['formato'] ?? 'a4')));
         $formato = in_array($formatoRaw, ['ticket', '80mm'], true) ? '80mm' : 'a4';
-        $defaultCopias = $vista === 'ventas/despacho' ? 2 : 1;
-        $copias = max(1, min(10, (int) ($_GET['copias'] ?? $defaultCopias)));
+        $copias = max(1, min(10, (int) ($_GET['copias'] ?? 1)));
 
         if ($id <= 0) {
             http_response_code(422);
@@ -378,22 +395,44 @@ class VentaController
             }
 
             $branding = (new BrandingService())->obtenerConfiguracion($empresaId);
+            if (!empty($branding['logo_url'])) {
+                $branding['logo_url'] = PdfService::logoToBase64((string) $branding['logo_url']);
+            }
             $empresaRepo = new EmpresaRepository();
             $empresa = $empresaRepo->buscarPorId($empresaId) ?? $empresaRepo->buscarPrincipal() ?? [];
 
-            View::render($vista, [
-                'venta'    => $res['data']['venta'],
-                'detalles' => $res['data']['detalles'],
-                'tipo'     => $tipoParam,
-                'formato'  => $formato,
-                'copias'   => $copias,
-                'branding' => $branding,
-                'empresa'  => $empresa,
-            ]);
+            $viewFile = dirname(__DIR__, 2) . '/Views/' . ltrim($vista, '/') . '.php';
+            if (!is_file($viewFile)) {
+                http_response_code(404);
+                echo 'Plantilla de impresión no encontrada.';
+                return;
+            }
+
+            $venta = $res['data']['venta'];
+            $detalles = $res['data']['detalles'];
+            $tipo = $tipoParam;
+
+            ob_start();
+            require $viewFile;
+            $html = (string) ob_get_clean();
+
+            $prefijoArchivo = match ($vista) {
+                'ventas/despacho' => 'orden_despacho',
+                default           => in_array((string) ($venta['estado'] ?? ''), ['BORRADOR', 'PROFORMA'], true)
+                    ? 'proforma'
+                    : 'nota_venta',
+            };
+            $codigoVenta = (string) ($venta['codigo_venta'] ?? $id);
+            $filename = sprintf('%s_%s.pdf', $prefijoArchivo, $codigoVenta);
+
+            (new PdfService())->streamPdf($html, $filename, $formato);
         } catch (Throwable $e) {
-            $this->logError('Error al imprimir venta/despacho: ' . $e->getMessage());
+            if (ob_get_length() > 0) {
+                @ob_end_clean();
+            }
+            $this->logError('Error al generar PDF de venta/despacho: ' . $e->getMessage());
             http_response_code(500);
-            echo 'No se pudo cargar la vista de impresión.';
+            echo htmlspecialchars('No se pudo generar el PDF: ' . $e->getMessage(), ENT_QUOTES, 'UTF-8');
         }
     }
 

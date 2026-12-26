@@ -206,6 +206,7 @@ $permisosUi = [
 
 <?php require __DIR__ . '/partials/_modal_venta.php'; ?>
 <?php require __DIR__ . '/partials/_modal_venta_detalle.php'; ?>
+<?php require __DIR__ . '/partials/_modal_confirmar_venta.php'; ?>
 <?php require dirname(__DIR__) . '/components/_modal_adjuntos.php'; ?>
 
 <div class="modal fade" id="modalVentaPrint" tabindex="-1" aria-labelledby="modalVentaPrintTitle" aria-hidden="true">

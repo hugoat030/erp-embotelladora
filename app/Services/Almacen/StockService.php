@@ -53,6 +53,117 @@ class StockService
         $almFiltro = (int) ($filtros['almacen_id'] ?? 0);
         if ($almFiltro > 0 && !in_array($almFiltro, $idsPermitidos, true)) {
             $filtros['almacen_id'] = -1;
+            $almFiltro = -1;
+        }
+
+        // Vista consolidada por ítem cuando el filtro está en "Todos los almacenes" (almacen_id === 0)
+        if ($almFiltro === 0) {
+            $resCons = $this->repository->paginarConsolidadoPorItem($empresaId, $idsPermitidos, $filtros, $page, $perPage);
+            $diasAlerta = StockLoteRepository::DIAS_ALERTA_POR_VENCER;
+            $items = [];
+
+            foreach ($resCons['items'] as $row) {
+                $stockTotal = (float) $row['stock_total'];
+                $valorTotal = (float) $row['valor_total'];
+                $costoPromPonderado = $stockTotal > 0 ? round($valorTotal / $stockTotal, 4) : 0.0;
+                $stockMin = (float) $row['item_stock_minimo'];
+                $stockMax = isset($row['item_stock_maximo']) && $row['item_stock_maximo'] !== null
+                    ? (float) $row['item_stock_maximo']
+                    : null;
+                $tipo = (string) $row['tipo_item'];
+                $metaTipo = ItemService::TIPO_ITEM_META[$tipo] ?? ['etiqueta' => $tipo, 'badge' => 'info'];
+
+                if ($stockMin <= 0) {
+                    $nivel = 'SIN_UMBRAL';
+                    $nivelEtiqueta = $stockTotal <= 0 ? 'Sin stock (sin umbral)' : 'Sin umbral';
+                    $nivelBadge = 'secondary';
+                } elseif ($stockTotal <= 0) {
+                    $nivel = 'AGOTADO';
+                    $nivelEtiqueta = 'Agotado';
+                    $nivelBadge = 'danger';
+                } elseif ($stockTotal <= $stockMin) {
+                    $nivel = 'MINIMO';
+                    $nivelEtiqueta = 'Stock mínimo';
+                    $nivelBadge = 'warning';
+                } elseif ($stockMax !== null && $stockMax > 0 && $stockTotal > $stockMax) {
+                    $nivel = 'EXCEDENTE';
+                    $nivelEtiqueta = 'Sobre máximo';
+                    $nivelBadge = 'info';
+                } else {
+                    $nivel = 'SALUDABLE';
+                    $nivelEtiqueta = 'Saludable';
+                    $nivelBadge = 'success';
+                }
+
+                $pesoUnitKg = isset($row['peso_unitario_kg']) && $row['peso_unitario_kg'] !== null
+                    ? (float) $row['peso_unitario_kg']
+                    : null;
+                $pesoTotalKg = round((float) ($row['peso_total_kg'] ?? 0), 4);
+
+                $desglose = array_map(static function (array $d): array {
+                    $pKg = round((float) ($d['peso_total_kg'] ?? 0), 4);
+                    return [
+                        'almacen_id'           => (int) $d['almacen_id'],
+                        'almacen_codigo'       => (string) $d['almacen_codigo'],
+                        'almacen_nombre'       => (string) $d['almacen_nombre'],
+                        'sucursal_nombre'      => (string) ($d['sucursal_nombre'] ?? ''),
+                        'stock_actual'         => (float) $d['stock_actual'],
+                        'peso_total_kg'        => $pKg,
+                        'toneladas'            => round($pKg / 1000, 4),
+                        'costo_promedio'       => (float) ($d['costo_promedio'] ?? 0),
+                        'valor_total'          => (float) $d['valor_total'],
+                        'ultimo_movimiento_at' => !empty($d['ultimo_movimiento_at']) ? (string) $d['ultimo_movimiento_at'] : null,
+                    ];
+                }, $row['desglose'] ?? []);
+
+                $unico = count($desglose) === 1 ? $desglose[0] : null;
+
+                $items[] = [
+                    'id'                   => (int) $row['item_id'],
+                    'almacen_id'           => $unico !== null ? $unico['almacen_id'] : 0,
+                    'almacen_codigo'       => $unico !== null ? $unico['almacen_codigo'] : '',
+                    'almacen_nombre'       => $unico !== null ? $unico['almacen_nombre'] : '',
+                    'sucursal_nombre'      => $unico !== null ? $unico['sucursal_nombre'] : '',
+                    'almacenes_count'      => (int) $row['almacenes_count'],
+                    'item_id'              => (int) $row['item_id'],
+                    'sku'                  => (string) $row['sku'],
+                    'item_nombre'          => (string) $row['item_nombre'],
+                    'tipo_item'            => $tipo,
+                    'tipo_etiqueta'        => $metaTipo['etiqueta'],
+                    'controla_lote'        => (bool) ($row['controla_lote'] ?? false),
+                    'es_envase_retornable' => (bool) ($row['es_envase_retornable'] ?? false),
+                    'unidad_codigo'        => (string) $row['unidad_codigo'],
+                    'unidad_abrev'         => (string) $row['unidad_abrev'],
+                    'stock_actual'         => $stockTotal,
+                    'stock_minimo'         => $stockMin,
+                    'costo_promedio'       => $costoPromPonderado,
+                    'valor_total'          => $valorTotal,
+                    'peso_unitario_kg'     => $pesoUnitKg,
+                    'peso_total_kg'        => $pesoTotalKg,
+                    'toneladas'            => round($pesoTotalKg / 1000, 4),
+                    'ultimo_movimiento_at' => $row['ultimo_movimiento_at'] !== null ? (string) $row['ultimo_movimiento_at'] : null,
+                    'nivel'                => $nivel,
+                    'nivel_etiqueta'       => $nivelEtiqueta,
+                    'nivel_badge'          => $nivelBadge,
+                    'desglose'             => $desglose,
+                    'lotes'                => [],
+                ];
+            }
+
+            $resumenLotes = $this->stockLoteRepo->obtenerResumenCaducidad(
+                $empresaId,
+                $idsPermitidos,
+                0,
+                $diasAlerta
+            );
+
+            return [
+                'modo'          => 'consolidado',
+                'items'         => $items,
+                'meta'          => $resCons['meta'],
+                'resumen'       => $resCons['resumen'],
+                'resumen_lotes' => $resumenLotes,
+            ];
         }
 
         $res = $this->repository->paginar($empresaId, $idsPermitidos, $filtros, $page, $perPage);

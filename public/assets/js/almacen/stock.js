@@ -48,9 +48,13 @@ if (rootEl) {
     });
 
     const rowLotsMap = new Map();
+    const rowDesgloseMap = new Map();
+    let modoActual = 'consolidado';
+    let currentPage = 1;
+    let currentPerPage = 25;
 
     createSearchSelect(filterAlmacen, {
-        placeholder: 'Todos los almacenes permitidos',
+        placeholder: 'Todos los almacenes',
         wrapperClass: 'erp-ts-filter',
     });
 
@@ -86,6 +90,55 @@ if (rootEl) {
             </div>
             <div class="mt-1">${renderLoteBadge(primero)}</div>
         `;
+    }
+
+    function construirSubfilaDesglose(itemId) {
+        const info = rowDesgloseMap.get(String(itemId));
+        if (!info || !Array.isArray(info.desglose) || info.desglose.length === 0) return null;
+
+        const filasHtml = info.desglose.map((d) => {
+            const pesoTxt = Number(d.peso_total_kg ?? 0) > 0
+                ? `${formatQty(d.peso_total_kg)} kg`
+                : '—';
+            return `
+                <tr>
+                    <td>
+                        <div class="fw-semibold text-dark small">${escapeHtml(d.almacen_nombre)}</div>
+                        <div class="small erp-mono text-muted">${escapeHtml(d.almacen_codigo)}${d.sucursal_nombre ? ` · ${escapeHtml(d.sucursal_nombre)}` : ''}</div>
+                    </td>
+                    <td class="text-end erp-mono fw-bold text-dark">${formatQty(d.stock_actual)} <span class="small fw-normal text-muted">${escapeHtml(info.unidadAbrev)}</span></td>
+                    <td class="text-end erp-mono small text-secondary">${escapeHtml(pesoTxt)}</td>
+                    <td class="text-end erp-mono fw-semibold text-dark">${formatMoneyPen(d.valor_total)}</td>
+                    <td class="small erp-mono text-secondary text-nowrap">${escapeHtml(formatDateTimeUi(d.ultimo_movimiento_at))}</td>
+                </tr>
+            `;
+        }).join('');
+
+        const tr = document.createElement('tr');
+        tr.dataset.desgloseFor = String(itemId);
+        tr.className = 'table-light';
+        tr.innerHTML = `
+            <td colspan="10" class="py-2 px-3">
+                <div class="small fw-semibold text-secondary mb-1">
+                    ${renderIcon('almacenes', 'me-1 text-primary')}Desglose por almacén — <span class="erp-mono text-primary">${escapeHtml(info.sku)}</span> · ${escapeHtml(info.itemNombre)}
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0 bg-white border rounded">
+                        <thead class="table-light small">
+                            <tr>
+                                <th>Almacén</th>
+                                <th class="text-end">Stock</th>
+                                <th class="text-end">Peso</th>
+                                <th class="text-end">Valor</th>
+                                <th>Últ. movimiento</th>
+                            </tr>
+                        </thead>
+                        <tbody>${filasHtml}</tbody>
+                    </table>
+                </div>
+            </td>
+        `;
+        return tr;
     }
 
     function construirSubfilaLotes(rowKey) {
@@ -173,8 +226,13 @@ if (rootEl) {
         ],
         emptyTitle: 'Sin saldos registrados',
         emptyMessage: 'Los saldos aparecerán automáticamente al registrar movimientos de entrada en el Kardex.',
-        onLoaded: ({ items, data }) => {
+        onLoaded: ({ items, data, meta }) => {
+            modoActual = data?.modo === 'almacen' ? 'almacen' : 'consolidado';
+            currentPage = Number(meta?.page ?? 1);
+            currentPerPage = Number(meta?.per_page ?? 25);
+
             rowLotsMap.clear();
+            rowDesgloseMap.clear();
             items.forEach((item) => {
                 const key = `${item.almacen_id}:${item.item_id}`;
                 rowLotsMap.set(key, {
@@ -183,11 +241,24 @@ if (rootEl) {
                     unidadAbrev: item.unidad_abrev,
                     lotes: Array.isArray(item.lotes) ? item.lotes : [],
                 });
+                if (Array.isArray(item.desglose) && item.desglose.length > 0) {
+                    rowDesgloseMap.set(String(item.item_id), {
+                        sku: item.sku,
+                        itemNombre: item.item_nombre,
+                        unidadAbrev: item.unidad_abrev,
+                        desglose: item.desglose,
+                    });
+                }
             });
 
             const r = data?.resumen ?? {};
             if (kpiConStock) kpiConStock.textContent = String(r.con_stock ?? 0);
-            if (kpiRegistros) kpiRegistros.textContent = `${Number(r.registros ?? 0)} registros totales`;
+            if (kpiRegistros) {
+                const regCount = Number(r.registros ?? 0);
+                kpiRegistros.textContent = modoActual === 'consolidado'
+                    ? `${regCount} ${regCount === 1 ? 'ubicación' : 'ubicaciones'} en almacenes`
+                    : `${regCount} ${regCount === 1 ? 'registro' : 'registros'} en almacén`;
+            }
             if (kpiMinimo) kpiMinimo.textContent = String(r.alerta_minimo ?? 0);
             if (kpiAgotados) kpiAgotados.textContent = String(r.agotados ?? 0);
             if (kpiValor) kpiValor.textContent = formatMoneyPen(r.valor_total ?? 0);
@@ -204,7 +275,8 @@ if (rootEl) {
             if (kpiLotesVigentes) kpiLotesVigentes.textContent = String(rl.vigentes ?? 0);
             if (kpiLotesCuarentena) kpiLotesCuarentena.textContent = String(rl.en_cuarentena ?? 0);
         },
-        renderRow: (item) => {
+        renderRow: (item, idx = 0) => {
+            const numFila = ((currentPage - 1) * currentPerPage) + idx + 1;
             const rowKey = `${item.almacen_id}:${item.item_id}`;
             const badgeCls = BADGE_MAP[item.nivel_badge] ?? 'erp-badge-info';
             const iconKey = item.nivel === 'SALUDABLE'
@@ -213,24 +285,39 @@ if (rootEl) {
                     ? 'alerta_stock'
                     : (item.nivel === 'AGOTADO' ? 'inactivo' : 'info'));
 
+            const esMultiAlmacen = modoActual === 'consolidado' && Number(item.almacenes_count ?? 0) > 1;
+            let almacenCellHtml = '';
+            if (esMultiAlmacen) {
+                const nAlm = Number(item.almacenes_count);
+                almacenCellHtml = `
+                    <button
+                        type="button"
+                        class="btn btn-sm btn-outline-primary py-0 px-2 d-inline-flex align-items-center gap-1"
+                        data-toggle-desglose="${escapeHtml(String(item.item_id))}"
+                        aria-expanded="false"
+                        title="Ver desglose por almacén"
+                    >
+                        <span>${nAlm} almacenes</span>
+                        <span data-chevron style="font-size: 0.7rem;">▾</span>
+                    </button>
+                `;
+            } else {
+                almacenCellHtml = `
+                    <div class="fw-semibold text-dark small">${escapeHtml(item.almacen_nombre)}</div>
+                    <div class="d-flex flex-wrap align-items-center gap-1 mt-1">
+                        <span class="small erp-mono text-muted">${escapeHtml(item.almacen_codigo)}${item.sucursal_nombre ? ` · ${escapeHtml(item.sucursal_nombre)}` : ''}</span>
+                    </div>
+                `;
+            }
+
             return `
-                <tr data-stock-row="${escapeHtml(rowKey)}">
-                    <td>
-                        <div class="fw-semibold text-dark small">${escapeHtml(item.almacen_nombre)}</div>
-                        <div class="d-flex flex-wrap align-items-center gap-1 mt-1">
-                            <span class="small erp-mono text-muted">${escapeHtml(item.almacen_codigo)} · ${escapeHtml(item.sucursal_nombre)}</span>
-                        </div>
-                    </td>
+                <tr data-stock-row="${escapeHtml(rowKey)}"${esMultiAlmacen ? ` data-stock-expandable="${escapeHtml(String(item.item_id))}" style="cursor: pointer;"` : ''}>
+                    <td class="text-center small erp-mono text-secondary">${numFila}</td>
+                    <td>${almacenCellHtml}</td>
                     <td class="erp-mono fw-semibold text-primary text-nowrap">${escapeHtml(item.sku)}</td>
                     <td>
                         <div class="fw-semibold text-dark">${escapeHtml(item.item_nombre)}</div>
                         <div class="small text-secondary">${escapeHtml(item.tipo_etiqueta)}</div>
-                        ${(() => {
-                            const conVenc = Array.isArray(item.lotes) ? item.lotes.find((l) => l && l.fecha_vencimiento) : null;
-                            if (!conVenc) return '';
-                            const f = String(conVenc.fecha_vencimiento).slice(0, 10).split('-').reverse().join('/');
-                            return `<div class="small text-muted erp-mono">Vence: ${escapeHtml(f)}</div>`;
-                        })()}
                     </td>
                     <td class="text-end erp-mono fw-bold ${item.nivel === 'AGOTADO' ? 'text-danger' : (item.nivel === 'MINIMO' ? 'text-warning' : 'text-dark')}">
                         <div>${formatQty(item.stock_actual)} <span class="small fw-normal text-muted">${escapeHtml(item.unidad_abrev)}</span></div>
@@ -249,6 +336,33 @@ if (rootEl) {
     });
 
     tbody?.addEventListener('click', (event) => {
+        // Toggle de desglose multi-almacén (clic en badge o en toda la fila expandible)
+        const btnDesg = event.target.closest('button[data-toggle-desglose]');
+        const expRow = btnDesg ? btnDesg.closest('tr') : event.target.closest('tr[data-stock-expandable]');
+        if (expRow && !event.target.closest('button[data-toggle-lotes]')) {
+            const itemId = expRow.dataset.stockExpandable || btnDesg?.dataset.toggleDesglose;
+            if (!itemId) return;
+
+            const existing = tbody.querySelector(`tr[data-desglose-for="${CSS.escape(itemId)}"]`);
+            const badgeBtn = expRow.querySelector('button[data-toggle-desglose]');
+            const chevron = badgeBtn?.querySelector('[data-chevron]');
+
+            if (existing) {
+                existing.remove();
+                badgeBtn?.setAttribute('aria-expanded', 'false');
+                if (chevron) chevron.textContent = '▾';
+                return;
+            }
+
+            const subRow = construirSubfilaDesglose(itemId);
+            if (subRow) {
+                expRow.insertAdjacentElement('afterend', subRow);
+                badgeBtn?.setAttribute('aria-expanded', 'true');
+                if (chevron) chevron.textContent = '▴';
+            }
+            return;
+        }
+
         const btn = event.target.closest('button[data-toggle-lotes]');
         if (!btn) return;
         const rowKey = btn.dataset.toggleLotes;

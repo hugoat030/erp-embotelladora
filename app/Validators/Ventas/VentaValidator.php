@@ -284,4 +284,126 @@ class VentaValidator
             'data'    => ['id' => $id, 'motivo' => $motivo],
         ];
     }
+
+    /**
+     * Valida el payload de confirmación de venta (fecha de despacho obligatoria y asignaciones de almacén por línea,
+     * soportando dividir una misma línea entre varios almacenes).
+     *
+     * @param array<string, mixed> $input
+     * @return array{
+     *     valid: bool,
+     *     message: ?string,
+     *     errors: array<string, string>,
+     *     data: array{
+     *         id: int,
+     *         almacen_origen_id: ?int,
+     *         tercero_id: ?int,
+     *         modo_precio: string,
+     *         fecha_despacho: ?string,
+     *         lineas_almacen: array<int, array{detalle_id: int, almacen_id: int, cantidad: ?float}>
+     *     }
+     * }
+     */
+    public function validateConfirmar(array $input, ?string $fechaEmision = null): array
+    {
+        $errors = [];
+
+        $id = (int) ($input['id'] ?? 0);
+        if ($id <= 0) {
+            $errors['id'] = 'Identificador de venta inválido.';
+        }
+
+        $almacenRaw = $input['almacen_origen_id'] ?? null;
+        $almacenOrigenId = ($almacenRaw === null || $almacenRaw === '' || (int) $almacenRaw <= 0)
+            ? null
+            : (int) $almacenRaw;
+
+        $terceroRaw = $input['tercero_id'] ?? null;
+        $terceroIdOverride = ($terceroRaw === null || $terceroRaw === '' || (int) $terceroRaw <= 0)
+            ? null
+            : (int) $terceroRaw;
+
+        $modoPrecio = strtoupper(trim((string) ($input['modo_precio'] ?? 'MANTENER')));
+        if (!in_array($modoPrecio, ['MANTENER', 'ACTUALIZAR'], true)) {
+            $modoPrecio = 'MANTENER';
+        }
+
+        $fechaDespacho = trim((string) ($input['fecha_despacho'] ?? ''));
+        if ($fechaDespacho === '') {
+            $errors['fecha_despacho'] = 'La fecha de despacho es obligatoria.';
+        } elseif (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $fechaDespacho)) {
+            $errors['fecha_despacho'] = 'La fecha de despacho debe tener formato YYYY-MM-DD.';
+        } else {
+            [$y, $m, $d] = array_map('intval', explode('-', $fechaDespacho));
+            if (!checkdate($m, $d, $y)) {
+                $errors['fecha_despacho'] = 'La fecha de despacho no es una fecha válida.';
+            } elseif (
+                $fechaEmision !== null
+                && preg_match('/^\d{4}-\d{2}-\d{2}$/', $fechaEmision)
+                && $fechaDespacho < $fechaEmision
+            ) {
+                $errors['fecha_despacho'] = 'La fecha de despacho no puede ser anterior a la fecha de emisión del borrador.';
+            }
+        }
+
+        $lineasAlmacen = [];
+        $vistosPar = [];
+        $rawLineas = $input['lineas_almacen'] ?? [];
+        if (is_string($rawLineas) && trim($rawLineas) !== '') {
+            $decoded = json_decode($rawLineas, true);
+            $rawLineas = is_array($decoded) ? $decoded : [];
+        }
+        if (is_array($rawLineas)) {
+            foreach ($rawLineas as $k => $v) {
+                if (is_array($v)) {
+                    $detId = (int) ($v['detalle_id'] ?? $v['id'] ?? 0);
+                    $almId = (int) ($v['almacen_id'] ?? 0);
+                    $cantRaw = $v['cantidad'] ?? null;
+                    $cantidad = ($cantRaw !== null && $cantRaw !== '' && is_numeric($cantRaw))
+                        ? round((float) $cantRaw, 4)
+                        : null;
+                } else {
+                    $detId = (int) $k;
+                    $almId = (int) $v;
+                    $cantidad = null;
+                }
+
+                if ($detId <= 0 || $almId <= 0) {
+                    continue;
+                }
+
+                if ($cantidad !== null && $cantidad <= 0) {
+                    $errors['lineas_almacen'] = 'La cantidad asignada a cada almacén debe ser mayor a 0.';
+                    break;
+                }
+
+                $parKey = $detId . ':' . $almId;
+                if (isset($vistosPar[$parKey])) {
+                    $errors['lineas_almacen'] = 'No puedes asignar el mismo almacén dos veces para el mismo ítem.';
+                    break;
+                }
+                $vistosPar[$parKey] = true;
+
+                $lineasAlmacen[] = [
+                    'detalle_id' => $detId,
+                    'almacen_id' => $almId,
+                    'cantidad'   => $cantidad,
+                ];
+            }
+        }
+
+        return [
+            'valid'   => empty($errors),
+            'message' => empty($errors) ? null : reset($errors),
+            'errors'  => $errors,
+            'data'    => [
+                'id'                => $id,
+                'almacen_origen_id' => $almacenOrigenId,
+                'tercero_id'        => $terceroIdOverride,
+                'modo_precio'       => $modoPrecio,
+                'fecha_despacho'    => $fechaDespacho !== '' ? $fechaDespacho : null,
+                'lineas_almacen'    => $lineasAlmacen,
+            ],
+        ];
+    }
 }

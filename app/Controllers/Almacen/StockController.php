@@ -47,6 +47,7 @@ class StockController
         try {
             $res = (new StockService())->listarPaginado($empresaId, $usuarioId, $filtros, $page, $perPage);
             Response::json(true, 'Saldos de stock obtenidos correctamente.', [
+                'modo'          => $res['modo'] ?? 'almacen',
                 'items'         => $res['items'],
                 'resumen'       => $res['resumen'],
                 'resumen_lotes' => $res['resumen_lotes'],
