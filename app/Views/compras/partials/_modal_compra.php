@@ -12,7 +12,7 @@ $tiposComprobante = isset($tiposComprobante) && is_array($tiposComprobante) ? $t
 $modosIgv = isset($modosIgv) && is_array($modosIgv) ? $modosIgv : [];
 ?>
 <div class="modal fade" id="modalCompra" tabindex="-1" aria-labelledby="modalCompraTitle" aria-hidden="true">
-    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-dialog modal-xl modal-fullscreen-sm-down modal-dialog-centered modal-dialog-scrollable">
         <form id="formCompra" class="modal-content" novalidate>
             <div class="modal-header">
                 <h2 class="modal-title h6 fw-bold d-flex align-items-center gap-2" id="modalCompraTitle">
@@ -88,10 +88,6 @@ $modosIgv = isset($modosIgv) && is_array($modosIgv) ? $modosIgv : [];
                         <div class="erp-alm-section-title mb-0">Detalle de ítems comprados</div>
                         <div class="small text-muted">Solo se muestran ítems marcados como comprables. Cant. Base = Cantidad × Equivalencia · Subtotal = Cant. Base × Precio unit. base.</div>
                     </div>
-                    <button type="button" class="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1" id="btnAgregarLineaCompra">
-                        <i class="<?= htmlspecialchars($icons['crear'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
-                        <span>Agregar línea</span>
-                    </button>
                 </div>
 
                 <div class="erp-alm-kardex-lines">
@@ -113,7 +109,13 @@ $modosIgv = isset($modosIgv) && is_array($modosIgv) ? $modosIgv : [];
                         </table>
                     </div>
                     <div class="erp-alm-kardex-summary">
-                        <div class="small text-secondary" id="cmpLineasErrorBox"></div>
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <button type="button" class="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1" id="btnAgregarLineaCompra">
+                                <i class="<?= htmlspecialchars($icons['crear'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
+                                <span>Agregar línea</span>
+                            </button>
+                            <div class="small text-secondary" id="cmpLineasErrorBox"></div>
+                        </div>
                         <div class="d-flex flex-wrap align-items-center gap-3">
                             <span class="badge bg-light text-secondary border erp-mono" id="cmpTotalLineas">1 línea</span>
                             <span class="small text-secondary">Subtotal neto: <strong class="erp-mono text-dark" id="cmpSubtotalNeto">S/ 0.00</strong></span>

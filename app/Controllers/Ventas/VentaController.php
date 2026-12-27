@@ -394,12 +394,54 @@ class VentaController
                 return;
             }
 
-            $branding = (new BrandingService())->obtenerConfiguracion($empresaId);
-            if (!empty($branding['logo_url'])) {
+            $venta = $res['data']['venta'];
+            $detalles = $res['data']['detalles'];
+            if (is_array($detalles) && count($detalles) > 1) {
+                $prioridadCategoria = static function (string $cat): int {
+                    $c = mb_strtoupper(trim($cat), 'UTF-8');
+                    if (str_contains($c, 'AGUA')) {
+                        if (str_contains($c, 'SIN GAS')) {
+                            return 10;
+                        }
+                        if (str_contains($c, 'CON GAS')) {
+                            return 11;
+                        }
+                        return 12;
+                    }
+                    if (str_contains($c, 'GASEOSA')) {
+                        return 20;
+                    }
+                    return 30;
+                };
+                usort($detalles, static function (array $a, array $b) use ($prioridadCategoria): int {
+                    $catA = trim((string) ($a['categoria_nombre'] ?? ''));
+                    $catB = trim((string) ($b['categoria_nombre'] ?? ''));
+                    $pA = $prioridadCategoria($catA);
+                    $pB = $prioridadCategoria($catB);
+                    if ($pA !== $pB) {
+                        return $pA <=> $pB;
+                    }
+                    $cmpCat = strcasecmp($catA, $catB);
+                    if ($cmpCat !== 0) {
+                        return $cmpCat;
+                    }
+                    return strcasecmp((string) ($a['item_nombre'] ?? ''), (string) ($b['item_nombre'] ?? ''));
+                });
+            }
+            $empresaDocId = (int) ($venta['empresa_id'] ?? $empresaId);
+
+            $empresaRepo = new EmpresaRepository();
+            $empresa = $empresaRepo->buscarPorId($empresaDocId) ?? $empresaRepo->buscarPrincipal() ?? [];
+            $brandingService = new BrandingService();
+            $branding = $brandingService->obtenerConfiguracion($empresaDocId);
+
+            $rutaLogoDoc = $brandingService->obtenerRutaFisicaLogo($empresaDocId);
+            if ($rutaLogoDoc !== null) {
+                $branding['logo_fisico_path'] = $rutaLogoDoc;
+                $branding['logo_url'] = PdfService::fileToBase64($rutaLogoDoc);
+            } elseif (!empty($branding['logo_url'])) {
                 $branding['logo_url'] = PdfService::logoToBase64((string) $branding['logo_url']);
             }
-            $empresaRepo = new EmpresaRepository();
-            $empresa = $empresaRepo->buscarPorId($empresaId) ?? $empresaRepo->buscarPrincipal() ?? [];
 
             $viewFile = dirname(__DIR__, 2) . '/Views/' . ltrim($vista, '/') . '.php';
             if (!is_file($viewFile)) {
@@ -408,8 +450,6 @@ class VentaController
                 return;
             }
 
-            $venta = $res['data']['venta'];
-            $detalles = $res['data']['detalles'];
             $tipo = $tipoParam;
 
             ob_start();
@@ -417,13 +457,14 @@ class VentaController
             $html = (string) ob_get_clean();
 
             $prefijoArchivo = match ($vista) {
-                'ventas/despacho' => 'orden_despacho',
+                'ventas/despacho' => 'DESPACHO',
                 default           => in_array((string) ($venta['estado'] ?? ''), ['BORRADOR', 'PROFORMA'], true)
-                    ? 'proforma'
-                    : 'nota_venta',
+                    ? 'PROFORMA'
+                    : 'NOTA_VENTA',
             };
             $codigoVenta = (string) ($venta['codigo_venta'] ?? $id);
-            $filename = sprintf('%s_%s.pdf', $prefijoArchivo, $codigoVenta);
+            $clienteNombre = (string) ($venta['cliente_nombre'] ?? '');
+            $filename = PdfService::construirNombreArchivo($prefijoArchivo, $codigoVenta, $clienteNombre);
 
             (new PdfService())->streamPdf($html, $filename, $formato);
         } catch (Throwable $e) {

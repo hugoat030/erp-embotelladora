@@ -119,9 +119,12 @@ class BrandingController
     {
         $tipo = strtolower(trim((string) ($_GET['tipo'] ?? '')));
         $empresaId = isset($_SESSION['empresa_id']) ? (int) $_SESSION['empresa_id'] : 1;
+        $overrideEmpresaId = isset($_GET['empresa_id']) && ctype_digit((string) $_GET['empresa_id'])
+            ? (int) $_GET['empresa_id']
+            : null;
 
         $brandingService = new BrandingService();
-        $media = $brandingService->obtenerArchivoMedia($tipo, $empresaId);
+        $media = $brandingService->obtenerArchivoMedia($tipo, $empresaId, $overrideEmpresaId);
 
         if ($media === null || !is_file($media['path'])) {
             http_response_code(404);

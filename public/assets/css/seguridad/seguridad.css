@@ -395,3 +395,10 @@
     background-color: var(--erp-bg-surface-alt);
     color: var(--erp-text-secondary);
 }
+
+@media (max-width: 575.98px) {
+    .erp-seg-kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: var(--erp-space-2);
+    }
+}

@@ -157,3 +157,12 @@ Toda entrada de texto en módulos actuales y futuros debe cumplir de forma estri
 - **Implementación técnica obligatoria:**
   - **Frontend:** Usar la clase de Bootstrap `text-uppercase` solo en los `<input>` que correspondan. **PROHIBIDO** transformar el valor con JavaScript en el evento `input` para no mover el cursor al editar.
   - **Backend (fuente de verdad):** Normalizar en los `Services` o `Validators` de PHP usando `mb_strtoupper(trim($valor), 'UTF-8')` y `mb_strtolower(trim($valor), 'UTF-8')` (nunca `strtoupper` ni `strtolower`, para respetar tildes y la letra `Ñ`).
+
+
+---
+
+## 8. Estándares Obligatorios de UX Móvil y Tablas en Futuros Módulos
+- **Botón `+ Agregar línea` al pie de la tabla:** En todo modal o formulario con líneas dinámicas (Ventas, Compras, Kardex, Listas de Precios y módulos futuros), el botón `+ Agregar línea` debe colocarse en el pie de la tabla (debajo de la última fila, a la izquierda de los totales/peso), haciendo scroll suave hacia la nueva fila y enfocando su selector de ítem.
+- **Ordenamiento por último creado/modificado:** Los listados de catálogos maestros deben usar por defecto `ORDER BY COALESCE(updated_at, created_at) DESC, id DESC` para que el registro recién creado o editado aparezca siempre en la primera fila, con feedback visual breve (`.erp-row-highlight`, ~2s) al recargar.
+- **Mobile-First estricto (`360px–430px`):** Tarjetas KPI en grilla 2x2 (`repeat(2, minmax(0, 1fr))` / `col-6`), modales complejos (`modal-lg` / `modal-xl`) con `modal-fullscreen-sm-down`, tablas envueltas en `.table-responsive` y cabeceras/filtros con `flex-wrap` para evitar cualquier desborde horizontal.
+- **Rendimiento en modales (cero N+1 en frontend):** Prohibido disparar `fetch` individuales por fila al cargar modales de edición o detalle. Todo endpoint de `detalle` debe entregar los metadatos de cada línea para hidratar `Tom Select` localmente (`addOption` + `setValue(val, true)`), ejecutando en paralelo (`Promise.all`) las consultas independientes iniciales del modal.

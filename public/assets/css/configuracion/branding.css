@@ -100,10 +100,13 @@
 .erp-preview-login-left {
     position: relative;
     background: linear-gradient(160deg, var(--erp-primary-active) 0%, var(--erp-primary) 52%, var(--erp-secondary) 100%);
-    padding: var(--erp-space-3);
+    padding: var(--erp-space-3) 26px var(--erp-space-3) var(--erp-space-2);
     display: flex;
     flex-direction: column;
-    justify-content: space-between;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    gap: var(--erp-space-1);
     color: var(--erp-text-inverse);
     overflow: hidden;
 }
@@ -122,7 +125,10 @@
 .erp-preview-login-left-bottom {
     position: relative;
     z-index: 2;
-    max-width: 80%;
+    max-width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
 }
 
 .erp-preview-logo-box {
@@ -130,8 +136,9 @@
     align-items: center;
     justify-content: center;
     background-color: var(--erp-bg-surface);
-    padding: 3px 6px;
-    border-radius: var(--erp-radius-sm);
+    padding: 5px 8px;
+    border-radius: var(--erp-radius-md);
+    box-shadow: var(--erp-shadow-sm);
     margin-bottom: var(--erp-space-1);
 }
 
@@ -195,16 +202,16 @@
 .erp-preview-fake-input {
     width: 100%;
     height: 22px;
-    border-radius: var(--erp-radius-pill);
+    border-radius: 6px;
     border: 1px solid var(--erp-border-strong);
     background-color: var(--erp-bg-surface-alt);
 }
 
 .erp-preview-fake-btn {
-    width: 62%;
+    width: 100%;
     height: 22px;
-    border-radius: var(--erp-radius-pill);
-    background-color: var(--erp-secondary);
+    border-radius: 6px;
+    background-color: var(--erp-primary);
 }
 
 .erp-preview-footer-text {

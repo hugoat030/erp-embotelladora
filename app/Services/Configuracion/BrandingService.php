@@ -7,6 +7,7 @@ namespace App\Services\Configuracion;
 use App\Core\Database;
 use App\Core\FileUploader;
 use App\Repositories\Configuracion\BrandingRepository;
+use App\Repositories\Configuracion\EmpresaRepository;
 use App\Services\Seguridad\AuditLogger;
 use PDO;
 use Throwable;
@@ -41,6 +42,7 @@ class BrandingService
 
     private PDO $pdo;
     private BrandingRepository $repository;
+    private EmpresaRepository $empresaRepository;
     private FileUploader $uploader;
     private AuditLogger $auditLogger;
     private string $uploadDir;
@@ -49,10 +51,12 @@ class BrandingService
         ?BrandingRepository $repository = null,
         ?FileUploader $uploader = null,
         ?AuditLogger $auditLogger = null,
-        ?PDO $pdo = null
+        ?PDO $pdo = null,
+        ?EmpresaRepository $empresaRepository = null
     ) {
         $this->pdo = $pdo ?? Database::getConnection();
         $this->repository = $repository ?? new BrandingRepository($this->pdo);
+        $this->empresaRepository = $empresaRepository ?? new EmpresaRepository($this->pdo);
         $this->uploader = $uploader ?? new FileUploader();
         $this->auditLogger = $auditLogger ?? new AuditLogger();
         $this->uploadDir = dirname(__DIR__, 3) . '/storage/uploads/branding';
@@ -80,11 +84,36 @@ class BrandingService
             $row = null;
         }
 
-        $logoPath = $this->verificarArchivoExistente($row['logo_path'] ?? null);
+        $empresa = null;
+        try {
+            $empresa = $this->empresaRepository->buscarPorId($empresaId)
+                ?? $this->empresaRepository->buscarPrincipal();
+        } catch (Throwable) {
+            $empresa = null;
+        }
+
+        $empresaIdEfectivo = isset($empresa['id']) ? (int) $empresa['id'] : $empresaId;
+        $empresaNombre = trim((string) ($empresa['nombre_comercial'] ?? ''));
+        $nombreComercial = $empresaNombre !== ''
+            ? $empresaNombre
+            : (string) ($row['nombre_comercial'] ?? ($defaults['nombre_comercial'] ?? 'ERP Embotelladora'));
+
+        $brandingLogoPath = $this->verificarArchivoExistente($row['logo_path'] ?? null);
+        $empresaLogoPath = $this->verificarArchivoExistente($empresa['logo_path'] ?? null);
+        $logoPath = $brandingLogoPath ?? $empresaLogoPath;
         $loginBgPath = $this->verificarArchivoExistente($row['login_bg_path'] ?? null);
         $faviconPath = $this->verificarArchivoExistente($row['favicon_path'] ?? null);
 
-        $logoUrl = $logoPath !== null ? $this->construirMediaUrl('logo', $logoPath) : null;
+        $brandingLogoUrl = $brandingLogoPath !== null ? $this->construirMediaUrl('logo', $brandingLogoPath) : null;
+        $empresaLogoUrl = $empresaLogoPath !== null
+            ? $this->construirMediaUrl('empresa_logo', $empresaLogoPath, $empresaIdEfectivo)
+            : null;
+        $logoUrl = $logoPath !== null
+            ? ($brandingLogoPath !== null ? $brandingLogoUrl : $empresaLogoUrl)
+            : null;
+        $logoFisicoPath = $logoPath !== null
+            ? $this->uploadDir . DIRECTORY_SEPARATOR . $logoPath
+            : null;
         $loginBgUrl = $loginBgPath !== null
             ? $this->construirMediaUrl('fondo', $loginBgPath)
             : $this->resolverFondoManualEnPublic();
@@ -97,26 +126,35 @@ class BrandingService
             : $defaultTimeout;
 
         $config = [
-            'id'                      => isset($row['id']) ? (int) $row['id'] : null,
-            'empresa_id'              => $empresaId,
-            'nombre_comercial'        => (string) ($row['nombre_comercial'] ?? ($defaults['nombre_comercial'] ?? 'ERP Embotelladora')),
-            'subtitulo'               => (string) ($row['subtitulo_login'] ?? ($defaults['subtitulo'] ?? 'Gestión Industrial y Almacén')),
-            'subtitulo_login'         => (string) ($row['subtitulo_login'] ?? ($defaults['subtitulo'] ?? 'Gestión Industrial y Almacén')),
-            'pie'                     => (string) ($row['pie_login'] ?? ($defaults['pie'] ?? 'Plataforma interna de uso exclusivo para personal autorizado')),
-            'pie_login'               => (string) ($row['pie_login'] ?? ($defaults['pie'] ?? 'Plataforma interna de uso exclusivo para personal autorizado')),
-            'soporte_nombre'          => (string) ($row['soporte_nombre'] ?? ($defaults['soporte_nombre'] ?? 'Administración de Sistemas')),
-            'soporte_telefono'        => (string) ($row['soporte_telefono'] ?? ($defaults['soporte_telefono'] ?? '+51 999 999 999')),
-            'soporte_correo'          => (string) ($row['soporte_correo'] ?? ($defaults['soporte_correo'] ?? 'soporte@embotelladora.local')),
-            'soporte_horario'         => (string) ($row['soporte_horario'] ?? ($defaults['soporte_horario'] ?? 'Lunes a Sábado, 08:00 – 18:00')),
-            'logo_path'               => $logoPath,
-            'login_bg_path'           => $loginBgPath,
-            'favicon_path'            => $faviconPath,
-            'logo_url'                => $logoUrl,
-            'login_bg_url'            => $loginBgUrl,
-            'favicon_url'             => $faviconUrl,
-            'tiene_favicon_propio'    => $faviconPath !== null,
-            'tiene_fondo_subido'      => $loginBgPath !== null,
-            'session_timeout_minutes' => $timeoutMinutes,
+            'id'                       => isset($row['id']) ? (int) $row['id'] : null,
+            'empresa_id'               => $empresaId,
+            'nombre_comercial'         => $nombreComercial,
+            'empresa_nombre_comercial' => $empresaNombre,
+            'empresa_razon_social'     => trim((string) ($empresa['razon_social'] ?? '')),
+            'empresa_ruc'              => trim((string) ($empresa['ruc'] ?? '')),
+            'empresa_logo_path'        => $empresaLogoPath,
+            'empresa_logo_url'         => $empresaLogoUrl,
+            'branding_logo_path'       => $brandingLogoPath,
+            'branding_logo_url'        => $brandingLogoUrl,
+            'tiene_logo_override'      => $brandingLogoPath !== null,
+            'subtitulo'                => (string) ($row['subtitulo_login'] ?? ($defaults['subtitulo'] ?? 'Gestión Industrial y Almacén')),
+            'subtitulo_login'          => (string) ($row['subtitulo_login'] ?? ($defaults['subtitulo'] ?? 'Gestión Industrial y Almacén')),
+            'pie'                      => (string) ($row['pie_login'] ?? ($defaults['pie'] ?? 'Plataforma interna de uso exclusivo para personal autorizado')),
+            'pie_login'                => (string) ($row['pie_login'] ?? ($defaults['pie'] ?? 'Plataforma interna de uso exclusivo para personal autorizado')),
+            'soporte_nombre'           => (string) ($row['soporte_nombre'] ?? ($defaults['soporte_nombre'] ?? 'Administración de Sistemas')),
+            'soporte_telefono'         => (string) ($row['soporte_telefono'] ?? ($defaults['soporte_telefono'] ?? '+51 999 999 999')),
+            'soporte_correo'           => (string) ($row['soporte_correo'] ?? ($defaults['soporte_correo'] ?? 'soporte@embotelladora.local')),
+            'soporte_horario'          => (string) ($row['soporte_horario'] ?? ($defaults['soporte_horario'] ?? 'Lunes a Sábado, 08:00 – 18:00')),
+            'logo_path'                => $logoPath,
+            'logo_fisico_path'         => $logoFisicoPath,
+            'login_bg_path'            => $loginBgPath,
+            'favicon_path'             => $faviconPath,
+            'logo_url'                 => $logoUrl,
+            'login_bg_url'             => $loginBgUrl,
+            'favicon_url'              => $faviconUrl,
+            'tiene_favicon_propio'     => $faviconPath !== null,
+            'tiene_fondo_subido'       => $loginBgPath !== null,
+            'session_timeout_minutes'  => $timeoutMinutes,
         ];
 
         self::$requestCache[$empresaId] = $config;
@@ -138,6 +176,13 @@ class BrandingService
         int $usuarioId
     ): array {
         $anterior = $this->repository->obtenerPorEmpresa($empresaId);
+        $empresa = $this->empresaRepository->buscarPorId($empresaId)
+            ?? $this->empresaRepository->buscarPrincipal();
+        $empresaLogoActual = $this->verificarArchivoExistente($empresa['logo_path'] ?? null);
+        $nombreComercialEmpresa = trim((string) ($empresa['nombre_comercial'] ?? ''));
+        $nombreComercialFinal = $nombreComercialEmpresa !== ''
+            ? $nombreComercialEmpresa
+            : (string) ($anterior['nombre_comercial'] ?? ($datos['nombre_comercial'] ?? 'ERP Embotelladora'));
 
         $fileErrors = [];
         $archivosNuevos = [];
@@ -202,12 +247,12 @@ class BrandingService
         $logoFinal = $logoActual;
         if ($subidaLogo['filename'] !== null) {
             $logoFinal = $subidaLogo['filename'];
-            if ($logoActual !== null) {
+            if ($logoActual !== null && $logoActual !== $empresaLogoActual) {
                 $archivosAEliminar[] = $logoActual;
             }
         } elseif (!empty($datos['quitar_logo'])) {
             $logoFinal = null;
-            if ($logoActual !== null) {
+            if ($logoActual !== null && $logoActual !== $empresaLogoActual) {
                 $archivosAEliminar[] = $logoActual;
             }
         }
@@ -239,7 +284,7 @@ class BrandingService
         }
 
         $payloadDb = [
-            'nombre_comercial'        => $datos['nombre_comercial'],
+            'nombre_comercial'        => $nombreComercialFinal,
             'razon_social'            => $anterior['razon_social'] ?? null,
             'ruc'                     => $anterior['ruc'] ?? null,
             'direccion_fiscal'        => $anterior['direccion_fiscal'] ?? null,
@@ -309,21 +354,37 @@ class BrandingService
      *
      * @return array{path: string, mime: string}|null
      */
-    public function obtenerArchivoMedia(string $tipo, int $empresaId = 1): ?array
+    public function obtenerArchivoMedia(string $tipo, int $empresaId = 1, ?int $overrideEmpresaId = null): ?array
     {
-        $columna = match ($tipo) {
-            'logo'    => 'logo_path',
-            'fondo'   => 'login_bg_path',
-            'favicon' => 'favicon_path',
-            default   => null,
-        };
+        if ($tipo === 'empresa_logo') {
+            $targetEmpresaId = ($overrideEmpresaId !== null && $overrideEmpresaId > 0)
+                ? $overrideEmpresaId
+                : $empresaId;
+            $empresa = $this->empresaRepository->buscarPorId($targetEmpresaId)
+                ?? $this->empresaRepository->buscarPrincipal();
+            $filename = $this->verificarArchivoExistente($empresa['logo_path'] ?? null);
+        } else {
+            $columna = match ($tipo) {
+                'logo'    => 'logo_path',
+                'fondo'   => 'login_bg_path',
+                'favicon' => 'favicon_path',
+                default   => null,
+            };
 
-        if ($columna === null) {
-            return null;
+            if ($columna === null) {
+                return null;
+            }
+
+            $row = $this->repository->obtenerPorEmpresa($empresaId);
+            $filename = $this->verificarArchivoExistente($row[$columna] ?? null);
+
+            if ($filename === null && $tipo === 'logo') {
+                $empresa = $this->empresaRepository->buscarPorId($empresaId)
+                    ?? $this->empresaRepository->buscarPrincipal();
+                $filename = $this->verificarArchivoExistente($empresa['logo_path'] ?? null);
+            }
         }
 
-        $row = $this->repository->obtenerPorEmpresa($empresaId);
-        $filename = $this->verificarArchivoExistente($row[$columna] ?? null);
         if ($filename === null) {
             return null;
         }
@@ -341,6 +402,27 @@ class BrandingService
         ];
     }
 
+    /**
+     * Resuelve la ruta física en disco del logo de una empresa (con fallback a la principal o Branding).
+     */
+    public function obtenerRutaFisicaLogo(?int $empresaId = null): ?string
+    {
+        $empresa = null;
+        if ($empresaId !== null && $empresaId > 0) {
+            $empresa = $this->empresaRepository->buscarPorId($empresaId);
+        }
+        $empresa = $empresa ?? $this->empresaRepository->buscarPrincipal();
+        $filename = $this->verificarArchivoExistente($empresa['logo_path'] ?? null);
+
+        if ($filename === null) {
+            $targetId = isset($empresa['id']) ? (int) $empresa['id'] : ($empresaId ?? 1);
+            $row = $this->repository->obtenerPorEmpresa($targetId);
+            $filename = $this->verificarArchivoExistente($row['logo_path'] ?? null);
+        }
+
+        return $filename !== null ? ($this->uploadDir . DIRECTORY_SEPARATOR . $filename) : null;
+    }
+
     private function verificarArchivoExistente(mixed $filename): ?string
     {
         if (!is_string($filename) || trim($filename) === '') {
@@ -352,18 +434,21 @@ class BrandingService
         return is_file($fullPath) ? $safe : null;
     }
 
-    private function construirMediaUrl(string $tipo, string $filename): string
+    private function construirMediaUrl(string $tipo, string $filename, ?int $empresaId = null): string
     {
         $fullPath = $this->uploadDir . DIRECTORY_SEPARATOR . $filename;
         $version = is_file($fullPath) ? (int) @filemtime($fullPath) : 0;
         $base = defined('BASE_URL') ? (string) BASE_URL : '';
 
-        return sprintf(
-            '%s/media/branding?tipo=%s%s',
-            $base,
-            rawurlencode($tipo),
-            $version > 0 ? '&v=' . $version : ''
-        );
+        $params = ['tipo' => $tipo];
+        if ($empresaId !== null && $empresaId > 0) {
+            $params['empresa_id'] = (string) $empresaId;
+        }
+        if ($version > 0) {
+            $params['v'] = (string) $version;
+        }
+
+        return $base . '/media/branding?' . http_build_query($params);
     }
 
     private function resolverFondoManualEnPublic(): ?string

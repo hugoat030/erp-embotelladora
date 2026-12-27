@@ -372,7 +372,7 @@ class UsuarioRepository extends BaseRepository
                     GROUP BY usuario_id
                 ) ua_grp ON ua_grp.usuario_id = u.id
                 WHERE {$whereSql}
-                ORDER BY u.estado ASC, COALESCE(c.es_sistema, 0) DESC, nombre_completo_resuelto ASC, u.usuario ASC, u.id ASC
+                ORDER BY COALESCE(u.updated_at, u.created_at) DESC, u.id DESC
                 LIMIT :limit OFFSET :offset";
 
         $stmt = $this->pdo->prepare($sql);

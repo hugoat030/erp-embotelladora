@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Core\TextNormalizer;
+
 /** @var array<string, mixed> $venta */
 /** @var array<int, array<string, mixed>> $detalles */
 /** @var array<string, mixed> $empresa */
@@ -46,6 +48,7 @@ $fmtCant = static function (float $val): string {
 
 $esc = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
 
+$clienteNombrePdf = TextNormalizer::abreviarRazonSocial((string) $venta['cliente_nombre']);
 $docTipo = $esBorrador ? 'PROFORMA / COTIZACIÓN' : 'NOTA DE VENTA';
 $docNumero = (string) $venta['codigo_venta'];
 $docEstado = $esBorrador ? '' : (string) $venta['estado'];
@@ -410,59 +413,43 @@ $docEstado = $esBorrador ? '' : (string) $venta['estado'];
             <?php endif; ?>
 
             <?php if (!$es80mm): ?>
-                <table class="pdf-meta-table">
+                <table class="pdf-meta-table" style="width: 100%; table-layout: fixed;">
                     <tr>
-                        <td colspan="2">
+                        <td style="width: 70%;">
                             <span class="pdf-meta-label">Cliente:</span>
-                            <strong><?= $esc((string) $venta['cliente_nombre']) ?></strong>
+                            <strong><?= $esc($clienteNombrePdf) ?></strong>
                         </td>
                         <td style="width: 30%;">
                             <span class="pdf-meta-label"><?= $esc($docEtiqueta) ?>:</span>
                             <span class="pdf-mono"><?= $esc($docValor !== '' ? $docValor : '—') ?></span>
                         </td>
                     </tr>
-                    <?php if (!$esBorrador): ?>
+                    <?php if ($direccionCliente !== ''): ?>
                         <tr>
-                            <td style="width: 33%;">
-                                <span class="pdf-meta-label">Fecha Emisión:</span>
-                                <span class="pdf-mono"><?= $esc(date('d/m/Y', strtotime((string) $venta['fecha_emision']))) ?></span>
-                            </td>
                             <td colspan="2">
-                                <span class="pdf-meta-label">Condición:</span>
-                                <?= $esc($condicionCorta) ?>
+                                <span class="pdf-meta-label">Dirección:</span>
+                                <?= $esc($direccionCliente) ?>
                             </td>
-                        </tr>
-                        <?php if ($direccionCliente !== ''): ?>
-                            <tr>
-                                <td colspan="3">
-                                    <span class="pdf-meta-label">Dirección:</span>
-                                    <?= $esc($direccionCliente) ?>
-                                </td>
-                            </tr>
-                        <?php endif; ?>
-                    <?php else: ?>
-                        <tr>
-                            <?php if ($direccionCliente !== ''): ?>
-                                <td style="width: 33%;">
-                                    <span class="pdf-meta-label">Fecha Emisión:</span>
-                                    <span class="pdf-mono"><?= $esc(date('d/m/Y', strtotime((string) $venta['fecha_emision']))) ?></span>
-                                </td>
-                                <td colspan="2">
-                                    <span class="pdf-meta-label">Dirección:</span>
-                                    <?= $esc($direccionCliente) ?>
-                                </td>
-                            <?php else: ?>
-                                <td colspan="3">
-                                    <span class="pdf-meta-label">Fecha Emisión:</span>
-                                    <span class="pdf-mono"><?= $esc(date('d/m/Y', strtotime((string) $venta['fecha_emision']))) ?></span>
-                                </td>
-                            <?php endif; ?>
                         </tr>
                     <?php endif; ?>
+                    <tr>
+                        <td style="width: 70%;">
+                            <?php if (!$esBorrador): ?>
+                                <span class="pdf-meta-label">Condición:</span>
+                                <?= $esc($condicionCorta) ?>
+                            <?php else: ?>
+                                &nbsp;
+                            <?php endif; ?>
+                        </td>
+                        <td style="width: 30%;">
+                            <span class="pdf-meta-label">Fecha Emisión:</span>
+                            <span class="pdf-mono"><?= $esc(date('d/m/Y', strtotime((string) $venta['fecha_emision']))) ?></span>
+                        </td>
+                    </tr>
                 </table>
             <?php else: ?>
                 <table class="pdf-meta-table-80">
-                    <tr><td><strong>Cliente:</strong> <?= $esc((string) $venta['cliente_nombre']) ?></td></tr>
+                    <tr><td><strong>Cliente:</strong> <?= $esc($clienteNombrePdf) ?></td></tr>
                     <tr><td><strong><?= $esc($docEtiqueta) ?>:</strong> <span class="pdf-mono"><?= $esc($docValor !== '' ? $docValor : '—') ?></span></td></tr>
                     <tr><td><strong>Emisión:</strong> <span class="pdf-mono"><?= $esc(date('d/m/Y', strtotime((string) $venta['fecha_emision']))) ?></span></td></tr>
                     <?php if (!$esBorrador): ?>
@@ -554,9 +541,6 @@ $docEstado = $esBorrador ? '' : (string) $venta['estado'];
                 <?php endif; ?>
             <?php endif; ?>
 
-            <?php if ($esBorrador): ?>
-                <div class="pdf-footer">Cotización referencial — precios sujetos a variación</div>
-            <?php endif; ?>
         </div>
 
         <?php if ($es80mm && !$esUltimaCopia): ?>

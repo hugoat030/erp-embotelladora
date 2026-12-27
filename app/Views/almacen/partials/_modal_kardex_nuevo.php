@@ -112,10 +112,6 @@ $puedeAjustar = isset($puedeAjustar) ? (bool) $puedeAjustar : false;
 
                     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
                         <div class="erp-alm-section-title mb-0">Detalle de ítems</div>
-                        <button type="button" class="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1" id="btnAgregarLineaKardex">
-                            <i class="<?= htmlspecialchars($icons['crear'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
-                            <span>Agregar línea</span>
-                        </button>
                     </div>
 
                     <div class="erp-alm-kardex-lines">
@@ -137,7 +133,13 @@ $puedeAjustar = isset($puedeAjustar) ? (bool) $puedeAjustar : false;
                             </table>
                         </div>
                         <div class="erp-alm-kardex-summary">
-                            <div class="small text-secondary" id="kxLineasErrorBox"></div>
+                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                <button type="button" class="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1" id="btnAgregarLineaKardex">
+                                    <i class="<?= htmlspecialchars($icons['crear'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
+                                    <span>Agregar línea</span>
+                                </button>
+                                <div class="small text-secondary" id="kxLineasErrorBox"></div>
+                            </div>
                             <div class="d-flex flex-wrap align-items-center gap-2">
                                 <span class="small text-secondary" data-kx-costo-col>Total:</span>
                                 <span class="h6 fw-bold erp-mono mb-0 text-primary" id="kxTotalEstimado" data-kx-costo-col>S/ 0.00</span>

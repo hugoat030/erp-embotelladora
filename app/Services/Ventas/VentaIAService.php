@@ -212,7 +212,7 @@ REGLAS ESTRICTAS:
 3. ANTI-AMBIGÜEDAD EN PRODUCTOS: Incluye en `lineas` únicamente los productos que coincidan de forma inequívoca con UN solo ítem del catálogo y tengan una cantidad positiva (`cantidad > 0`). Si un producto pedido es incompleto y puede corresponder a 2 o más ítems activos (ej. "agua 625" existiendo x15 y x20), NO lo agregues a `lineas`; regístralo en `no_encontrados` y explica las opciones posibles en `notas_ia` para que el usuario elija manualmente.
 4. Si en el pedido aparece el mismo ítem más de una vez, suma las cantidades en una sola línea.
 5. Si mencionan un producto o cliente que no coincide con el catálogo, regístralo brevemente en `no_encontrados`.
-6. En `observaciones` resume indicaciones de entrega, horario, dirección, envases o referencias relevantes (máximo 500 caracteres). Si no hay indicaciones, devuelve `""`.
+6. En `observaciones` resume indicaciones de entrega, horario, dirección, envases o referencias relevantes (máximo 500 caracteres). Si el mensaje/imagen menciona vehículos, camiones, colores de unidad, placas, choferes, turnos o notas de entrega (ej. "Camión azul:", "Camión blanco", "para mañana"), colócalos SIEMPRE en `observaciones` y NUNCA los asignes ni confundas con `tercero_id`/cliente. Si el mensaje solo incluye ese encabezado de camión y la lista de productos (sin razón social ni nombre de cliente real), devuelve `tercero_id: null` para que el usuario elija el cliente manualmente. Si no hay indicaciones, devuelve `""`.
 7. En `notas_ia` explica brevemente cualquier interpretación o ambigüedad (clientes o productos candidatos) que el usuario deba revisar manualmente.
 8. No incluyas precios, impuestos ni totales: el ERP los resolverá automáticamente desde sus reglas comerciales.
 

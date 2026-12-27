@@ -49,7 +49,7 @@ $assetUrl = static function (string $relativePath): string {
 
                 <div class="erp-login-visual-content">
                     <?php if ($logoUrl !== null): ?>
-                        <div class="erp-login-logo-box mb-3">
+                        <div class="erp-login-logo-box">
                             <img src="<?= htmlspecialchars($logoUrl, ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($nombreComercial, ENT_QUOTES, 'UTF-8') ?>" class="erp-login-logo-img">
                         </div>
                     <?php endif; ?>

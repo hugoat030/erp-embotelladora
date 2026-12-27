@@ -168,8 +168,8 @@ body.erp-print-body.is-80mm {
 }
 
 .erp-doc-logo {
-    max-width: 124px;
-    max-height: 58px;
+    max-width: 155px;
+    max-height: 70px;
     object-fit: contain;
     display: block;
 }
@@ -183,7 +183,8 @@ body.erp-print-body.is-80mm {
 }
 
 .erp-doc-company-name {
-    font-size: 12px;
+    font-size: 11pt;
+    line-height: 1.2;
     font-weight: 800;
     color: var(--erp-primary);
     margin: 0 0 2px;

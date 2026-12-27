@@ -91,7 +91,7 @@ class UnidadMedidaRepository extends BaseRepository
                     GROUP BY unidad_id
                 ) km_cnt ON km_cnt.unidad_id = u.id
                 WHERE {$whereSql}
-                ORDER BY u.estado ASC, u.es_sistema DESC, u.codigo ASC
+                ORDER BY COALESCE(u.updated_at, u.created_at) DESC, u.id DESC
                 LIMIT :limit OFFSET :offset";
 
         $stmt = $this->pdo->prepare($sql);

@@ -34,9 +34,79 @@ if (rootEl) {
     const modalTitle = document.getElementById('modalEmpresaTitleText');
     const inputEmpRuc = document.getElementById('emp_ruc');
     const empRucHelp = document.getElementById('empRucHelp');
+    const inputEmpLogo = document.getElementById('emp_logo');
+    const inputEmpQuitarLogo = document.getElementById('emp_quitar_logo');
+    const empLogoPreviewImg = document.getElementById('empLogoPreviewImg');
+    const empLogoPreviewEmpty = document.getElementById('empLogoPreviewEmpty');
+    const btnQuitarEmpLogo = document.getElementById('btnQuitarEmpLogo');
     const btnGuardar = document.getElementById('btnGuardarEmpresa');
 
     let isDirty = false;
+    let logoObjectUrl = null;
+    let logoInitialUrl = '';
+
+    function revokeLogoObjectUrl() {
+        if (logoObjectUrl) {
+            URL.revokeObjectURL(logoObjectUrl);
+            logoObjectUrl = null;
+        }
+    }
+
+    function updateLogoPreview(url) {
+        const hasUrl = Boolean(url);
+        if (empLogoPreviewImg) {
+            empLogoPreviewImg.src = hasUrl ? url : '';
+            empLogoPreviewImg.classList.toggle('d-none', !hasUrl);
+        }
+        if (empLogoPreviewEmpty) {
+            empLogoPreviewEmpty.classList.toggle('d-none', hasUrl);
+        }
+        if (btnQuitarEmpLogo) {
+            btnQuitarEmpLogo.classList.toggle('d-none', !hasUrl);
+        }
+    }
+
+    function resetLogoControl(initialUrl = '') {
+        revokeLogoObjectUrl();
+        logoInitialUrl = initialUrl || '';
+        if (inputEmpLogo) inputEmpLogo.value = '';
+        if (inputEmpQuitarLogo) inputEmpQuitarLogo.value = '0';
+        updateLogoPreview(logoInitialUrl);
+    }
+
+    inputEmpLogo?.addEventListener('change', () => {
+        revokeLogoObjectUrl();
+        const file = inputEmpLogo.files?.[0] ?? null;
+        if (file) {
+            const validMimes = ['image/png', 'image/jpeg', 'image/webp'];
+            if (!validMimes.includes(file.type)) {
+                inputEmpLogo.value = '';
+                mostrarToast({ mensaje: 'Formato no permitido. Usa PNG, JPG o WEBP.', tipo: 'error' });
+                updateLogoPreview(inputEmpQuitarLogo?.value === '1' ? '' : logoInitialUrl);
+                return;
+            }
+            if (file.size > 2 * 1024 * 1024) {
+                inputEmpLogo.value = '';
+                mostrarToast({ mensaje: 'El logo supera el tamaño máximo de 2 MB.', tipo: 'error' });
+                updateLogoPreview(inputEmpQuitarLogo?.value === '1' ? '' : logoInitialUrl);
+                return;
+            }
+            logoObjectUrl = URL.createObjectURL(file);
+            if (inputEmpQuitarLogo) inputEmpQuitarLogo.value = '0';
+            updateLogoPreview(logoObjectUrl);
+            isDirty = true;
+        } else {
+            updateLogoPreview(inputEmpQuitarLogo?.value === '1' ? '' : logoInitialUrl);
+        }
+    });
+
+    btnQuitarEmpLogo?.addEventListener('click', () => {
+        revokeLogoObjectUrl();
+        if (inputEmpLogo) inputEmpLogo.value = '';
+        if (inputEmpQuitarLogo) inputEmpQuitarLogo.value = logoInitialUrl ? '1' : '0';
+        updateLogoPreview('');
+        isDirty = true;
+    });
 
     function parseJsonSafe(raw, fallback) {
         try { return raw ? JSON.parse(raw) : fallback; } catch { return fallback; }
@@ -172,10 +242,11 @@ if (rootEl) {
     btnNueva?.addEventListener('click', () => {
         form.reset();
         clearErrors();
+        resetLogoControl('');
         document.getElementById('emp_id').value = '';
         if (inputEmpRuc) inputEmpRuc.readOnly = false;
         if (empRucHelp) {
-            empRucHelp.textContent = 'RUC peruano de 11 dígitos. Editable únicamente mientras no tenga sucursales, almacenes ni usuarios vinculados.';
+            empRucHelp.textContent = 'RUC peruano de 11 dígitos. Editable mientras no tenga movimientos registrados.';
         }
         modalTitle.textContent = 'Nueva empresa';
         isDirty = false;
@@ -187,21 +258,21 @@ if (rootEl) {
         clearErrors();
         const id = Number(document.getElementById('emp_id').value || 0);
         const esEdicion = id > 0;
-        const payload = {
-            id,
-            ruc: document.getElementById('emp_ruc').value.trim(),
-            razon_social: document.getElementById('emp_razon_social').value.trim(),
-            nombre_comercial: document.getElementById('emp_nombre_comercial').value.trim(),
-            direccion_fiscal: document.getElementById('emp_direccion').value.trim(),
-            telefono: document.getElementById('emp_telefono').value.trim(),
-            correo: document.getElementById('emp_correo').value.trim(),
-            moneda_base: document.getElementById('emp_moneda').value,
-        };
+        const formData = new FormData(form);
+        formData.set('id', String(id));
+        formData.set('ruc', document.getElementById('emp_ruc').value.trim());
+        formData.set('razon_social', document.getElementById('emp_razon_social').value.trim());
+        formData.set('nombre_comercial', document.getElementById('emp_nombre_comercial').value.trim());
+        formData.set('direccion_fiscal', document.getElementById('emp_direccion').value.trim());
+        formData.set('telefono', document.getElementById('emp_telefono').value.trim());
+        formData.set('correo', document.getElementById('emp_correo').value.trim());
+        formData.set('moneda_base', document.getElementById('emp_moneda').value);
+        formData.set('quitar_logo', inputEmpQuitarLogo?.value ?? '0');
 
         setBusy(true, esEdicion ? 'Actualizando...' : 'Guardando...');
         try {
             const url = `${baseUrl}/configuracion/empresas/${esEdicion ? 'editar' : 'crear'}`;
-            const res = await apiFetch(url, { method: 'POST', bodyJson: payload });
+            const res = await apiFetch(url, { method: 'POST', body: formData });
             if (!res.ok) {
                 applyErrors(res.errors);
                 if (!res.errors || Object.keys(res.errors).length === 0) {
@@ -210,9 +281,10 @@ if (rootEl) {
                 return;
             }
             isDirty = false;
+            revokeLogoObjectUrl();
             modal?.hide();
             mostrarToast({ mensaje: res.message, tipo: 'exito' });
-            await tabla.reload();
+            await tabla.resetToFirstPage({ highlightFirst: true });
         } catch {
             mostrarToast({ mensaje: 'Error de conexión al guardar la empresa.', tipo: 'error' });
         } finally {
@@ -230,18 +302,22 @@ if (rootEl) {
         if (btn.dataset.action === 'editar') {
             form.reset();
             clearErrors();
+            resetLogoControl(item.logo_url ?? '');
             document.getElementById('emp_id').value = String(item.id);
             document.getElementById('emp_ruc').value = item.ruc;
             const refsTotal = Number(item.referencias_total ?? 0);
-            const rucBloqueado = Boolean(item.es_principal) || refsTotal > 0;
+            const movsTotal = Number(item.movimientos_total ?? 0);
+            const rucBloqueado = item.ruc_bloqueado !== undefined
+                ? Boolean(item.ruc_bloqueado)
+                : (Boolean(item.es_principal) ? movsTotal > 0 : (movsTotal > 0 || refsTotal > 0));
             if (inputEmpRuc) inputEmpRuc.readOnly = rucBloqueado;
             if (empRucHelp) {
-                if (item.es_principal) {
-                    empRucHelp.textContent = 'RUC protegido: la empresa principal del ERP no puede modificar su RUC.';
-                } else if (refsTotal > 0) {
+                if (movsTotal > 0) {
+                    empRucHelp.textContent = `RUC protegido: esta empresa tiene ${movsTotal} movimiento(s) registrado(s) (ventas, compras o kardex).`;
+                } else if (rucBloqueado && refsTotal > 0) {
                     empRucHelp.textContent = `RUC bloqueado: esta empresa tiene ${refsTotal} registro(s) vinculado(s). Solo puedes editar sus demás datos.`;
                 } else {
-                    empRucHelp.textContent = 'Editable mientras la empresa tenga 0 registros vinculados.';
+                    empRucHelp.textContent = 'Editable mientras la empresa no tenga movimientos registrados.';
                 }
             }
             document.getElementById('emp_razon_social').value = item.razon_social;
@@ -278,7 +354,7 @@ if (rootEl) {
                     return;
                 }
                 mostrarToast({ mensaje: res.message, tipo: 'exito' });
-                await tabla.reload();
+                await tabla.resetToFirstPage({ highlightFirst: true });
             } catch {
                 mostrarToast({ mensaje: 'Error de conexión.', tipo: 'error' });
             }
@@ -305,7 +381,7 @@ if (rootEl) {
                     return;
                 }
                 mostrarToast({ mensaje: res.message, tipo: 'exito' });
-                await tabla.reload();
+                await tabla.resetToFirstPage({ highlightFirst: true });
             } catch {
                 mostrarToast({ mensaje: 'Error de conexión al eliminar la empresa.', tipo: 'error' });
             }

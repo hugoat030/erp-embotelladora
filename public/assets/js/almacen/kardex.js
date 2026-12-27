@@ -488,6 +488,14 @@ if (rootEl) {
     btnAgregarLinea?.addEventListener('click', () => {
         agregarLineaKardex();
         isDirty = true;
+        const ultimaFila = lineasBody?.lastElementChild;
+        if (ultimaFila) {
+            ultimaFila.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            const tsControl = ultimaFila.querySelector('.ts-control input, select');
+            if (tsControl && typeof tsControl.focus === 'function') {
+                setTimeout(() => tsControl.focus({ preventScroll: true }), 120);
+            }
+        }
     });
 
     lineasBody?.addEventListener('input', (e) => {

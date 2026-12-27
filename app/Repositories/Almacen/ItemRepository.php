@@ -141,7 +141,7 @@ class ItemRepository extends BaseRepository
                     GROUP BY cd.item_id
                 ) cmp_d ON cmp_d.item_id = i.id
                 WHERE {$whereSql}
-                ORDER BY i.estado ASC, i.sku ASC
+                ORDER BY COALESCE(i.updated_at, i.created_at) DESC, i.id DESC
                 LIMIT :limit OFFSET :offset";
 
         $stmt = $this->pdo->prepare($sql);

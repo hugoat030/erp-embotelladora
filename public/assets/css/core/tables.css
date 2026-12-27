@@ -60,3 +60,20 @@
     font-size: var(--erp-font-size-sm);
     color: var(--erp-text-secondary);
 }
+
+/* Resaltado breve (~2s) para filas recién creadas o editadas */
+@keyframes erp-row-highlight-fade {
+    0% {
+        background-color: var(--erp-primary-soft);
+    }
+    70% {
+        background-color: var(--erp-primary-soft);
+    }
+    100% {
+        background-color: transparent;
+    }
+}
+
+.erp-table tbody tr.erp-row-highlight > td {
+    animation: erp-row-highlight-fade 2s ease-out forwards;
+}

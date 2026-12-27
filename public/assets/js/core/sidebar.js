@@ -245,3 +245,16 @@ function initSidebar() {
 }
 
 document.addEventListener('DOMContentLoaded', initSidebar);
+
+// Bloqueo global de la rueda del mouse en inputs numéricos para evitar cambios accidentales
+document.addEventListener(
+    'wheel',
+    (event) => {
+        const active = document.activeElement;
+        if (active && active.tagName === 'INPUT' && active.type === 'number') {
+            event.preventDefault();
+            active.blur();
+        }
+    },
+    { passive: false }
+);

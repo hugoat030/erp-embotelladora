@@ -12,7 +12,7 @@ $unidadesActivas = isset($unidadesActivas) && is_array($unidadesActivas) ? $unid
 $categoriasActivas = isset($categoriasActivas) && is_array($categoriasActivas) ? $categoriasActivas : [];
 ?>
 <div class="modal fade" id="modalItem" tabindex="-1" aria-labelledby="modalItemTitle" aria-hidden="true">
-    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-dialog modal-xl modal-fullscreen-sm-down modal-dialog-centered modal-dialog-scrollable">
         <form id="formItem" class="modal-content" novalidate>
             <div class="modal-header">
                 <h2 class="modal-title h6 fw-bold d-flex align-items-center gap-2" id="modalItemTitle">

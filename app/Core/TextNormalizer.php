@@ -60,4 +60,35 @@ final class TextNormalizer
 
         return $normalized !== '' ? $normalized : null;
     }
+
+    /**
+     * Abrevia formas societarias largas de SUNAT al final de la razón social
+     * usando las siglas estándar en Perú (E.I.R.L., S.R.L., S.A.C., S.A.A., S.A.).
+     * Uso exclusivo para presentación (ej. PDFs), sin alterar el registro en BD.
+     */
+    public static function abreviarRazonSocial(string $texto): string
+    {
+        $limpio = trim($texto);
+        if ($limpio === '') {
+            return '';
+        }
+
+        $patrones = [
+            '/\s+EMPRESA\s+INDIVIDUAL\s+DE\s+RESPONSABILIDAD\s+LIMITADA\.?$/iu'   => ' E.I.R.L.',
+            '/\s+SOCIEDAD\s+COMERCIAL\s+DE\s+RESPONSABILIDAD\s+LIMITADA\.?$/iu'   => ' S.R.L.',
+            '/\s+SOCIEDAD\s+DE\s+RESPONSABILIDAD\s+LIMITADA\.?$/iu'               => ' S.R.L.',
+            '/\s+SOCIEDAD\s+AN[OÓ]NIMA\s+CERRADA\.?$/iu'                          => ' S.A.C.',
+            '/\s+SOCIEDAD\s+AN[OÓ]NIMA\s+ABIERTA\.?$/iu'                          => ' S.A.A.',
+            '/\s+SOCIEDAD\s+AN[OÓ]NIMA\.?$/iu'                                    => ' S.A.',
+        ];
+
+        foreach ($patrones as $regex => $sigla) {
+            $resultado = preg_replace($regex, $sigla, $limpio, 1, $count);
+            if ($count > 0 && is_string($resultado)) {
+                return $resultado;
+            }
+        }
+
+        return $limpio;
+    }
 }

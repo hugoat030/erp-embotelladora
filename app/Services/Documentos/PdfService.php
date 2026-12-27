@@ -54,8 +54,52 @@ class PdfService
     }
 
     /**
-     * Convierte una ruta/URL de logo local en Data URI base64 para evitar fallos
-     * de resolución HTTP o rutas relativas dentro de Dompdf (XAMPP / cPanel).
+     * Convierte un archivo de imagen físico en disco a Data URI Base64.
+     * Garantiza el renderizado en Dompdf sin depender de red ni rutas HTTP (local / cPanel).
+     */
+    public static function fileToBase64(string $filePath): string
+    {
+        $real = @realpath($filePath);
+        if ($real === false || !is_file($real) || !is_readable($real)) {
+            return '';
+        }
+
+        $ext = strtolower(pathinfo($real, PATHINFO_EXTENSION));
+        $mime = match ($ext) {
+            'png'  => 'image/png',
+            'jpg', 'jpeg' => 'image/jpeg',
+            'gif'  => 'image/gif',
+            'webp' => 'image/webp',
+            'svg'  => 'image/svg+xml',
+            default => '',
+        };
+
+        if ($mime === '' && function_exists('finfo_open')) {
+            $finfo = finfo_open(FILEINFO_MIME_TYPE);
+            if ($finfo !== false) {
+                $detected = (string) finfo_file($finfo, $real);
+                finfo_close($finfo);
+                if (str_starts_with($detected, 'image/')) {
+                    $mime = $detected;
+                }
+            }
+        }
+
+        if ($mime === '') {
+            $mime = 'image/png';
+        }
+
+        $raw = @file_get_contents($real);
+        if (!is_string($raw) || $raw === '') {
+            return '';
+        }
+
+        return 'data:' . $mime . ';base64,' . base64_encode($raw);
+    }
+
+    /**
+     * Convierte una ruta física, ruta relativa o URL de logo local en Data URI base64
+     * para evitar fallos de resolución HTTP dentro de Dompdf (XAMPP / cPanel).
      */
     public static function logoToBase64(string $logoUrl, ?string $publicDir = null): string
     {
@@ -68,10 +112,16 @@ class PdfService
             return $url;
         }
 
+        // Si ya es una ruta física existente en disco, convertir directamente
+        $direct = self::fileToBase64($url);
+        if ($direct !== '') {
+            return $direct;
+        }
+
         $basePublic = $publicDir !== null ? rtrim($publicDir, '/\\') : dirname(__DIR__, 3) . '/public';
         $path = parse_url($url, PHP_URL_PATH);
         if (!is_string($path) || $path === '') {
-            return $url;
+            return '';
         }
 
         // Intentar resolver la ruta local bajo /public (soporta subcarpeta como /erp-embotelladora/public/...)
@@ -94,25 +144,13 @@ class PdfService
         $candidatos[] = $basePublic . '/' . ltrim($path, '/');
 
         foreach ($candidatos as $archivo) {
-            $real = @realpath($archivo);
-            if ($real !== false && is_file($real) && is_readable($real)) {
-                $ext = strtolower(pathinfo($real, PATHINFO_EXTENSION));
-                $mime = match ($ext) {
-                    'png'  => 'image/png',
-                    'jpg', 'jpeg' => 'image/jpeg',
-                    'gif'  => 'image/gif',
-                    'webp' => 'image/webp',
-                    'svg'  => 'image/svg+xml',
-                    default => (function_exists('mime_content_type') ? ((string) @mime_content_type($real)) : 'image/png'),
-                };
-                $raw = @file_get_contents($real);
-                if (is_string($raw) && $raw !== '') {
-                    return 'data:' . $mime . ';base64,' . base64_encode($raw);
-                }
+            $encoded = self::fileToBase64($archivo);
+            if ($encoded !== '') {
+                return $encoded;
             }
         }
 
-        return $url;
+        return '';
     }
 
     /**
@@ -164,6 +202,111 @@ class PdfService
         $options->set('chroot', dirname(__DIR__, 3) . '/public');
 
         return new Dompdf($options);
+    }
+
+    /**
+     * Construye un nombre de archivo PDF estandarizado y seguro:
+     * `{TIPO}_{NUMERO}_{CLIENTE}.pdf`
+     *
+     * Ejemplos:
+     * - DESPACHO_VNT-2026-000003_SUYOSGROUP.pdf
+     * - PROFORMA_VNT-2026-000004_SUYOSGROUP.pdf
+     * - NOTA_VENTA_VNT-2026-000005_SUYOSGROUP.pdf
+     * - COMPRA_CMP-2026-000001_PROVEEDOR.pdf
+     */
+    public static function construirNombreArchivo(string $tipo, string $numero, string $entidadNombre = ''): string
+    {
+        $tipoLimpio = self::sanitizarSegmentoNombre($tipo, 20);
+        if ($tipoLimpio === '') {
+            $tipoLimpio = 'DOCUMENTO';
+        }
+
+        $numeroLimpio = preg_replace('/[^A-Za-z0-9-]+/', '_', trim($numero)) ?? '';
+        $numeroLimpio = trim((string) preg_replace('/_+/', '_', $numeroLimpio), '_');
+        $numeroLimpio = strtoupper($numeroLimpio);
+        if ($numeroLimpio === '') {
+            $numeroLimpio = '0';
+        }
+
+        $entidadLimpia = self::sanitizarNombreEntidad($entidadNombre, 25);
+
+        $partes = [$tipoLimpio, $numeroLimpio];
+        if ($entidadLimpia !== '') {
+            $partes[] = $entidadLimpia;
+        }
+
+        return implode('_', $partes) . '.pdf';
+    }
+
+    /**
+     * Quita la forma societaria, tildes, puntos y caracteres especiales,
+     * reemplaza espacios por `_`, convierte a mayúsculas y recorta a `$maxLen`.
+     */
+    private static function sanitizarNombreEntidad(string $nombre, int $maxLen = 25): string
+    {
+        $limpio = trim($nombre);
+        if ($limpio === '') {
+            return '';
+        }
+
+        // Quitar formas societarias largas o abreviadas al final
+        $patrones = [
+            '/\s+EMPRESA\s+INDIVIDUAL\s+DE\s+RESPONSABILIDAD\s+LIMITADA\.?$/iu',
+            '/\s+SOCIEDAD\s+COMERCIAL\s+DE\s+RESPONSABILIDAD\s+LIMITADA\.?$/iu',
+            '/\s+SOCIEDAD\s+DE\s+RESPONSABILIDAD\s+LIMITADA\.?$/iu',
+            '/\s+SOCIEDAD\s+AN[OÓ]NIMA\s+CERRADA\.?$/iu',
+            '/\s+SOCIEDAD\s+AN[OÓ]NIMA\s+ABIERTA\.?$/iu',
+            '/\s+SOCIEDAD\s+AN[OÓ]NIMA\.?$/iu',
+            '/\s+E\.?\s*I\.?\s*R\.?\s*L\.?$/iu',
+            '/\s+S\.?\s*R\.?\s*L\.?$/iu',
+            '/\s+S\.?\s*A\.?\s*C\.?$/iu',
+            '/\s+S\.?\s*A\.?\s*A\.?$/iu',
+            '/\s+S\.?\s*A\.?$/iu',
+        ];
+        foreach ($patrones as $regex) {
+            $res = preg_replace($regex, '', $limpio, 1, $count);
+            if ($count > 0 && is_string($res)) {
+                $limpio = trim($res);
+                break;
+            }
+        }
+
+        return self::sanitizarSegmentoNombre($limpio, $maxLen);
+    }
+
+    private static function sanitizarSegmentoNombre(string $texto, int $maxLen): string
+    {
+        $limpio = trim($texto);
+        if ($limpio === '') {
+            return '';
+        }
+
+        // Reemplazar tildes y eñes por equivalentes ASCII
+        $mapa = [
+            'Á' => 'A', 'À' => 'A', 'Ä' => 'A', 'Â' => 'A', 'Ã' => 'A',
+            'á' => 'A', 'à' => 'A', 'ä' => 'A', 'â' => 'A', 'ã' => 'A',
+            'É' => 'E', 'È' => 'E', 'Ë' => 'E', 'Ê' => 'E',
+            'é' => 'E', 'è' => 'E', 'ë' => 'E', 'ê' => 'E',
+            'Í' => 'I', 'Ì' => 'I', 'Ï' => 'I', 'Î' => 'I',
+            'í' => 'I', 'ì' => 'I', 'ï' => 'I', 'î' => 'I',
+            'Ó' => 'O', 'Ò' => 'O', 'Ö' => 'O', 'Ô' => 'O', 'Õ' => 'O',
+            'ó' => 'O', 'ò' => 'O', 'ö' => 'O', 'ô' => 'O', 'õ' => 'O',
+            'Ú' => 'U', 'Ù' => 'U', 'Ü' => 'U', 'Û' => 'U',
+            'ú' => 'U', 'ù' => 'U', 'ü' => 'U', 'û' => 'U',
+            'Ñ' => 'N', 'ñ' => 'N', 'Ç' => 'C', 'ç' => 'C',
+        ];
+        $limpio = strtr($limpio, $mapa);
+        $limpio = mb_strtoupper($limpio, 'UTF-8');
+        $limpio = str_replace(['.', ',', ';', ':'], '', $limpio);
+        $limpio = (string) preg_replace('/[^A-Z0-9\s_]+/', '', $limpio);
+        $limpio = (string) preg_replace('/[\s_]+/', '_', $limpio);
+        $limpio = trim($limpio, '_');
+
+        if ($maxLen > 0 && strlen($limpio) > $maxLen) {
+            $limpio = rtrim(substr($limpio, 0, $maxLen), '_');
+        }
+
+        return $limpio;
     }
 
     private function sanitizarNombreArchivo(string $filename): string

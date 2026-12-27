@@ -78,8 +78,11 @@
     overflow: hidden;
     display: flex;
     flex-direction: column;
-    justify-content: space-between;
-    padding: var(--erp-space-5);
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    gap: var(--erp-space-3);
+    padding: var(--erp-space-5) calc(var(--erp-space-5) + 46px) var(--erp-space-5) var(--erp-space-5);
     color: var(--erp-text-inverse);
 }
 
@@ -114,7 +117,11 @@
 .erp-login-visual-content {
     position: relative;
     z-index: 2;
-    max-width: 82%;
+    max-width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--erp-space-3);
 }
 
 .erp-login-logo-box {
@@ -122,15 +129,15 @@
     align-items: center;
     justify-content: center;
     background-color: var(--erp-bg-surface);
-    padding: var(--erp-space-2) var(--erp-space-3);
-    border-radius: var(--erp-radius-md);
-    box-shadow: var(--erp-shadow-sm);
-    max-width: 180px;
+    padding: 0.75rem 1.25rem;
+    border-radius: var(--erp-radius-lg);
+    box-shadow: var(--erp-shadow-md);
+    max-width: 210px;
 }
 
 .erp-login-logo-img {
-    max-height: 44px;
-    max-width: 150px;
+    max-height: 52px;
+    max-width: 168px;
     width: auto;
     height: auto;
     object-fit: contain;
@@ -155,16 +162,18 @@
     font-size: var(--erp-font-size-xs);
     font-weight: 600;
     letter-spacing: 0.03em;
-    opacity: 0.92;
+    opacity: 0.94;
 }
 
 .erp-login-visual-caption {
     position: relative;
     z-index: 2;
-    max-width: 78%;
-    font-size: var(--erp-font-size-xs);
+    max-width: 260px;
+    font-size: var(--erp-font-size-sm);
+    font-weight: 400;
+    line-height: 1.4;
     color: var(--erp-primary-soft);
-    opacity: 0.85;
+    opacity: 0.92;
 }
 
 /* Divisor curvo en S (escritorio) */
@@ -218,21 +227,21 @@
     margin-bottom: var(--erp-space-5);
 }
 
-/* Inputs redondeados tipo píldora (estilo referencia) */
+/* Inputs corporativos uniformes y cómodos al tacto */
 .erp-login-pill-group {
     display: flex;
     align-items: center;
     background-color: var(--erp-bg-surface);
     border: 1px solid var(--erp-border-strong);
-    border-radius: var(--erp-radius-pill);
+    border-radius: 10px;
     padding: 0 var(--erp-space-2) 0 var(--erp-space-3);
     min-height: 46px;
     transition: border-color var(--erp-transition-fast), box-shadow var(--erp-transition-fast);
 }
 
 .erp-login-pill-group:focus-within {
-    border-color: var(--erp-secondary);
-    box-shadow: 0 0 0 0.2rem var(--erp-secondary-soft);
+    border-color: var(--erp-primary);
+    box-shadow: 0 0 0 0.2rem var(--erp-primary-soft);
 }
 
 .erp-login-pill-icon {
@@ -276,7 +285,7 @@
 .erp-login-icon-btn {
     background: transparent;
     border: 0;
-    border-radius: var(--erp-radius-pill);
+    border-radius: var(--erp-radius-sm);
     color: var(--erp-text-muted);
     width: 34px;
     height: 34px;
@@ -298,7 +307,7 @@
     background-color: var(--erp-danger-soft);
     border: 1px solid var(--erp-danger-border);
     color: var(--erp-danger);
-    border-radius: var(--erp-radius-md);
+    border-radius: 10px;
     padding: var(--erp-space-2) var(--erp-space-3);
     font-size: var(--erp-font-size-xs);
     display: flex;
@@ -310,7 +319,7 @@
     background-color: var(--erp-success-soft);
     border: 1px solid var(--erp-success-border);
     color: var(--erp-success);
-    border-radius: var(--erp-radius-md);
+    border-radius: 10px;
     padding: var(--erp-space-2) var(--erp-space-3);
     font-size: var(--erp-font-size-xs);
     display: flex;
@@ -322,7 +331,7 @@
     background-color: var(--erp-warning-soft);
     border: 1px solid var(--erp-warning-border);
     color: var(--erp-warning);
-    border-radius: var(--erp-radius-md);
+    border-radius: 10px;
     padding: var(--erp-space-2) var(--erp-space-3);
     font-size: var(--erp-font-size-xs);
     display: flex;
@@ -355,19 +364,24 @@
 }
 
 .erp-login-options .form-check-label {
-    color: var(--erp-text-muted);
+    color: var(--erp-text-secondary);
+    cursor: pointer;
+}
+
+.erp-login-options .form-check-input {
+    border: 1.5px solid var(--erp-text-muted);
     cursor: pointer;
 }
 
 .erp-login-options .form-check-input:checked {
-    background-color: var(--erp-secondary);
-    border-color: var(--erp-secondary);
+    background-color: var(--erp-primary);
+    border-color: var(--erp-primary);
 }
 
 .erp-login-link {
-    color: var(--erp-text-muted);
-    text-decoration: underline;
-    font-weight: 400;
+    color: var(--erp-primary);
+    text-decoration: none;
+    font-weight: 500;
     background: transparent;
     border: 0;
     padding: 0;
@@ -376,32 +390,34 @@
 
 .erp-login-link:hover,
 .erp-login-link:focus-visible {
-    color: var(--erp-primary);
+    color: var(--erp-primary-hover);
+    text-decoration: underline;
 }
 
-/* Botón principal centrado estilo píldora */
+/* Botón principal de ancho completo (mobile-first) */
 .erp-login-submit-wrap {
     display: flex;
-    justify-content: center;
+    justify-content: stretch;
 }
 
 .erp-login-submit {
-    background-color: var(--erp-secondary);
-    border: 1px solid var(--erp-secondary);
-    color: var(--erp-secondary-contrast);
-    font-size: var(--erp-font-size-sm);
+    width: 100%;
+    min-height: 46px;
+    background-color: var(--erp-primary);
+    border: 1px solid var(--erp-primary);
+    color: var(--erp-primary-contrast);
+    font-size: var(--erp-font-size-base);
     font-weight: 600;
-    min-width: 190px;
-    padding: 0.65rem var(--erp-space-5);
-    border-radius: var(--erp-radius-pill);
+    padding: 0.65rem var(--erp-space-4);
+    border-radius: 10px;
     box-shadow: var(--erp-shadow-sm);
     transition: background-color var(--erp-transition-fast), border-color var(--erp-transition-fast), transform var(--erp-transition-fast);
 }
 
 .erp-login-submit:hover,
 .erp-login-submit:focus-visible {
-    background-color: var(--erp-primary);
-    border-color: var(--erp-primary);
+    background-color: var(--erp-primary-hover);
+    border-color: var(--erp-primary-hover);
     color: var(--erp-primary-contrast);
 }
 
@@ -468,7 +484,7 @@
 /* Adaptación Mobile-First */
 @media (max-width: 767.98px) {
     .erp-login-page {
-        padding: var(--erp-space-4) var(--erp-space-3);
+        padding: var(--erp-space-3);
     }
 
     .erp-login-card {
@@ -479,8 +495,9 @@
     }
 
     .erp-login-visual {
-        min-height: 132px;
-        padding: var(--erp-space-4) var(--erp-space-4) var(--erp-space-6);
+        min-height: auto;
+        padding: var(--erp-space-4) var(--erp-space-3);
+        gap: var(--erp-space-2);
         justify-content: center;
         align-items: center;
         text-align: center;
@@ -488,37 +505,45 @@
 
     .erp-login-visual-content {
         max-width: 100%;
+        gap: var(--erp-space-2);
+    }
+
+    .erp-login-logo-box {
+        padding: 0.55rem 1rem;
+        border-radius: var(--erp-radius-md);
+    }
+
+    .erp-login-logo-img {
+        max-height: 40px;
+        max-width: 140px;
     }
 
     .erp-login-visual-caption {
         display: none;
     }
 
-    .erp-login-wave-desktop {
+    .erp-login-wave-desktop,
+    .erp-login-wave-mobile {
         display: none;
     }
 
-    .erp-login-wave-mobile {
-        display: block;
-        position: absolute;
-        left: -1px;
-        right: -1px;
-        bottom: -2px;
-        width: calc(100% + 2px);
-        height: 38px;
-        z-index: 3;
-        pointer-events: none;
-    }
-
-    .erp-login-wave-mobile path {
-        fill: var(--erp-bg-surface);
-    }
-
     .erp-login-panel {
-        padding: var(--erp-space-4) var(--erp-space-4) var(--erp-space-5);
+        padding: var(--erp-space-4) var(--erp-space-4) var(--erp-space-4);
     }
 
     .erp-login-title {
         font-size: 1.65rem;
+    }
+
+    .erp-login-subtitle {
+        margin-bottom: var(--erp-space-4);
+    }
+
+    .erp-login-pill-input {
+        font-size: 16px;
+    }
+
+    .erp-login-footer {
+        margin-top: var(--erp-space-4);
     }
 }

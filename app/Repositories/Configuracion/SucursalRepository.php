@@ -78,7 +78,7 @@ class SucursalRepository extends BaseRepository
                     GROUP BY sucursal_id
                 ) a_cnt ON a_cnt.sucursal_id = s.id
                 WHERE {$whereSql}
-                ORDER BY s.es_principal DESC, s.estado ASC, s.nombre ASC
+                ORDER BY COALESCE(s.updated_at, s.created_at) DESC, s.id DESC
                 LIMIT :limit OFFSET :offset";
 
         $stmt = $this->pdo->prepare($sql);

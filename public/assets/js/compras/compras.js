@@ -274,7 +274,7 @@ if (rootEl) {
             </td>
             <td>
                 <input type="number" step="0.0001" min="0" class="form-control form-control-sm erp-mono text-end"
-                       data-cmp-field="precio_unitario" value="${prefill ? Number(prefill.precio_unitario_ingresado).toFixed(4) : '0.0000'}">
+                       data-cmp-field="precio_unitario" value="${prefill ? Number(prefill.precio_unitario_ingresado).toFixed(4) : '0.0000'}" onfocus="this.select()">
                 <div class="small text-end text-muted mt-1" data-cmp-costo-abrev></div>
             </td>
             <td class="text-end erp-mono small fw-semibold" data-cmp-subtotal>S/ 0.00</td>
@@ -329,7 +329,41 @@ if (rootEl) {
             },
         });
 
-        if (prefill && ts) {
+        if (prefill && ts && prefill.item_nombre) {
+            const unidadesPrefill = Array.isArray(prefill.unidades) && prefill.unidades.length > 0
+                ? prefill.unidades
+                : [{
+                    item_unidad_id: prefill.item_unidad_id ? Number(prefill.item_unidad_id) : null,
+                    unidad_id: Number(prefill.unidad_id || 0),
+                    nombre: prefill.presentacion_etiqueta || prefill.unidad_nombre || prefill.unidad_abrev || 'UND',
+                    abreviatura: prefill.unidad_abrev || prefill.unidad_base_abrev || 'und',
+                    factor: Number(prefill.factor_conversion || 1),
+                    es_base: !prefill.item_unidad_id,
+                }];
+            const found = {
+                value: String(prefill.item_id),
+                id: Number(prefill.item_id),
+                label: String(prefill.item_nombre),
+                sku: String(prefill.sku || ''),
+                sublabel: String(prefill.sku || ''),
+                unidad_abrev: prefill.unidad_base_abrev || prefill.unidad_abrev || 'und',
+                controla_lote: Boolean(prefill.controla_lote),
+                unidades: unidadesPrefill,
+            };
+            ts.addOption(found);
+            ts.setValue(String(found.value), true);
+            rowItemMeta.set(tr, found);
+            tr.dataset.unidadBaseAbrev = found.unidad_abrev;
+            poblarUnidadesLinea(tr, found, {
+                selectedItemUnidadId: prefill.item_unidad_id,
+                selectedUnidadId: prefill.unidad_id,
+            });
+            if (loteInp) {
+                loteInp.placeholder = found.controla_lote ? 'Lote * (oblig.)' : 'Lote (opc.)';
+            }
+            if (hintEl) hintEl.textContent = found.sublabel || '';
+            recalcularTotales();
+        } else if (prefill && ts) {
             try {
                 const resItem = await apiFetch(`${baseUrl}/almacen/items/buscar?solo_comprables=1&q=${encodeURIComponent(prefill.sku)}&limit=10`, { method: 'GET' });
                 const found = (resItem.data?.items || []).find((x) => Number(x.value) === Number(prefill.item_id));
@@ -393,6 +427,14 @@ if (rootEl) {
     btnAgregarLinea?.addEventListener('click', () => {
         agregarLineaCompra();
         isDirty = true;
+        const ultimaFila = lineasBody?.lastElementChild;
+        if (ultimaFila) {
+            ultimaFila.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            const tsControl = ultimaFila.querySelector('.ts-control input, select');
+            if (tsControl && typeof tsControl.focus === 'function') {
+                setTimeout(() => tsControl.focus({ preventScroll: true }), 120);
+            }
+        }
     });
 
     lineasBody?.addEventListener('input', () => {

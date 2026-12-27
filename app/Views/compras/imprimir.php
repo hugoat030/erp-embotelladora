@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Core\TextNormalizer;
+
 /** @var array<string, mixed> $compra */
 /** @var array<int, array<string, mixed>> $detalles */
 /** @var array<string, mixed> $empresa */
@@ -28,7 +30,6 @@ $assetUrl = static function (string $relativePath): string {
 $docTipo = 'REGISTRO DE COMPRA';
 $docNumero = (string) $compra['codigo_compra'];
 $docEstado = (string) $compra['estado'];
-$docAvisoPie = 'Documento interno de control de compras y recepción en almacén.';
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -70,7 +71,7 @@ $docAvisoPie = 'Documento interno de control de compras y recepción en almacén
             <section class="erp-doc-meta-card">
                 <div class="erp-doc-meta-item <?= !$es80mm ? 'is-span-2' : '' ?>">
                     <div class="erp-doc-meta-label">Proveedor</div>
-                    <div class="erp-doc-meta-value"><?= $esc((string) $compra['proveedor_nombre']) ?></div>
+                    <div class="erp-doc-meta-value"><?= $esc(TextNormalizer::abreviarRazonSocial((string) $compra['proveedor_nombre'])) ?></div>
                 </div>
                 <div class="erp-doc-meta-item">
                     <div class="erp-doc-meta-label">RUC / Doc.</div>

@@ -319,12 +319,32 @@ export function createServerTable(config) {
 
     return {
         load,
-        reload: () => load(),
-        resetToFirstPage: () => {
+        reload: async (opts = {}) => {
+            await load();
+            if (opts && opts.highlightFirst && tbody) {
+                highlightTableRow(tbody.querySelector('tr'));
+            }
+        },
+        resetToFirstPage: async (opts = {}) => {
             state.page = 1;
-            return load();
+            await load();
+            if (opts && opts.highlightFirst && tbody) {
+                highlightTableRow(tbody.querySelector('tr'));
+            }
         },
     };
+}
+
+/**
+ * Resalta suavemente (~2s) una fila de tabla recién creada o editada.
+ * @param {HTMLElement|null} row
+ */
+export function highlightTableRow(row) {
+    if (!row) return;
+    row.classList.remove('erp-row-highlight');
+    void row.offsetWidth;
+    row.classList.add('erp-row-highlight');
+    window.setTimeout(() => row.classList.remove('erp-row-highlight'), 2100);
 }
 
 /**

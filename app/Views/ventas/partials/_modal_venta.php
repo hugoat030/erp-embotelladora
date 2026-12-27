@@ -378,10 +378,6 @@ $almacenesJson = json_encode(
 
                 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
                     <div class="erp-alm-section-title mb-0">Detalle de ítems vendidos</div>
-                    <button type="button" class="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1" id="btnAgregarLineaVenta">
-                        <i class="<?= htmlspecialchars($icons['crear'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
-                        <span>Agregar línea</span>
-                    </button>
                 </div>
 
                 <div class="small text-secondary mb-2 d-flex align-items-center gap-1" id="vntClienteRequeridoHint">
@@ -411,7 +407,13 @@ $almacenesJson = json_encode(
                         </table>
                     </div>
                     <div class="erp-alm-kardex-summary">
-                        <div class="small text-secondary" id="vntLineasErrorBox"></div>
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <button type="button" class="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1" id="btnAgregarLineaVenta">
+                                <i class="<?= htmlspecialchars($icons['crear'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
+                                <span>Agregar línea</span>
+                            </button>
+                            <div class="small text-secondary" id="vntLineasErrorBox"></div>
+                        </div>
                         <div class="d-flex flex-wrap align-items-center gap-3">
                             <span class="badge bg-info-subtle text-info-emphasis border erp-mono" id="vntPesoTotal">Peso: 0.00 kg</span>
                             <span class="small text-warning-emphasis d-none" id="vntPesoAlerta">⚠ Hay ítems sin peso configurado</span>

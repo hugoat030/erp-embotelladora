@@ -2,9 +2,13 @@
 
 declare(strict_types=1);
 
+use App\Core\TextNormalizer;
+use App\Services\Documentos\PdfService;
+
 /**
- * Encabezado corporativo compartido para documentos PDF (Dompdf — A4 y Ticket 80mm).
- * Utiliza tablas HTML simples (sin grid/flex) para compatibilidad total con Dompdf.
+ * Encabezado corporativo compartido para documentos PDF (Dompdf — A4 y Ticket 80mm) e impresión HTML.
+ * Utiliza una tabla HTML de 3 columnas fijas para evitar superposición de texto.
+ * Convierte el logo desde su ruta física en disco a Base64 Data URI para compatibilidad total en local y cPanel.
  *
  * Variables esperadas:
  * @var array<string, mixed> $empresa
@@ -24,11 +28,29 @@ $ruc = trim((string) ($empresa['ruc'] ?? ''));
 $direccionFiscal = trim((string) ($empresa['direccion_fiscal'] ?? ''));
 $telefono = trim((string) ($empresa['telefono'] ?? ''));
 $correo = trim((string) ($empresa['correo'] ?? ''));
-$logoUrl = trim((string) ($branding['logo_url'] ?? ''));
 $copiaBadge = trim((string) ($docCopiaBadge ?? ''));
 
-$tituloEmpresa = $razonSocial !== '' ? $razonSocial : $nombreComercial;
-$mostrarComercial = $logoUrl === '' && $nombreComercial !== '' && strtoupper($nombreComercial) !== strtoupper($tituloEmpresa);
+// Resolver logo en Base64 directamente desde disco (empresa del documento -> branding -> principal)
+$logoSrc = '';
+$uploadDir = dirname(__DIR__, 3) . '/storage/uploads/branding';
+$empresaLogoFile = trim((string) ($empresa['logo_path'] ?? ''));
+if ($empresaLogoFile !== '') {
+    $logoSrc = PdfService::fileToBase64($uploadDir . DIRECTORY_SEPARATOR . basename($empresaLogoFile));
+}
+if ($logoSrc === '' && !empty($branding['logo_fisico_path'])) {
+    $logoSrc = PdfService::fileToBase64((string) $branding['logo_fisico_path']);
+}
+if ($logoSrc === '' && !empty($branding['logo_url'])) {
+    $logoCandidate = trim((string) $branding['logo_url']);
+    if (str_starts_with($logoCandidate, 'data:image/')) {
+        $logoSrc = $logoCandidate;
+    } else {
+        $logoSrc = PdfService::logoToBase64($logoCandidate);
+    }
+}
+
+$tituloEmpresa = TextNormalizer::abreviarRazonSocial($razonSocial !== '' ? $razonSocial : $nombreComercial);
+$mostrarComercial = $logoSrc === '' && $nombreComercial !== '' && strtoupper($nombreComercial) !== strtoupper($razonSocial !== '' ? $razonSocial : $nombreComercial);
 
 $contactoPartes = [];
 if ($telefono !== '') {
@@ -40,17 +62,17 @@ if ($correo !== '') {
 $contactoLinea = implode(' | ', $contactoPartes);
 ?>
 <?php if (!$es80mm): ?>
-    <table class="pdf-header-table" cellpadding="0" cellspacing="0">
+    <table class="pdf-header-table" cellpadding="0" cellspacing="0" style="width: 100%; table-layout: fixed; border-collapse: collapse;">
         <tr>
-            <td class="pdf-header-logo-cell">
-                <?php if ($logoUrl !== ''): ?>
-                    <img src="<?= $escPrint($logoUrl) ?>" alt="<?= $escPrint($nombreComercial) ?>" class="pdf-logo">
+            <td class="pdf-header-logo-cell" style="width: 26%; vertical-align: middle; padding-right: 10px;">
+                <?php if ($logoSrc !== ''): ?>
+                    <img src="<?= $escPrint($logoSrc) ?>" alt="" class="pdf-logo" style="max-width: 155px; max-height: 70px; width: auto; height: auto; object-fit: contain; display: block;">
                 <?php else: ?>
                     <div class="pdf-logo-fallback"><?= $escPrint($nombreComercial) ?></div>
                 <?php endif; ?>
             </td>
-            <td class="pdf-header-company-cell">
-                <div class="pdf-company-name"><?= $escPrint($tituloEmpresa) ?></div>
+            <td class="pdf-header-company-cell" style="width: 46%; vertical-align: middle; padding-right: 10px; word-wrap: break-word;">
+                <div class="pdf-company-name" style="font-size: 11pt; line-height: 1.2;"><?= $escPrint($tituloEmpresa) ?></div>
                 <?php if ($mostrarComercial): ?>
                     <div class="pdf-company-sub"><?= $escPrint($nombreComercial) ?></div>
                 <?php endif; ?>
@@ -61,8 +83,8 @@ $contactoLinea = implode(' | ', $contactoPartes);
                     <div class="pdf-company-line"><?= $escPrint($contactoLinea) ?></div>
                 <?php endif; ?>
             </td>
-            <td class="pdf-header-box-cell">
-                <table class="pdf-doc-box" cellpadding="0" cellspacing="0">
+            <td class="pdf-header-box-cell" style="width: 28%; vertical-align: middle;">
+                <table class="pdf-doc-box" cellpadding="0" cellspacing="0" style="width: 100%; border-collapse: collapse;">
                     <?php if ($copiaBadge !== ''): ?>
                         <tr>
                             <td class="pdf-doc-box-copy"><?= $escPrint($copiaBadge) ?></td>
@@ -88,8 +110,8 @@ $contactoLinea = implode(' | ', $contactoPartes);
     </table>
 <?php else: ?>
     <div class="pdf-header-80">
-        <?php if ($logoUrl !== ''): ?>
-            <img src="<?= $escPrint($logoUrl) ?>" alt="<?= $escPrint($nombreComercial) ?>" class="pdf-logo-80">
+        <?php if ($logoSrc !== ''): ?>
+            <img src="<?= $escPrint($logoSrc) ?>" alt="" class="pdf-logo-80" style="max-width: 110px; max-height: 45px; width: auto; height: auto;">
         <?php endif; ?>
         <div class="pdf-company-name-80"><?= $escPrint($tituloEmpresa) ?></div>
         <?php if ($ruc !== ''): ?>

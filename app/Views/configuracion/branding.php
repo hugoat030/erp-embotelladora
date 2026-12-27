@@ -14,6 +14,9 @@ $flashSuccess = $flashSuccess ?? null;
 $flashError = $flashError ?? null;
 
 $logoUrl = is_string($config['logo_url'] ?? null) && $config['logo_url'] !== '' ? $config['logo_url'] : null;
+$brandingLogoUrl = is_string($config['branding_logo_url'] ?? null) && $config['branding_logo_url'] !== '' ? $config['branding_logo_url'] : null;
+$empresaLogoUrl = is_string($config['empresa_logo_url'] ?? null) && $config['empresa_logo_url'] !== '' ? $config['empresa_logo_url'] : null;
+$tieneLogoOverride = !empty($config['tiene_logo_override']) && $brandingLogoUrl !== null;
 $loginBgUrl = is_string($config['login_bg_url'] ?? null) && $config['login_bg_url'] !== '' ? $config['login_bg_url'] : null;
 $faviconUrl = !empty($config['tiene_favicon_propio']) && is_string($config['favicon_url'] ?? null) ? $config['favicon_url'] : null;
 $tieneFondoSubido = !empty($config['tiene_fondo_subido']);
@@ -59,19 +62,23 @@ $tieneFondoSubido = !empty($config['tiene_fondo_subido']);
 
                 <div class="row g-3">
                     <div class="col-12">
-                        <label for="nombre_comercial" class="form-label small fw-semibold">Nombre comercial / del sistema <span class="text-danger">*</span></label>
+                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1">
+                            <label class="form-label small fw-semibold mb-0">Nombre comercial / del sistema</label>
+                            <a href="<?= htmlspecialchars(BASE_URL . '/configuracion/empresas', ENT_QUOTES, 'UTF-8') ?>" class="small text-decoration-none d-inline-flex align-items-center gap-1">
+                                <i class="<?= htmlspecialchars($icons['editar'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
+                                <span>Editar en Empresas</span>
+                            </a>
+                        </div>
                         <input
                             type="text"
-                            class="form-control text-uppercase<?= isset($flashErrors['nombre_comercial']) ? ' is-invalid' : '' ?>"
+                            class="form-control bg-light text-uppercase"
                             id="nombre_comercial"
-                            name="nombre_comercial"
                             value="<?= htmlspecialchars((string) ($config['nombre_comercial'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
-                            maxlength="120"
-                            required
+                            data-nombre-comercial="<?= htmlspecialchars((string) ($config['nombre_comercial'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
+                            readonly
+                            aria-readonly="true"
                         >
-                        <?php if (isset($flashErrors['nombre_comercial'])): ?>
-                            <div class="small text-danger mt-1"><?= htmlspecialchars($flashErrors['nombre_comercial'], ENT_QUOTES, 'UTF-8') ?></div>
-                        <?php endif; ?>
+                        <div class="form-text small">Se obtiene automáticamente de la empresa principal registrada en Configuración → Empresas.</div>
                     </div>
 
                     <div class="col-12 col-md-6">
@@ -110,30 +117,37 @@ $tieneFondoSubido = !empty($config['tiene_fondo_subido']);
                 </div>
 
                 <div class="row g-3">
-                    <!-- Logo -->
+                    <!-- Logo (override opcional del logo de la empresa principal) -->
                     <div class="col-12 col-md-4">
-                        <div class="erp-upload-box h-100" data-upload-group="logo" data-initial-url="<?= htmlspecialchars($logoUrl ?? '', ENT_QUOTES, 'UTF-8') ?>">
-                            <div class="small fw-semibold">Logo principal</div>
+                        <div
+                            class="erp-upload-box h-100"
+                            data-upload-group="logo"
+                            data-initial-url="<?= htmlspecialchars($brandingLogoUrl ?? '', ENT_QUOTES, 'UTF-8') ?>"
+                            data-fallback-url="<?= htmlspecialchars($empresaLogoUrl ?? '', ENT_QUOTES, 'UTF-8') ?>"
+                        >
+                            <div class="small fw-semibold">Logo alternativo (opcional)</div>
                             <div class="erp-upload-thumb-wrap">
-                                <img id="thumbLogoImg" src="<?= htmlspecialchars($logoUrl ?? '', ENT_QUOTES, 'UTF-8') ?>" alt="Logo actual" class="erp-upload-thumb-img<?= $logoUrl === null ? ' d-none' : '' ?>">
-                                <span id="thumbLogoEmpty" class="erp-upload-empty<?= $logoUrl !== null ? ' d-none' : '' ?>">Sin logo</span>
+                                <img id="thumbLogoImg" src="<?= htmlspecialchars($brandingLogoUrl ?? '', ENT_QUOTES, 'UTF-8') ?>" alt="" class="erp-upload-thumb-img<?= $brandingLogoUrl === null ? ' d-none' : '' ?>">
+                                <span id="thumbLogoEmpty" class="erp-upload-empty<?= $brandingLogoUrl !== null ? ' d-none' : '' ?>">
+                                    <?= $empresaLogoUrl !== null ? 'Usa el logo de Empresa' : 'Sin logo' ?>
+                                </span>
                             </div>
                             <input type="file" class="d-none<?= isset($flashErrors['logo']) ? ' is-invalid' : '' ?>" id="inputLogo" name="logo" accept="image/png,image/jpeg,image/webp">
                             <label for="inputLogo" class="btn btn-outline-primary btn-sm w-100">
                                 <i class="<?= htmlspecialchars($icons['subir'] ?? 'bi bi-upload', ENT_QUOTES, 'UTF-8') ?> me-1" aria-hidden="true"></i>
                                 <span>Seleccionar imagen</span>
                             </label>
-                            <div class="small text-muted">PNG, JPG o WEBP (máx. 2 MB)</div>
+                            <div class="small text-muted">Si está vacío, usa el logo de la empresa principal.</div>
                             <?php if (isset($flashErrors['logo'])): ?>
                                 <div class="small text-danger"><?= htmlspecialchars($flashErrors['logo'], ENT_QUOTES, 'UTF-8') ?></div>
                             <?php endif; ?>
                             <button
                                 type="button"
-                                class="btn btn-outline-danger btn-sm mt-auto<?= $logoUrl === null ? ' d-none' : '' ?>"
+                                class="btn btn-outline-danger btn-sm mt-auto<?= !$tieneLogoOverride ? ' d-none' : '' ?>"
                                 id="btnQuitarLogo"
                             >
                                 <i class="<?= htmlspecialchars($icons['eliminar'] ?? '', ENT_QUOTES, 'UTF-8') ?> me-1" aria-hidden="true"></i>
-                                <span>Quitar logo</span>
+                                <span>Quitar override</span>
                             </button>
                         </div>
                     </div>

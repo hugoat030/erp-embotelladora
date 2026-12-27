@@ -117,7 +117,7 @@ class TerceroRepository extends BaseRepository
                 FROM terceros t
                 LEFT JOIN sucursales s ON s.id = t.sucursal_id AND s.deleted_at IS NULL
                 WHERE {$whereSql}
-                ORDER BY t.estado ASC, t.nombre_completo ASC, t.id DESC
+                ORDER BY COALESCE(t.updated_at, t.created_at) DESC, t.id DESC
                 LIMIT :limit OFFSET :offset";
 
         $stmt = $this->pdo->prepare($sql);

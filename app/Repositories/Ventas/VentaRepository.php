@@ -237,10 +237,12 @@ class VentaRepository extends BaseRepository
                     u.abreviatura AS unidad_abrev,
                     ub.abreviatura AS unidad_base_abrev,
                     iu.etiqueta AS presentacion_etiqueta,
+                    COALESCE(ic.nombre, '') AS categoria_nombre,
                     da.codigo AS almacen_codigo,
                     da.nombre AS almacen_nombre
                 FROM venta_detalles d
                 INNER JOIN items i ON i.id = d.item_id
+                LEFT JOIN item_categorias ic ON ic.id = i.categoria_id
                 INNER JOIN unidades_medida u ON u.id = d.unidad_id
                 INNER JOIN unidades_medida ub ON ub.id = i.unidad_base_id
                 LEFT JOIN item_unidades iu ON iu.id = d.item_unidad_id
@@ -664,12 +666,14 @@ class VentaRepository extends BaseRepository
             $where[] = "(v.codigo_venta LIKE :q_cod
                 OR CONCAT(COALESCE(v.serie_comprobante, ''), '-', COALESCE(v.numero_comprobante, '')) LIKE :q_comp
                 OR COALESCE(t.nombre_completo, v.prospecto_nombre, '') LIKE :q_cli
-                OR COALESCE(t.numero_documento, v.prospecto_documento, '') LIKE :q_doc)";
+                OR COALESCE(t.numero_documento, v.prospecto_documento, '') LIKE :q_doc
+                OR COALESCE(v.observaciones, '') LIKE :q_obs)";
             $like = '%' . $q . '%';
             $params['q_cod'] = $like;
             $params['q_comp'] = $like;
             $params['q_cli'] = $like;
             $params['q_doc'] = $like;
+            $params['q_obs'] = $like;
         }
 
         $estado = strtoupper(trim((string) ($filtros['estado'] ?? '')));

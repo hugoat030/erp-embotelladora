@@ -140,7 +140,7 @@ $permisosUi = [
                         type="search"
                         class="form-control"
                         id="ventasSearch"
-                        placeholder="Buscar por código, comprobante o cliente..."
+                        placeholder="Buscar por código, comprobante, cliente u observaciones..."
                         autocomplete="off"
                     >
                 </div>

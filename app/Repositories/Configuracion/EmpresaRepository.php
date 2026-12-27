@@ -61,6 +61,7 @@ class EmpresaRepository extends BaseRepository
                     e.direccion_fiscal,
                     e.telefono,
                     e.correo,
+                    e.logo_path,
                     e.moneda_base,
                     e.es_principal,
                     e.estado,
@@ -68,7 +69,8 @@ class EmpresaRepository extends BaseRepository
                     COALESCE(s_cnt.total_sucursales, 0) AS sucursales_total,
                     COALESCE(a_cnt.total_almacenes, 0) AS almacenes_total,
                     COALESCE(u_cnt.total_usuarios, 0) AS usuarios_total,
-                    COALESCE(c_cnt.total_cargos, 0) AS cargos_total
+                    COALESCE(c_cnt.total_cargos, 0) AS cargos_total,
+                    (COALESCE(v_cnt.total_ventas, 0) + COALESCE(co_cnt.total_compras, 0) + COALESCE(km_cnt.total_kardex, 0)) AS movimientos_total
                 FROM empresas e
                 LEFT JOIN (
                     SELECT empresa_id, COUNT(*) AS total_sucursales
@@ -94,8 +96,25 @@ class EmpresaRepository extends BaseRepository
                     WHERE deleted_at IS NULL
                     GROUP BY empresa_id
                 ) c_cnt ON c_cnt.empresa_id = e.id
+                LEFT JOIN (
+                    SELECT empresa_id, COUNT(*) AS total_ventas
+                    FROM ventas
+                    WHERE deleted_at IS NULL
+                    GROUP BY empresa_id
+                ) v_cnt ON v_cnt.empresa_id = e.id
+                LEFT JOIN (
+                    SELECT empresa_id, COUNT(*) AS total_compras
+                    FROM compras
+                    WHERE deleted_at IS NULL
+                    GROUP BY empresa_id
+                ) co_cnt ON co_cnt.empresa_id = e.id
+                LEFT JOIN (
+                    SELECT empresa_id, COUNT(*) AS total_kardex
+                    FROM kardex_movimientos
+                    GROUP BY empresa_id
+                ) km_cnt ON km_cnt.empresa_id = e.id
                 WHERE {$whereSql}
-                ORDER BY e.es_principal DESC, e.estado ASC, e.razon_social ASC
+                ORDER BY COALESCE(e.updated_at, e.created_at) DESC, e.id DESC
                 LIMIT :limit OFFSET :offset";
 
         $stmt = $this->pdo->prepare($sql);
@@ -249,16 +268,49 @@ class EmpresaRepository extends BaseRepository
     }
 
     /**
+     * Cuenta transacciones registradas de la empresa (ventas, compras y movimientos de Kardex)
+     * para determinar si el RUC debe permanecer protegido contra edición.
+     *
+     * @return array{ventas: int, compras: int, kardex: int, total: int}
+     */
+    public function contarMovimientosTransaccionales(int $empresaId): array
+    {
+        $sql = 'SELECT
+                    (SELECT COUNT(*) FROM ventas WHERE empresa_id = :e1 AND deleted_at IS NULL) AS ventas,
+                    (SELECT COUNT(*) FROM compras WHERE empresa_id = :e2 AND deleted_at IS NULL) AS compras,
+                    (SELECT COUNT(*) FROM kardex_movimientos WHERE empresa_id = :e3) AS kardex';
+
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute([
+            'e1' => $empresaId,
+            'e2' => $empresaId,
+            'e3' => $empresaId,
+        ]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC) ?: [];
+
+        $ventas = (int) ($row['ventas'] ?? 0);
+        $compras = (int) ($row['compras'] ?? 0);
+        $kardex = (int) ($row['kardex'] ?? 0);
+
+        return [
+            'ventas'  => $ventas,
+            'compras' => $compras,
+            'kardex'  => $kardex,
+            'total'   => $ventas + $compras + $kardex,
+        ];
+    }
+
+    /**
      * @param array<string, mixed> $data
      */
     public function crear(array $data): int
     {
         $sql = "INSERT INTO empresas (
                     ruc, razon_social, nombre_comercial, direccion_fiscal, telefono, correo,
-                    moneda_base, es_principal, estado, created_by, updated_by
+                    logo_path, moneda_base, es_principal, estado, created_by, updated_by
                 ) VALUES (
                     :ruc, :razon_social, :nombre_comercial, :direccion_fiscal, :telefono, :correo,
-                    :moneda_base, 0, 'ACTIVO', :created_by, :updated_by
+                    :logo_path, :moneda_base, 0, 'ACTIVO', :created_by, :updated_by
                 )";
 
         $stmt = $this->pdo->prepare($sql);
@@ -269,6 +321,7 @@ class EmpresaRepository extends BaseRepository
             'direccion_fiscal' => $data['direccion_fiscal'],
             'telefono'         => $data['telefono'],
             'correo'           => $data['correo'],
+            'logo_path'        => $data['logo_path'] ?? null,
             'moneda_base'      => $data['moneda_base'],
             'created_by'       => $data['created_by'],
             'updated_by'       => $data['created_by'],
@@ -289,6 +342,7 @@ class EmpresaRepository extends BaseRepository
                     direccion_fiscal = :direccion_fiscal,
                     telefono = :telefono,
                     correo = :correo,
+                    logo_path = :logo_path,
                     moneda_base = :moneda_base,
                     updated_by = :updated_by
                 WHERE id = :id
@@ -302,6 +356,7 @@ class EmpresaRepository extends BaseRepository
             'direccion_fiscal' => $data['direccion_fiscal'],
             'telefono'         => $data['telefono'],
             'correo'           => $data['correo'],
+            'logo_path'        => $data['logo_path'] ?? null,
             'moneda_base'      => $data['moneda_base'],
             'updated_by'       => $data['updated_by'],
             'id'               => $id,

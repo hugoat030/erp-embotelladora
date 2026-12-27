@@ -36,9 +36,7 @@ class BrandingValidator
 
         $errors = [];
 
-        if ($nombreComercial === '') {
-            $errors['nombre_comercial'] = 'El nombre comercial es obligatorio.';
-        } elseif (mb_strlen($nombreComercial, 'UTF-8') < 2 || mb_strlen($nombreComercial, 'UTF-8') > 120) {
+        if ($nombreComercial !== '' && (mb_strlen($nombreComercial, 'UTF-8') < 2 || mb_strlen($nombreComercial, 'UTF-8') > 120)) {
             $errors['nombre_comercial'] = 'El nombre comercial debe tener entre 2 y 120 caracteres.';
         }
 

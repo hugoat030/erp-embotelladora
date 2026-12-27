@@ -60,7 +60,7 @@ class ListaPrecioRepository extends BaseRepository
                     GROUP BY lista_precio_id
                 ) ter ON ter.lista_precio_id = lp.id
                 WHERE {$whereSql}
-                ORDER BY lp.es_default DESC, lp.estado ASC, lp.nombre ASC
+                ORDER BY COALESCE(lp.updated_at, lp.created_at) DESC, lp.id DESC
                 LIMIT :limit OFFSET :offset";
 
         $stmt = $this->pdo->prepare($sql);

@@ -42,6 +42,7 @@ function initBranding() {
 
     // Estado vivo de URLs de imagen
     const objectUrls = { logo: null, fondo: null, favicon: null };
+    const logoFallbackUrl = document.querySelector('[data-upload-group="logo"]')?.getAttribute('data-fallback-url') || '';
     const state = {
         logo: document.querySelector('[data-upload-group="logo"]')?.getAttribute('data-initial-url') || '',
         fondo: document.querySelector('[data-upload-group="fondo"]')?.getAttribute('data-initial-url') || '',
@@ -49,7 +50,7 @@ function initBranding() {
     };
 
     const syncTextPreviews = () => {
-        const nombre = (nombreInput?.value ?? '').trim() || 'ERP Embotelladora';
+        const nombre = (nombreInput?.value ?? nombreInput?.dataset?.nombreComercial ?? '').trim() || 'ERP Embotelladora';
         const subtitulo = (subtituloInput?.value ?? '').trim();
         const pie = (pieInput?.value ?? '').trim();
 
@@ -61,15 +62,16 @@ function initBranding() {
     };
 
     const syncImagePreviews = () => {
-        // 1. Logo (Login + Sidebar)
-        const hasLogo = state.logo !== '';
+        // 1. Logo (Login + Sidebar): usa override de Branding si existe; si no, logo de la empresa principal
+        const effectiveLogo = state.logo !== '' ? state.logo : logoFallbackUrl;
+        const hasLogo = effectiveLogo !== '';
         if (previewLoginLogoBox) previewLoginLogoBox.classList.toggle('d-none', !hasLogo);
-        if (previewLoginLogoImg) previewLoginLogoImg.src = state.logo;
+        if (previewLoginLogoImg) previewLoginLogoImg.src = effectiveLogo;
         if (previewLoginFallbackIcon) previewLoginFallbackIcon.classList.toggle('d-none', hasLogo);
 
         if (previewSidebarBadge) previewSidebarBadge.classList.toggle('has-logo', hasLogo);
         if (previewSidebarLogoImg) {
-            previewSidebarLogoImg.src = state.logo;
+            previewSidebarLogoImg.src = effectiveLogo;
             previewSidebarLogoImg.classList.toggle('d-none', !hasLogo);
         }
         if (previewSidebarFallbackIcon) previewSidebarFallbackIcon.classList.toggle('d-none', hasLogo);
@@ -81,8 +83,8 @@ function initBranding() {
             previewLoginBg.style.backgroundImage = hasFondo ? `url("${state.fondo}")` : '';
         }
 
-        // 3. Favicon (propio o respaldo del logo)
-        const effectiveFavicon = state.favicon !== '' ? state.favicon : state.logo;
+        // 3. Favicon (propio o respaldo del logo efectivo)
+        const effectiveFavicon = state.favicon !== '' ? state.favicon : effectiveLogo;
         const hasFavicon = effectiveFavicon !== '';
         if (previewTabFaviconImg) {
             previewTabFaviconImg.src = effectiveFavicon;
@@ -214,7 +216,7 @@ function initBranding() {
         thumbEmptyId: 'thumbLogoEmpty',
         removeBtnId: 'btnQuitarLogo',
         hiddenFlagId: 'quitar_logo',
-        labelRemove: 'Quitar logo',
+        labelRemove: 'Quitar override',
     });
 
     setupUploadControl({

@@ -247,6 +247,7 @@ if (rootEl) {
                     clienteModalSelect.setValue(String(terceroId), true);
                 }
                 await cargarPreciosCliente(terceroId);
+                syncBloqueoLineasPorCliente();
                 isDirty = true;
             } catch {
                 // Si falla la precarga del cliente, el usuario puede elegirlo manualmente.
@@ -651,7 +652,9 @@ if (rootEl) {
                     inputProspectoNombre.classList.remove('is-invalid');
                     const fbProspecto = form?.querySelector('[data-error-for="prospecto_nombre"]');
                     if (fbProspecto) fbProspecto.textContent = '';
+                    inputProspectoNombre.dispatchEvent(new Event('input', { bubbles: true }));
                 }
+                syncBloqueoLineasPorCliente();
                 isDirty = true;
                 mostrarToast({ mensaje: 'Datos encontrados en el padrón.', tipo: 'exito' });
                 return;
@@ -1355,7 +1358,7 @@ if (rootEl) {
             tr.classList.add('has-bonif');
         }
         const colBonifHtml = perms.bonificar
-            ? `<td data-vnt-col="bonif" data-label="Bonif."><input type="number" step="0.0001" min="0" class="form-control form-control-sm text-end erp-mono" data-vnt-field="cantidad_bonificada" value="${prefill?.cantidad_bonificada ?? '0'}" placeholder="0"></td>`
+            ? `<td data-vnt-col="bonif" data-label="Bonif."><input type="number" step="0.0001" min="0" class="form-control form-control-sm text-end erp-mono" data-vnt-field="cantidad_bonificada" value="${prefill?.cantidad_bonificada ?? '0'}" placeholder="0" onfocus="this.select()"></td>`
             : '';
 
         tr.innerHTML = `
@@ -1370,11 +1373,11 @@ if (rootEl) {
                 <div class="small text-muted erp-mono mt-1 d-none" data-vnt-calc="cant_base"></div>
             </td>
             <td data-vnt-col="cantidad" data-label="Cantidad">
-                <input type="number" step="0.0001" min="0.0001" class="form-control form-control-sm text-end erp-mono" data-vnt-field="cantidad" value="${prefill?.cantidad ?? '1'}" placeholder="0">
+                <input type="number" step="0.0001" min="0.0001" class="form-control form-control-sm text-end erp-mono" data-vnt-field="cantidad" value="${prefill?.cantidad ?? ''}" placeholder="0">
             </td>
             ${colBonifHtml}
             <td data-vnt-col="precio" data-label="Precio unit.">
-                <input type="number" step="0.0001" min="0" class="form-control form-control-sm text-end erp-mono" data-vnt-field="precio_unitario" value="${prefill?.precio_unitario_ingresado ?? '0'}" placeholder="0.00">
+                <input type="number" step="0.0001" min="0" class="form-control form-control-sm text-end erp-mono" data-vnt-field="precio_unitario" value="${prefill?.precio_unitario_ingresado ?? '0'}" placeholder="0.00" onfocus="this.select()">
                 <div class="small text-warning-emphasis mt-1 d-none" data-vnt-precio-warn title="Precio por debajo del costo referencial">⚠ Bajo costo</div>
                 <div class="form-check mt-1 d-none" data-vnt-precio-upd-wrap>
                     <input class="form-check-input" type="checkbox" id="${rowId}-upd-cli" data-vnt-field="actualizar_precio_cliente" value="1">
@@ -1508,7 +1511,49 @@ if (rootEl) {
             refrescarSelectoresLineas();
         });
 
-        if (prefill?.item_id && prefill?.sku) {
+        if (prefill?.item_id && prefill?.item_nombre) {
+            const unidadesPrefill = Array.isArray(prefill.unidades) && prefill.unidades.length > 0
+                ? prefill.unidades
+                : [{
+                    item_unidad_id: prefill.item_unidad_id ? Number(prefill.item_unidad_id) : null,
+                    unidad_id: Number(prefill.unidad_id || 0),
+                    nombre: prefill.presentacion_etiqueta || prefill.unidad_nombre || prefill.unidad_abrev || 'UND',
+                    abreviatura: prefill.unidad_abrev || prefill.unidad_base_abrev || 'und',
+                    factor: Number(prefill.factor_conversion || 1),
+                    es_base: !prefill.item_unidad_id,
+                }];
+            const found = {
+                value: String(prefill.item_id),
+                id: Number(prefill.item_id),
+                label: String(prefill.item_nombre),
+                sku: String(prefill.sku || ''),
+                sublabel: String(prefill.sku || ''),
+                unidad_abrev: prefill.unidad_base_abrev || prefill.unidad_abrev || 'und',
+                unidad_base_abrev: prefill.unidad_base_abrev || prefill.unidad_abrev || 'und',
+                peso_unitario_kg: Number(prefill.peso_unitario_kg ?? 0),
+                costo_referencial: Number(prefill.costo_referencial ?? 0),
+                precio_referencial: Number(prefill.precio_referencial ?? 0),
+                controla_lote: Boolean(prefill.controla_lote),
+                unidades: unidadesPrefill,
+            };
+            if (itemSelect) {
+                itemSelect.addOption(found);
+                itemSelect.setValue(String(found.value), true);
+            }
+            tr.dataset.unidadBaseAbrev = found.unidad_base_abrev;
+            tr.dataset.pesoUnitKg = String(found.peso_unitario_kg);
+            tr.dataset.costoRef = String(found.costo_referencial);
+            tr.dataset.precioRef = String(found.precio_referencial);
+            tr.dataset.controlaLote = found.controla_lote ? '1' : '0';
+            poblarUnidadesLinea(tr, found, {
+                selectedItemUnidadId: prefill.item_unidad_id ?? null,
+                selectedUnidadId: prefill.unidad_id ?? null,
+            });
+            actualizarEstadoPrecioFila(tr, { forzarSugerido: false });
+            if (inpLote) {
+                inpLote.placeholder = found.controla_lote ? 'Requerido' : 'Opcional';
+            }
+        } else if (prefill?.item_id && prefill?.sku) {
             try {
                 const resItem = await apiFetch(`${baseUrl}/almacen/items/buscar?solo_vendibles=1&q=${encodeURIComponent(prefill.sku)}&limit=10`, { method: 'GET' });
                 const found = (resItem.data?.items ?? []).find((it) => Number(it.value ?? it.id) === Number(prefill.item_id));
@@ -1666,7 +1711,7 @@ if (rootEl) {
                 <td class="erp-mono small">${escapeHtml(formatDateUi(v.fecha_emision))}</td>
                 <td>
                     <div class="fw-semibold">${escapeHtml(v.cliente_nombre)}</div>
-                    <div class="small text-secondary erp-mono">${escapeHtml(v.cliente_documento || '—')}</div>
+                    ${v.observaciones ? `<div class="small text-muted text-truncate" style="max-width: 240px;" title="${escapeHtml(v.observaciones)}">${escapeHtml(v.observaciones)}</div>` : ''}
                 </td>
                 <td>
                     ${(v.estado === 'BORRADOR' || v.estado === 'PROFORMA')
@@ -1751,6 +1796,14 @@ if (rootEl) {
     btnAgregarLinea?.addEventListener('click', () => {
         isDirty = true;
         agregarFilaLinea();
+        const ultimaFila = lineasBody?.lastElementChild;
+        if (ultimaFila) {
+            ultimaFila.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            const tsControl = ultimaFila.querySelector('.ts-control input, select');
+            if (tsControl && typeof tsControl.focus === 'function') {
+                setTimeout(() => tsControl.focus({ preventScroll: true }), 120);
+            }
+        }
     });
     selectModoIgv?.addEventListener('change', () => {
         isDirty = true;
@@ -1964,12 +2017,19 @@ if (rootEl) {
             document.getElementById('vnt_tipo_comprobante').value = v.tipo_comprobante || 'NOTA_VENTA';
             if (selectMoneda) selectMoneda.value = v.moneda || 'PEN';
             if (inputTc) inputTc.value = String(v.tipo_cambio_snapshot || 1);
-            await actualizarEstadoTipoCambio();
-            await cargarListaDefault();
+            const tareasIniciales = [
+                actualizarEstadoTipoCambio(),
+                cargarListaDefault(),
+            ];
+            const esProspecto = !v.tercero_id;
+            if (!esProspecto && v.tercero_id) {
+                tareasIniciales.push(cargarPreciosCliente(Number(v.tercero_id)));
+            }
+            await Promise.all(tareasIniciales);
+
             document.getElementById('vnt_modo_igv').value = v.modo_igv || 'INCLUYE_IGV';
             document.getElementById('vnt_observaciones').value = v.observaciones || '';
 
-            const esProspecto = !v.tercero_id;
             if (chkProspecto) chkProspecto.checked = esProspecto;
             syncProspectoUi();
             if (esProspecto) {
@@ -1981,7 +2041,6 @@ if (rootEl) {
                     inputProspectoDatosJson.value = prospectoLookupCache ? JSON.stringify(prospectoLookupCache) : '';
                 }
             } else if (clienteModalSelect && v.tercero_id) {
-                await cargarPreciosCliente(Number(v.tercero_id));
                 const cliOpt = {
                     value: String(v.tercero_id),
                     label: v.cliente_nombre,
@@ -1990,6 +2049,7 @@ if (rootEl) {
                 clienteModalSelect.addOption(cliOpt);
                 clienteModalSelect.setValue(String(v.tercero_id), true);
             }
+            syncBloqueoLineasPorCliente();
 
             if (modalTitleText) {
                 modalTitleText.textContent = `Editar Borrador — ${v.codigo_venta}`;

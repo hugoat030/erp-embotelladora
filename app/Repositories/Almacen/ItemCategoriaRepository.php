@@ -30,7 +30,7 @@ class ItemCategoriaRepository extends BaseRepository
                 ) it_cnt ON it_cnt.categoria_id = c.id
                 WHERE c.empresa_id = :empresa_id
                   AND c.deleted_at IS NULL
-                ORDER BY c.estado ASC, c.nombre ASC";
+                ORDER BY COALESCE(c.updated_at, c.created_at) DESC, c.id DESC";
 
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute(['empresa_id' => $empresaId, 'emp_it' => $empresaId]);

@@ -6,7 +6,7 @@ declare(strict_types=1);
 $icons = isset($icons) && is_array($icons) ? $icons : require dirname(__DIR__, 4) . '/config/ui_icons.php';
 ?>
 <div class="modal fade" id="modalEmpresa" tabindex="-1" aria-labelledby="modalEmpresaTitle" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-dialog modal-lg modal-fullscreen-sm-down modal-dialog-centered">
         <div class="modal-content">
             <div class="modal-header">
                 <h2 class="modal-title h6 fw-bold d-flex align-items-center gap-2" id="modalEmpresaTitle">
@@ -16,9 +16,10 @@ $icons = isset($icons) && is_array($icons) ? $icons : require dirname(__DIR__, 4
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
             </div>
 
-            <form id="formEmpresa" novalidate>
+            <form id="formEmpresa" enctype="multipart/form-data" novalidate>
                 <div class="modal-body">
                     <input type="hidden" id="emp_id" name="id" value="">
+                    <input type="hidden" id="emp_quitar_logo" name="quitar_logo" value="0">
 
                     <div class="row g-3">
                         <div class="col-12 col-md-5">
@@ -34,7 +35,7 @@ $icons = isset($icons) && is_array($icons) ? $icons : require dirname(__DIR__, 4
                                 placeholder="20600000001"
                                 required
                             >
-                            <div class="form-text small" id="empRucHelp">RUC peruano de 11 dígitos. Editable únicamente mientras no tenga sucursales, almacenes ni usuarios vinculados.</div>
+                            <div class="form-text small" id="empRucHelp">RUC peruano de 11 dígitos. Editable mientras no tenga movimientos registrados.</div>
                             <div class="invalid-feedback" data-error-for="ruc"></div>
                         </div>
 
@@ -45,6 +46,45 @@ $icons = isset($icons) && is_array($icons) ? $icons : require dirname(__DIR__, 4
                                 <option value="USD">USD ($ Dólar Americano)</option>
                             </select>
                             <div class="invalid-feedback" data-error-for="moneda_base"></div>
+                        </div>
+
+                        <div class="col-12 col-md-3">
+                            <label class="form-label small fw-semibold d-block">Logo de empresa</label>
+                            <div class="d-flex flex-column align-items-center gap-2 p-2 border rounded bg-light">
+                                <div class="d-flex align-items-center justify-content-center w-100" style="height: 52px;">
+                                    <img
+                                        id="empLogoPreviewImg"
+                                        src=""
+                                        alt=""
+                                        class="d-none"
+                                        style="max-width: 100%; max-height: 48px; object-fit: contain;"
+                                    >
+                                    <span id="empLogoPreviewEmpty" class="small text-muted">Sin logo</span>
+                                </div>
+                                <input
+                                    type="file"
+                                    class="d-none"
+                                    id="emp_logo"
+                                    name="logo"
+                                    accept="image/png,image/jpeg,image/webp"
+                                >
+                                <div class="d-flex gap-1 w-100">
+                                    <label for="emp_logo" class="btn btn-outline-primary btn-sm flex-fill mb-0 text-nowrap">
+                                        <i class="<?= htmlspecialchars($icons['subir'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
+                                        <span class="d-none d-sm-inline ms-1">Subir</span>
+                                    </label>
+                                    <button
+                                        type="button"
+                                        class="btn btn-outline-danger btn-sm d-none"
+                                        id="btnQuitarEmpLogo"
+                                        title="Quitar logo"
+                                        aria-label="Quitar logo"
+                                    >
+                                        <i class="<?= htmlspecialchars($icons['eliminar'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
+                                    </button>
+                                </div>
+                                <div class="invalid-feedback d-block text-center mt-0" data-error-for="logo"></div>
+                            </div>
                         </div>
 
                         <div class="col-12 col-md-12">

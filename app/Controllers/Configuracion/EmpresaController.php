@@ -66,7 +66,7 @@ class EmpresaController
         }
 
         try {
-            $res = (new EmpresaService())->crear($validation['data'], $actorId, $empresaId);
+            $res = (new EmpresaService())->crear($validation['data'], $actorId, $empresaId, $_FILES);
             if (!$res['ok']) {
                 Response::json(false, $res['message'], [], $res['errors'], null, 422);
             }
@@ -89,7 +89,7 @@ class EmpresaController
         }
 
         try {
-            $res = (new EmpresaService())->editar($validation['data'], $actorId, $empresaId);
+            $res = (new EmpresaService())->editar($validation['data'], $actorId, $empresaId, $_FILES);
             if (!$res['ok']) {
                 Response::json(false, $res['message'], [], $res['errors'], null, 422);
             }

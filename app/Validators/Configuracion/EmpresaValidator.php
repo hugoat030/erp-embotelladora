@@ -26,6 +26,7 @@ class EmpresaValidator
         if (!in_array($moneda, ['PEN', 'USD'], true)) {
             $moneda = 'PEN';
         }
+        $quitarLogo = filter_var($input['quitar_logo'] ?? false, FILTER_VALIDATE_BOOLEAN);
 
         $errors = [];
 
@@ -74,6 +75,7 @@ class EmpresaValidator
                 'telefono'         => $telefono,
                 'correo'           => $correo,
                 'moneda_base'      => $moneda,
+                'quitar_logo'      => $quitarLogo,
             ],
             'errors'  => $errors,
             'message' => empty($errors) ? null : (reset($errors) ?: 'Revisa los datos de la empresa.'),

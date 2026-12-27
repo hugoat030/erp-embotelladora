@@ -123,7 +123,7 @@ class AlmacenRepository extends BaseRepository
                     GROUP BY almacen_destino_id
                 ) cmp_cnt ON cmp_cnt.almacen_id = a.id
                 WHERE {$whereSql}
-                ORDER BY a.estado ASC, s.es_principal DESC, s.nombre ASC, a.codigo ASC
+                ORDER BY COALESCE(a.updated_at, a.created_at) DESC, a.id DESC
                 LIMIT :limit OFFSET :offset";
 
         $stmt = $this->pdo->prepare($sql);

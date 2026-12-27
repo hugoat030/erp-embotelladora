@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Core\TextNormalizer;
+
 /** @var array<string, mixed> $venta */
 /** @var array<int, array<string, mixed>> $detalles */
 /** @var array<string, mixed> $empresa */
@@ -39,6 +41,7 @@ $fmtCant = static function (float $val): string {
 
 $esc = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
 
+$clienteNombrePdf = TextNormalizer::abreviarRazonSocial((string) $venta['cliente_nombre']);
 $docTipo = 'ORDEN DE DESPACHO';
 $docNumero = (string) $venta['codigo_venta'];
 $docEstado = '';
@@ -356,50 +359,43 @@ $etiquetaCopia = static function (int $num): string {
             <?php require dirname(__DIR__) . '/components/print_header.php'; ?>
 
             <?php if (!$es80mm): ?>
-                <table class="pdf-meta-table">
+                <table class="pdf-meta-table" style="width: 100%; table-layout: fixed;">
                     <tr>
-                        <td colspan="2">
-                            <span class="pdf-meta-label">Destinatario / Cliente:</span>
-                            <strong><?= $esc((string) $venta['cliente_nombre']) ?></strong>
+                        <td style="width: 70%;">
+                            <span class="pdf-meta-label">Cliente:</span>
+                            <strong><?= $esc($clienteNombrePdf) ?></strong>
                         </td>
                         <td style="width: 30%;">
                             <span class="pdf-meta-label"><?= $esc($docEtiqueta) ?>:</span>
                             <span class="pdf-mono"><?= $esc($docValor !== '' ? $docValor : '—') ?></span>
                         </td>
                     </tr>
-                    <tr>
-                        <td style="width: 33%;">
-                            <span class="pdf-meta-label">Fecha Emisión:</span>
-                            <span class="pdf-mono"><?= $esc(date('d/m/Y', strtotime((string) $venta['fecha_emision']))) ?></span>
-                        </td>
-                        <?php if ($fechaDespacho !== ''): ?>
-                            <td style="width: 37%;">
-                                <span class="pdf-meta-label">Fecha Despacho:</span>
-                                <span class="pdf-mono"><?= $esc(date('d/m/Y', strtotime($fechaDespacho))) ?></span>
-                            </td>
-                            <td style="width: 30%;">
-                                <span class="pdf-meta-label">Peso Total:</span>
-                                <strong class="pdf-mono"><?= number_format($pesoTotalKg, 2) ?> kg</strong>
-                            </td>
-                        <?php else: ?>
-                            <td colspan="2">
-                                <span class="pdf-meta-label">Peso Total:</span>
-                                <strong class="pdf-mono"><?= number_format($pesoTotalKg, 2) ?> kg</strong>
-                            </td>
-                        <?php endif; ?>
-                    </tr>
                     <?php if ($direccionCliente !== ''): ?>
                         <tr>
-                            <td colspan="3">
-                                <span class="pdf-meta-label">Dirección de Entrega:</span>
+                            <td colspan="2">
+                                <span class="pdf-meta-label">Dirección:</span>
                                 <?= $esc($direccionCliente) ?>
                             </td>
                         </tr>
                     <?php endif; ?>
+                    <tr>
+                        <td style="width: 70%;">
+                            <span class="pdf-meta-label">Fecha Emisión:</span>
+                            <span class="pdf-mono"><?= $esc(date('d/m/Y', strtotime((string) $venta['fecha_emision']))) ?></span>
+                            <?php if ($fechaDespacho !== ''): ?>
+                                &nbsp;&nbsp;|&nbsp;&nbsp;<span class="pdf-meta-label">Fecha Despacho:</span>
+                                <span class="pdf-mono"><?= $esc(date('d/m/Y', strtotime($fechaDespacho))) ?></span>
+                            <?php endif; ?>
+                        </td>
+                        <td style="width: 30%;">
+                            <span class="pdf-meta-label">Peso Total:</span>
+                            <strong class="pdf-mono"><?= number_format($pesoTotalKg, 2) ?> kg</strong>
+                        </td>
+                    </tr>
                 </table>
             <?php else: ?>
                 <table class="pdf-meta-table-80">
-                    <tr><td><strong>Cliente:</strong> <?= $esc((string) $venta['cliente_nombre']) ?></td></tr>
+                    <tr><td><strong>Cliente:</strong> <?= $esc($clienteNombrePdf) ?></td></tr>
                     <tr><td><strong><?= $esc($docEtiqueta) ?>:</strong> <span class="pdf-mono"><?= $esc($docValor !== '' ? $docValor : '—') ?></span></td></tr>
                     <tr><td><strong>Emisión:</strong> <span class="pdf-mono"><?= $esc(date('d/m/Y', strtotime((string) $venta['fecha_emision']))) ?></span></td></tr>
                     <?php if ($fechaDespacho !== ''): ?>
@@ -415,15 +411,14 @@ $etiquetaCopia = static function (int $num): string {
             <table class="<?= $es80mm ? 'pdf-items-table-80' : 'pdf-items-table' ?>">
                 <thead>
                     <tr>
-                        <?php if (!$es80mm): ?><th class="pdf-center" style="width: 5%;">N°</th><?php endif; ?>
-                        <th<?= !$es80mm ? ' style="width: 69%;"' : '' ?>>Descripción del Producto</th>
-                        <th class="pdf-num"<?= !$es80mm ? ' style="width: 13%;"' : ' style="width: 22%;"' ?>>Cant. Física</th>
-                        <th class="pdf-num"<?= !$es80mm ? ' style="width: 13%;"' : ' style="width: 22%;"' ?>>Peso (kg)</th>
+                        <?php if (!$es80mm): ?><th class="pdf-center" style="width: 6%;">N°</th><?php endif; ?>
+                        <th<?= !$es80mm ? ' style="width: 78%;"' : '' ?>>Descripción del Producto</th>
+                        <th class="pdf-num"<?= !$es80mm ? ' style="width: 16%;"' : ' style="width: 24%;"' ?>>Cantidad</th>
                     </tr>
                 </thead>
                 <tbody>
                     <?php if ($esMultiAlmacen): ?>
-                        <?php $colSpan = $es80mm ? 3 : 4; $rowNum = 0; ?>
+                        <?php $colSpan = $es80mm ? 2 : 3; $rowNum = 0; ?>
                         <?php foreach ($gruposAlmacen as $grupo): ?>
                             <tr class="pdf-group-row">
                                 <td colspan="<?= $colSpan ?>">
@@ -448,12 +443,8 @@ $etiquetaCopia = static function (int $num): string {
                                     <?php endif; ?>
                                     <td>
                                         <strong><?= $esc((string) $d['item_nombre']) ?></strong>
-                                        <?php if ($bonif > 0): ?>
-                                            <span class="pdf-bonif-inline pdf-mono">(<?= $esc($fmtCant($cant)) ?> + <?= $esc($fmtCant($bonif)) ?> bonif.)</span>
-                                        <?php endif; ?>
                                     </td>
                                     <td class="pdf-num pdf-mono"><strong><?= $esc($fmtCant($fisica)) ?></strong></td>
-                                    <td class="pdf-num pdf-mono"><?= number_format((float) ($d['peso_subtotal_kg'] ?? 0), 2) ?></td>
                                 </tr>
                             <?php endforeach; ?>
                         <?php endforeach; ?>
@@ -470,12 +461,8 @@ $etiquetaCopia = static function (int $num): string {
                                 <?php endif; ?>
                                 <td>
                                     <strong><?= $esc((string) $d['item_nombre']) ?></strong>
-                                    <?php if ($bonif > 0): ?>
-                                        <span class="pdf-bonif-inline pdf-mono">(<?= $esc($fmtCant($cant)) ?> + <?= $esc($fmtCant($bonif)) ?> bonif.)</span>
-                                    <?php endif; ?>
                                 </td>
                                 <td class="pdf-num pdf-mono"><strong><?= $esc($fmtCant($fisica)) ?></strong></td>
-                                <td class="pdf-num pdf-mono"><?= number_format((float) ($d['peso_subtotal_kg'] ?? 0), 2) ?></td>
                             </tr>
                         <?php endforeach; ?>
                     <?php endif; ?>
