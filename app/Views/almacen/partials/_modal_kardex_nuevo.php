@@ -103,9 +103,9 @@ $puedeAjustar = isset($puedeAjustar) ? (bool) $puedeAjustar : false;
 
                         <div class="col-12 col-md-5" id="kxColMotivo">
                             <label for="kx_motivo" class="form-label small fw-semibold mb-1">
-                                Motivo / Observaciones <span class="text-danger">*</span>
+                                Motivo / Observaciones (opc.)
                             </label>
-                            <input type="text" class="form-control" id="kx_motivo" name="motivo" maxlength="255" placeholder="Ej. Inventario inicial o ingreso de producción del turno" required>
+                            <input type="text" class="form-control" id="kx_motivo" name="motivo" maxlength="255" placeholder="Ej. Inventario inicial o ingreso de producción del turno">
                             <div class="invalid-feedback" data-error-for="motivo"></div>
                         </div>
                     </div>
