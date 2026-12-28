@@ -74,6 +74,7 @@ class AuditService
         'ELIMINAR_ALMACEN'          => ['etiqueta' => 'Eliminación de almacén', 'nivel' => 'danger'],
         'CREAR_TERCERO'             => ['etiqueta' => 'Creación de tercero', 'nivel' => 'success'],
         'EDITAR_TERCERO'            => ['etiqueta' => 'Edición de tercero', 'nivel' => 'info'],
+        'REGULARIZAR_DOC_TERCERO'   => ['etiqueta' => 'Regularización fiscal de tercero', 'nivel' => 'warning'],
         'ACTUALIZAR_ROLES_TERCERO'  => ['etiqueta' => 'Cambio de roles de tercero', 'nivel' => 'warning'],
         'CAMBIAR_ESTADO_TERCERO'    => ['etiqueta' => 'Cambio de estado de tercero', 'nivel' => 'warning'],
         'ELIMINAR_TERCERO'          => ['etiqueta' => 'Eliminación de tercero', 'nivel' => 'danger'],

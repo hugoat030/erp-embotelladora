@@ -100,7 +100,10 @@ if (rootEl) {
                 </td>
                 <td class="small">
                     <div class="fw-semibold">${escapeHtml(v.tercero_nombre || '—')}</div>
-                    <div class="erp-mono text-secondary">${escapeHtml(v.tercero_documento || '')}</div>
+                    ${(v.tercero_tipo_doc === 'SIN_DOC' || Number(v.tercero_sin_doc) === 1)
+                        ? `<div class="mt-1"><span class="badge erp-badge-warning me-1">Sin RUC/DNI</span><span class="erp-mono text-secondary">${escapeHtml(v.tercero_codigo_interno || v.tercero_documento || '')}</span></div>
+                           ${(v.tercero_telefono || v.tercero_direccion) ? `<div class="text-muted">${escapeHtml([v.tercero_telefono, v.tercero_direccion].filter(Boolean).join(' · '))}</div>` : ''}`
+                        : `<div class="erp-mono text-secondary">${escapeHtml(v.tercero_documento || '')}</div>`}
                 </td>
                 <td class="small">
                     <div>${escapeHtml(formatDateUi(v.fecha_emision))}</div>

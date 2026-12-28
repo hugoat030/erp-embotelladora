@@ -46,7 +46,11 @@ class VentaRepository extends BaseRepository
                     v.*,
                     COALESCE(t.nombre_completo, v.prospecto_nombre) AS cliente_nombre,
                     COALESCE(t.tipo_documento, v.prospecto_tipo_doc) AS cliente_tipo_doc,
-                    COALESCE(t.numero_documento, v.prospecto_documento) AS cliente_documento,
+                    COALESCE(t.numero_documento, t.codigo_interno, v.prospecto_documento) AS cliente_documento,
+                    COALESCE(t.codigo_interno, '') AS cliente_codigo_interno,
+                    COALESCE(t.telefono, '') AS cliente_telefono,
+                    COALESCE(t.direccion, '') AS cliente_direccion,
+                    COALESCE(t.requiere_regularizacion_fiscal, 0) AS cliente_sin_doc,
                     a.codigo AS almacen_codigo,
                     a.nombre AS almacen_nombre,
                     kd.codigo_documento AS kardex_codigo,
@@ -188,8 +192,11 @@ class VentaRepository extends BaseRepository
                     v.*,
                     COALESCE(t.nombre_completo, v.prospecto_nombre) AS cliente_nombre,
                     COALESCE(t.tipo_documento, v.prospecto_tipo_doc) AS cliente_tipo_doc,
-                    COALESCE(t.numero_documento, v.prospecto_documento) AS cliente_documento,
+                    COALESCE(t.numero_documento, t.codigo_interno, v.prospecto_documento) AS cliente_documento,
+                    COALESCE(t.codigo_interno, '') AS cliente_codigo_interno,
+                    COALESCE(t.telefono, '') AS cliente_telefono,
                     COALESCE(t.direccion, '') AS cliente_direccion,
+                    COALESCE(t.requiere_regularizacion_fiscal, 0) AS cliente_sin_doc,
                     a.codigo AS almacen_codigo,
                     a.nombre AS almacen_nombre,
                     s.nombre AS sucursal_nombre,
@@ -729,5 +736,37 @@ class VentaRepository extends BaseRepository
         }
 
         return [sprintf('(v.almacen_origen_id IS NULL OR v.almacen_origen_id IN (%s))', implode(', ', $phs)), $params];
+    }
+
+    /**
+     * Suma el saldo pendiente por cobrar (en PEN) de ventas confirmadas de un tercero.
+     */
+    public function sumarSaldoPendientePorTercero(int $empresaId, int $terceroId, ?int $excluirVentaId = null): float
+    {
+        $sql = "SELECT COALESCE(SUM(
+                    CASE
+                        WHEN v.moneda = 'USD' THEN (v.total - v.monto_pagado) * COALESCE(v.tipo_cambio_snapshot, 1)
+                        ELSE (v.total - v.monto_pagado)
+                    END
+                ), 0)
+                FROM ventas v
+                WHERE v.empresa_id = :empresa_id
+                  AND v.tercero_id = :tercero_id
+                  AND v.deleted_at IS NULL
+                  AND v.estado = 'CONFIRMADO'
+                  AND v.estado_pago IN ('PENDIENTE', 'PARCIAL')";
+        $params = [
+            'empresa_id' => $empresaId,
+            'tercero_id' => $terceroId,
+        ];
+        if ($excluirVentaId !== null && $excluirVentaId > 0) {
+            $sql .= ' AND v.id <> :excluir_id';
+            $params['excluir_id'] = $excluirVentaId;
+        }
+
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute($params);
+
+        return round((float) $stmt->fetchColumn(), 2);
     }
 }

@@ -87,15 +87,43 @@ class TerceroService
         $items = [];
 
         foreach ($filas as $row) {
-            $doc = trim((string) $row['tipo_documento'] . ' ' . (string) $row['numero_documento']);
+            $tipoDoc = (string) $row['tipo_documento'];
+            $esSinDoc = $tipoDoc === 'SIN_DOC';
+            $codInt = trim((string) ($row['codigo_interno'] ?? ''));
+            $numDoc = trim((string) ($row['numero_documento'] ?? ''));
+            $tel = trim((string) ($row['telefono'] ?? ''));
+            $dir = trim((string) ($row['direccion'] ?? ''));
             $comercial = trim((string) ($row['nombre_comercial'] ?? ''));
-            $sublabel = $comercial !== '' && strcasecmp($comercial, (string) $row['nombre_completo']) !== 0
-                ? $doc . ' · ' . $comercial
-                : $doc;
+            $nombreCompleto = (string) $row['nombre_completo'];
+
+            if ($esSinDoc) {
+                $partes = ['Sin RUC/DNI' . ($codInt !== '' ? ' · ' . $codInt : '')];
+                if ($tel !== '') {
+                    $partes[] = 'Tel: ' . $tel;
+                }
+                if ($dir !== '') {
+                    $partes[] = mb_substr($dir, 0, 50, 'UTF-8');
+                }
+                $sublabel = implode(' · ', $partes);
+                $label = $comercial !== '' && strcasecmp($comercial, $nombreCompleto) !== 0
+                    ? $comercial . ' (' . $nombreCompleto . ')'
+                    : $nombreCompleto;
+            } else {
+                $doc = trim($tipoDoc . ' ' . $numDoc);
+                $partes = [$doc];
+                if ($comercial !== '' && strcasecmp($comercial, $nombreCompleto) !== 0) {
+                    $partes[] = $comercial;
+                }
+                if ($tel !== '') {
+                    $partes[] = 'Tel: ' . $tel;
+                }
+                $sublabel = implode(' · ', $partes);
+                $label = $nombreCompleto;
+            }
 
             $items[] = [
                 'value'    => (string) (int) $row['id'],
-                'label'    => (string) $row['nombre_completo'],
+                'label'    => $label,
                 'sublabel' => $sublabel,
             ];
         }
@@ -123,39 +151,69 @@ class TerceroService
             }
         }
 
-        $duplicado = $this->repository->buscarPorDocumento(
-            $empresaId,
-            (string) $data['tipo_documento'],
-            (string) $data['numero_documento']
-        );
-        if ($duplicado !== null) {
-            $msgDuplicado = 'Este DNI/RUC ya está registrado. Edita la ficha existente si deseas agregarle otro rol.';
-            return [
-                'ok'      => false,
-                'message' => $msgDuplicado,
-                'errors'  => ['numero_documento' => $msgDuplicado],
-                'data'    => ['existente_id' => (int) $duplicado['id']],
-            ];
+        $esSinDoc = (string) $data['tipo_documento'] === 'SIN_DOC';
+        $duplicado = null;
+        $relacionado = null;
+        $posiblesDuplicadosSinDoc = [];
+
+        if ($esSinDoc) {
+            $posiblesDuplicadosSinDoc = $this->repository->buscarPosiblesDuplicadosSinDoc(
+                $empresaId,
+                $data['nombre_completo'] ?? null,
+                $data['nombre_comercial'] ?? null,
+                $data['telefono'] ?? null,
+                $data['direccion'] ?? null
+            );
+            if (!empty($posiblesDuplicadosSinDoc) && empty($data['confirmar_duplicado_sin_doc'])) {
+                return [
+                    'ok'      => false,
+                    'message' => 'Se encontraron terceros similares (alias, teléfono o dirección). Revisa si ya existe antes de crear un registro nuevo.',
+                    'errors'  => [],
+                    'data'    => [
+                        'requiere_confirmacion_duplicado' => true,
+                        'posibles_duplicados'             => $posiblesDuplicadosSinDoc,
+                    ],
+                ];
+            }
+        } else {
+            $duplicado = $this->repository->buscarPorDocumento(
+                $empresaId,
+                (string) $data['tipo_documento'],
+                $data['numero_documento'] !== null ? (string) $data['numero_documento'] : null
+            );
+            if ($duplicado !== null) {
+                $msgDuplicado = 'Este DNI/RUC ya está registrado. Edita la ficha existente si deseas agregarle otro rol.';
+                return [
+                    'ok'      => false,
+                    'message' => $msgDuplicado,
+                    'errors'  => ['numero_documento' => $msgDuplicado],
+                    'data'    => ['existente_id' => (int) $duplicado['id']],
+                ];
+            }
+
+            $relacionado = $this->repository->buscarPosibleRelacionadoDniRuc10(
+                $empresaId,
+                (string) $data['tipo_documento'],
+                (string) $data['numero_documento']
+            );
         }
 
-        $relacionado = $this->repository->buscarPosibleRelacionadoDniRuc10(
-            $empresaId,
-            (string) $data['tipo_documento'],
-            (string) $data['numero_documento']
-        );
-
-        $ultimaConsulta = str_starts_with((string) $data['origen_datos'], 'API_')
+        $ultimaConsulta = !$esSinDoc && str_starts_with((string) $data['origen_datos'], 'API_')
             ? date('Y-m-d H:i:s')
             : null;
 
-        $payload = array_merge($data, [
-            'empresa_id'             => $empresaId,
-            'ultima_consulta_doc_at' => $ultimaConsulta,
-            'created_by'             => $actorId,
-        ]);
-
+        $codigoInterno = null;
         $this->pdo->beginTransaction();
         try {
+            if ($esSinDoc) {
+                $codigoInterno = $this->repository->generarSiguienteCodigoInterno($empresaId);
+            }
+            $payload = array_merge($data, [
+                'empresa_id'             => $empresaId,
+                'codigo_interno'         => $codigoInterno,
+                'ultima_consulta_doc_at' => $ultimaConsulta,
+                'created_by'             => $actorId,
+            ]);
             $nuevoId = $this->repository->crear($payload);
             $this->repository->sincronizarRoles($nuevoId, $empresaId, $data['roles'], $actorId);
             $this->pdo->commit();
@@ -172,13 +230,16 @@ class TerceroService
             $nuevoId,
             null,
             [
-                'tipo_persona'     => $data['tipo_persona'],
-                'tipo_documento'   => $data['tipo_documento'],
-                'numero_documento' => $data['numero_documento'],
-                'nombre_completo'  => $data['nombre_completo'],
-                'nombre_comercial' => $data['nombre_comercial'],
-                'roles'            => $data['roles'],
-                'origen_datos'     => $data['origen_datos'],
+                'tipo_persona'                   => $data['tipo_persona'],
+                'tipo_documento'                 => $data['tipo_documento'],
+                'numero_documento'               => $data['numero_documento'],
+                'codigo_interno'                 => $codigoInterno,
+                'requiere_regularizacion_fiscal' => (int) ($data['requiere_regularizacion_fiscal'] ?? 0),
+                'nombre_completo'                => $data['nombre_completo'],
+                'nombre_comercial'               => $data['nombre_comercial'],
+                'roles'                          => $data['roles'],
+                'origen_datos'                   => $data['origen_datos'],
+                'duplicado_confirmado'           => !empty($posiblesDuplicadosSinDoc),
             ],
             $actorId,
             $empresaId
@@ -186,17 +247,21 @@ class TerceroService
 
         return [
             'ok'      => true,
-            'message' => sprintf('Tercero "%s" registrado correctamente.', (string) $data['nombre_completo']),
+            'message' => $esSinDoc
+                ? sprintf('Cliente sin documento "%s" (%s) registrado correctamente.', (string) $data['nombre_completo'], (string) $codigoInterno)
+                : sprintf('Tercero "%s" registrado correctamente.', (string) $data['nombre_completo']),
             'errors'  => [],
             'data'    => [
                 'id'                  => $nuevoId,
                 'posible_relacionado' => $relacionado !== null ? $this->resumirRelacionado($relacionado) : null,
                 'tercero'             => [
-                    'id'               => $nuevoId,
-                    'tipo_persona'     => (string) $data['tipo_persona'],
-                    'tipo_documento'   => (string) $data['tipo_documento'],
-                    'numero_documento' => (string) $data['numero_documento'],
-                    'nombres'          => (string) ($data['nombres'] ?? ''),
+                    'id'                             => $nuevoId,
+                    'tipo_persona'                   => (string) $data['tipo_persona'],
+                    'tipo_documento'                 => (string) $data['tipo_documento'],
+                    'numero_documento'               => (string) ($data['numero_documento'] ?? ''),
+                    'codigo_interno'                 => (string) ($codigoInterno ?? ''),
+                    'requiere_regularizacion_fiscal' => $esSinDoc,
+                    'nombres'                        => (string) ($data['nombres'] ?? ''),
                     'apellido_paterno' => (string) ($data['apellido_paterno'] ?? ''),
                     'apellido_materno' => (string) ($data['apellido_materno'] ?? ''),
                     'nombre_completo'  => (string) $data['nombre_completo'],
@@ -216,7 +281,7 @@ class TerceroService
      * @param array<string, mixed> $data
      * @return array{ok: bool, message: string, errors: array<string, string>, data: array<string, mixed>}
      */
-    public function editar(array $data, int $actorId, int $empresaId): array
+    public function editar(array $data, int $actorId, int $empresaId, bool $puedeRegularizarDoc = true): array
     {
         $id = (int) $data['id'];
         $actual = $this->repository->buscarPorId($id, $empresaId);
@@ -230,12 +295,37 @@ class TerceroService
         }
 
         // Inmutabilidad condicional de clave de negocio (Regla 3.7 de GEMINI.md)
+        // EXCEPCIÓN: un tercero SIN_DOC SÍ puede regularizarse asignándole DNI/RUC/CE/PASAPORTE conservando su historial.
         $refs = $this->repository->contarReferenciasTotales($id);
-        $docBloqueado = $refs['total'] > 0;
         $tipoDocActual = (string) $actual['tipo_documento'];
-        $numDocActual = (string) $actual['numero_documento'];
+        $numDocActual = (string) ($actual['numero_documento'] ?? '');
+        $codInternoActual = $actual['codigo_interno'] !== null ? (string) $actual['codigo_interno'] : null;
+        $esActualSinDoc = $tipoDocActual === 'SIN_DOC';
+        $esNuevoSinDoc = (string) $data['tipo_documento'] === 'SIN_DOC';
+        $esRegularizacion = $esActualSinDoc && !$esNuevoSinDoc;
 
-        if ($docBloqueado && ((string) $data['tipo_documento'] !== $tipoDocActual || (string) $data['numero_documento'] !== $numDocActual)) {
+        if ($esRegularizacion && !$puedeRegularizarDoc) {
+            $this->auditLogger->registrar(
+                'ACCESO_DENEGADO',
+                'terceros',
+                $id,
+                ['tipo_documento' => $tipoDocActual, 'codigo_interno' => $codInternoActual],
+                ['intento_regularizacion' => (string) $data['tipo_documento'], 'permiso_requerido' => 'directorio.terceros.regularizar_doc'],
+                $actorId,
+                $empresaId
+            );
+            $motivoPermiso = 'No cuentas con permiso para regularizar el documento fiscal de un tercero SIN_DOC.';
+            return [
+                'ok'      => false,
+                'message' => $motivoPermiso,
+                'errors'  => ['tipo_documento' => $motivoPermiso],
+                'data'    => ['forbidden' => true],
+            ];
+        }
+
+        $docBloqueado = !$esActualSinDoc && $refs['total'] > 0;
+
+        if ($docBloqueado && ((string) $data['tipo_documento'] !== $tipoDocActual || (string) ($data['numero_documento'] ?? '') !== $numDocActual)) {
             $motivo = sprintf(
                 'No puedes modificar el documento porque este tercero ya tiene %d referencia(s) operativa(s) registrada(s).',
                 $refs['total']
@@ -253,7 +343,11 @@ class TerceroService
             $data['numero_documento'] = $numDocActual;
             $data['codigo_doc_sunat'] = (string) $actual['codigo_doc_sunat'];
             $data['tipo_persona'] = (string) $actual['tipo_persona'];
+            $data['requiere_regularizacion_fiscal'] = 0;
         }
+
+        // Conservar código interno si ya existe; si cambia a SIN_DOC sin código previo, generarlo en la transacción
+        $data['codigo_interno'] = $codInternoActual;
 
         if ($data['sucursal_id'] !== null) {
             $sucursal = $this->sucursalRepository->buscarPorId((int) $data['sucursal_id'], $empresaId);
@@ -285,12 +379,15 @@ class TerceroService
             }
         }
 
-        $duplicado = $this->repository->buscarPorDocumento(
-            $empresaId,
-            (string) $data['tipo_documento'],
-            (string) $data['numero_documento'],
-            $id
-        );
+        $duplicado = null;
+        if (!$esNuevoSinDoc) {
+            $duplicado = $this->repository->buscarPorDocumento(
+                $empresaId,
+                (string) $data['tipo_documento'],
+                $data['numero_documento'] !== null ? (string) $data['numero_documento'] : null,
+                $id
+            );
+        }
         if ($duplicado !== null) {
             $msgDuplicado = 'Este DNI/RUC ya está registrado. Edita la ficha existente si deseas agregarle otro rol.';
             return [
@@ -304,17 +401,19 @@ class TerceroService
         $ultimaConsulta = $actual['ultima_consulta_doc_at'] !== null
             ? (string) $actual['ultima_consulta_doc_at']
             : null;
-        if (str_starts_with((string) $data['origen_datos'], 'API_') && $data['origen_datos'] !== (string) $actual['origen_datos']) {
+        if (!$esNuevoSinDoc && str_starts_with((string) $data['origen_datos'], 'API_') && $data['origen_datos'] !== (string) $actual['origen_datos']) {
             $ultimaConsulta = date('Y-m-d H:i:s');
         }
 
-        $payload = array_merge($data, [
-            'ultima_consulta_doc_at' => $ultimaConsulta,
-            'updated_by'             => $actorId,
-        ]);
-
         $this->pdo->beginTransaction();
         try {
+            if ($esNuevoSinDoc && empty($data['codigo_interno'])) {
+                $data['codigo_interno'] = $this->repository->generarSiguienteCodigoInterno($empresaId);
+            }
+            $payload = array_merge($data, [
+                'ultima_consulta_doc_at' => $ultimaConsulta,
+                'updated_by'             => $actorId,
+            ]);
             $this->repository->actualizar($id, $empresaId, $payload);
             $cambioRoles = $this->repository->sincronizarRoles($id, $empresaId, $data['roles'], $actorId);
             $this->pdo->commit();
@@ -328,7 +427,29 @@ class TerceroService
         $snapshotAnterior = $this->extraerSnapshotAuditoria($actual);
         $snapshotNuevo = $this->extraerSnapshotAuditoria($payload);
 
-        if ($snapshotAnterior !== $snapshotNuevo) {
+        if ($esRegularizacion) {
+            $this->auditLogger->registrar(
+                'REGULARIZAR_DOC_TERCERO',
+                'terceros',
+                $id,
+                [
+                    'tipo_documento'                 => $tipoDocActual,
+                    'codigo_interno'                 => $codInternoActual,
+                    'requiere_regularizacion_fiscal' => 1,
+                    'nombre_completo'                => (string) $actual['nombre_completo'],
+                ],
+                [
+                    'tipo_documento'                 => (string) $data['tipo_documento'],
+                    'numero_documento'               => (string) ($data['numero_documento'] ?? ''),
+                    'codigo_interno'                 => $data['codigo_interno'],
+                    'requiere_regularizacion_fiscal' => 0,
+                    'nombre_completo'                => (string) $data['nombre_completo'],
+                    'referencias_conservadas'        => $refs['total'],
+                ],
+                $actorId,
+                $empresaId
+            );
+        } elseif ($snapshotAnterior !== $snapshotNuevo) {
             $this->auditLogger->registrar(
                 'EDITAR_TERCERO',
                 'terceros',
@@ -368,10 +489,12 @@ class TerceroService
                 'id'      => $id,
                 'tercero' => [
                     'id'                => $id,
-                    'tipo_persona'      => (string) $data['tipo_persona'],
-                    'tipo_documento'    => (string) $data['tipo_documento'],
-                    'numero_documento'  => (string) $data['numero_documento'],
-                    'nombres'           => (string) ($data['nombres'] ?? ''),
+                    'tipo_persona'                   => (string) $data['tipo_persona'],
+                    'tipo_documento'                 => (string) $data['tipo_documento'],
+                    'numero_documento'               => (string) ($data['numero_documento'] ?? ''),
+                    'codigo_interno'                 => (string) ($data['codigo_interno'] ?? ''),
+                    'requiere_regularizacion_fiscal' => (bool) ($data['requiere_regularizacion_fiscal'] ?? false),
+                    'nombres'                        => (string) ($data['nombres'] ?? ''),
                     'apellido_paterno'  => (string) ($data['apellido_paterno'] ?? ''),
                     'apellido_materno'  => (string) ($data['apellido_materno'] ?? ''),
                     'nombre_completo'   => (string) $data['nombre_completo'],
@@ -500,13 +623,15 @@ class TerceroService
             ];
         }
 
-        $docOriginal = (string) $actual['numero_documento'];
-        $docArchivado = 'X' . $id;
+        $docOriginal = $actual['numero_documento'] !== null ? (string) $actual['numero_documento'] : null;
+        $codOriginal = $actual['codigo_interno'] !== null ? (string) $actual['codigo_interno'] : null;
+        $docArchivado = $docOriginal !== null ? ('X' . $id) : null;
+        $codArchivado = $codOriginal !== null ? ('X' . $id) : null;
         $rolesActivos = $this->extraerRolesActivos($actual['roles_detalle'] ?? []);
 
         $this->pdo->beginTransaction();
         try {
-            $this->repository->eliminarLogico($id, $empresaId, $docArchivado, $actorId);
+            $this->repository->eliminarLogico($id, $empresaId, $docArchivado, $actorId, $codArchivado);
             (new EmpleadoPerfilRepository($this->pdo))->archivarPorTercero($id, $empresaId, $actorId);
             $this->pdo->commit();
         } catch (Throwable $e) {
@@ -516,6 +641,10 @@ class TerceroService
             throw $e;
         }
 
+        $docDisplay = $docOriginal !== null && $docOriginal !== ''
+            ? $docOriginal
+            : ($codOriginal ?? ('ID-' . $id));
+
         $this->auditLogger->registrar(
             'ELIMINAR_TERCERO',
             'terceros',
@@ -523,6 +652,7 @@ class TerceroService
             [
                 'tipo_documento'   => (string) $actual['tipo_documento'],
                 'numero_documento' => $docOriginal,
+                'codigo_interno'   => $codOriginal,
                 'nombre_completo'  => (string) $actual['nombre_completo'],
                 'roles'            => $rolesActivos,
                 'estado'           => (string) $actual['estado'],
@@ -530,6 +660,7 @@ class TerceroService
             [
                 'eliminado_logico'    => true,
                 'documento_archivado' => $docArchivado,
+                'codigo_archivado'    => $codArchivado,
             ],
             $actorId,
             $empresaId
@@ -541,7 +672,7 @@ class TerceroService
                 'Tercero "%s" (%s %s) eliminado correctamente.',
                 (string) $actual['nombre_completo'],
                 (string) $actual['tipo_documento'],
-                $docOriginal
+                $docDisplay
             ),
             'data'    => ['id' => $id],
         ];
@@ -580,10 +711,12 @@ class TerceroService
             'sucursal_nombre'        => (string) ($row['sucursal_nombre'] ?? ''),
             'lista_precio_id'        => isset($row['lista_precio_id']) ? (int) $row['lista_precio_id'] : null,
             'tipo_persona'           => (string) $row['tipo_persona'],
-            'tipo_documento'         => (string) $row['tipo_documento'],
-            'codigo_doc_sunat'       => (string) $row['codigo_doc_sunat'],
-            'numero_documento'       => (string) $row['numero_documento'],
-            'nombres'                => (string) ($row['nombres'] ?? ''),
+            'tipo_documento'                 => (string) $row['tipo_documento'],
+            'codigo_doc_sunat'               => (string) $row['codigo_doc_sunat'],
+            'numero_documento'               => (string) ($row['numero_documento'] ?? ''),
+            'codigo_interno'                 => (string) ($row['codigo_interno'] ?? ''),
+            'requiere_regularizacion_fiscal' => (bool) ($row['requiere_regularizacion_fiscal'] ?? ((string) $row['tipo_documento'] === 'SIN_DOC')),
+            'nombres'                        => (string) ($row['nombres'] ?? ''),
             'apellido_paterno'       => (string) ($row['apellido_paterno'] ?? ''),
             'apellido_materno'       => (string) ($row['apellido_materno'] ?? ''),
             'razon_social'           => (string) ($row['razon_social'] ?? ''),
@@ -631,10 +764,12 @@ class TerceroService
     private function extraerSnapshotAuditoria(array $row): array
     {
         return [
-            'tipo_persona'     => (string) ($row['tipo_persona'] ?? ''),
-            'tipo_documento'   => (string) ($row['tipo_documento'] ?? ''),
-            'numero_documento' => (string) ($row['numero_documento'] ?? ''),
-            'nombre_completo'  => (string) ($row['nombre_completo'] ?? ''),
+            'tipo_persona'                   => (string) ($row['tipo_persona'] ?? ''),
+            'tipo_documento'                 => (string) ($row['tipo_documento'] ?? ''),
+            'numero_documento'               => $row['numero_documento'] !== null ? (string) $row['numero_documento'] : null,
+            'codigo_interno'                 => $row['codigo_interno'] ?? null,
+            'requiere_regularizacion_fiscal' => (int) ($row['requiere_regularizacion_fiscal'] ?? 0),
+            'nombre_completo'                => (string) ($row['nombre_completo'] ?? ''),
             'nombre_comercial' => $row['nombre_comercial'] ?? null,
             'direccion'        => $row['direccion'] ?? null,
             'ubigeo'           => $row['ubigeo'] ?? null,

@@ -44,6 +44,13 @@ const DOC_CONFIG = Object.freeze({
         help: 'Registro manual directo (la consulta automática aplica solo a DNI y RUC). 6 a 15 caracteres alfanuméricos sin espacios ni guiones.',
         soportaApi: false,
     },
+    SIN_DOC: {
+        maxlength: 20,
+        inputmode: 'text',
+        placeholder: '',
+        help: 'Cliente sin RUC/DNI por ahora. Ingresa un alias o nombre y al menos teléfono o dirección/referencia.',
+        soportaApi: false,
+    },
 });
 
 const rootEl = document.getElementById('erpTercerosApp');
@@ -73,6 +80,7 @@ if (rootEl) {
     const searchInput = document.getElementById('tercerosSearch');
     const filterRol = document.getElementById('tercerosFilterRol');
     const filterTipoPersona = document.getElementById('tercerosFilterTipoPersona');
+    const filterTipoDoc = document.getElementById('tercerosFilterTipoDoc');
     const filterEstado = document.getElementById('tercerosFilterEstado');
     const btnLimpiar = document.getElementById('btnLimpiarFiltrosTerceros');
     const btnNuevo = document.getElementById('btnNuevoTercero');
@@ -92,7 +100,13 @@ if (rootEl) {
     const badgeTipoPersona = document.getElementById('terTipoPersonaBadge');
 
     const selectTipoDoc = document.getElementById('ter_tipo_documento');
+    const colNumDoc = document.getElementById('terColNumeroDocumento');
+    const sinDocRefWrap = document.getElementById('terSinDocRefWrap');
+    const sinDocRefText = document.getElementById('terSinDocRefText');
     const inputNumDoc = document.getElementById('ter_numero_documento');
+    const numDocReq = document.getElementById('terNumDocReq');
+    const nombresReq = document.getElementById('terNombresReq');
+    const apePatReq = document.getElementById('terApePatReq');
     const btnConsultarDoc = document.getElementById('btnConsultarDocTercero');
     const docHelpEl = document.getElementById('terDocHelp');
     const lookupFeedbackEl = document.getElementById('terLookupFeedback');
@@ -142,6 +156,7 @@ if (rootEl) {
     let isDirty = false;
     let docBloqueadoActual = false;
     let refsActuales = 0;
+    let codigoInternoActual = '';
     let consultandoDoc = false;
     let autocompletadoDesdeApi = false;
 
@@ -288,10 +303,11 @@ if (rootEl) {
         const tieneRolComercial = rolesActivos.includes('CLIENTE')
             || rolesActivos.includes('PROVEEDOR')
             || rolesActivos.includes('DISTRIBUIDOR');
+        const esSinDoc = selectTipoDoc?.value === 'SIN_DOC';
         if (colNombreComercial) {
-            colNombreComercial.classList.toggle('d-none', !tieneRolComercial);
+            colNombreComercial.classList.toggle('d-none', !tieneRolComercial && !esSinDoc);
         }
-        if (tieneAlgunRol && !tieneRolComercial && inputNombreComercial) {
+        if (tieneAlgunRol && !tieneRolComercial && !esSinDoc && inputNombreComercial) {
             inputNombreComercial.value = '';
         }
 
@@ -308,27 +324,59 @@ if (rootEl) {
         const tipoDoc = selectTipoDoc.value;
         const cfg = DOC_CONFIG[tipoDoc] ?? DOC_CONFIG.DNI;
         const esExtranjero = tipoDoc === 'CE' || tipoDoc === 'PASAPORTE';
+        const esSinDoc = tipoDoc === 'SIN_DOC';
+
+        // Ocultar el campo de documento fiscal cuando se elige SIN_DOC (no mostrar código interno como input)
+        if (colNumDoc) {
+            colNumDoc.classList.toggle('d-none', esSinDoc);
+        }
+        if (sinDocRefWrap) {
+            const mostrarRef = esSinDoc && codigoInternoActual !== '';
+            sinDocRefWrap.classList.toggle('d-none', !mostrarRef);
+            if (sinDocRefText) {
+                sinDocRefText.innerHTML = mostrarRef
+                    ? `Referencia interna: <span class="erp-mono fw-semibold">${escapeHtml(codigoInternoActual)}</span>`
+                    : '';
+            }
+        }
 
         inputNumDoc.maxLength = cfg.maxlength;
         inputNumDoc.inputMode = cfg.inputmode;
         inputNumDoc.placeholder = cfg.placeholder;
-
-        // Botón de consulta externa visible únicamente para DNI y RUC (oculto en CE y Pasaporte)
-        if (btnConsultarDoc) {
-            const mostrarBuscar = Boolean(cfg.soportaApi) && !docBloqueadoActual;
-            btnConsultarDoc.classList.toggle('d-none', !mostrarBuscar);
+        inputNumDoc.required = !esSinDoc;
+        if (esSinDoc) {
+            inputNumDoc.value = '';
+            inputNumDoc.readOnly = true;
+        } else if (!docBloqueadoActual) {
+            inputNumDoc.readOnly = false;
         }
 
-        const tipoPersona = resolverTipoPersona(tipoDoc, inputNumDoc.value);
+        if (numDocReq) numDocReq.classList.toggle('d-none', esSinDoc);
+        if (nombresReq) nombresReq.classList.toggle('d-none', esSinDoc);
+        if (apePatReq) apePatReq.classList.toggle('d-none', esSinDoc);
+
+        // Botón de consulta externa visible únicamente para DNI y RUC (oculto en CE, Pasaporte y SIN_DOC)
+        if (btnConsultarDoc) {
+            const mostrarBuscar = Boolean(cfg.soportaApi) && !docBloqueadoActual && !esSinDoc;
+            btnConsultarDoc.classList.toggle('d-none', !mostrarBuscar);
+            btnConsultarDoc.disabled = esSinDoc || docBloqueadoActual;
+        }
+
+        const tipoPersona = esSinDoc ? 'NATURAL' : resolverTipoPersona(tipoDoc, inputNumDoc.value);
         if (inputTipoPersona) {
             inputTipoPersona.value = tipoPersona;
         }
 
         if (badgeTipoPersona) {
-            badgeTipoPersona.textContent = tipoPersona === 'JURIDICA' ? 'Persona jurídica' : 'Persona natural';
-            badgeTipoPersona.className = tipoPersona === 'JURIDICA'
-                ? 'badge erp-badge-primary ms-auto'
-                : 'badge erp-badge-info ms-auto';
+            if (esSinDoc) {
+                badgeTipoPersona.textContent = 'Sin RUC/DNI';
+                badgeTipoPersona.className = 'badge erp-badge-warning ms-auto';
+            } else {
+                badgeTipoPersona.textContent = tipoPersona === 'JURIDICA' ? 'Persona jurídica' : 'Persona natural';
+                badgeTipoPersona.className = tipoPersona === 'JURIDICA'
+                    ? 'badge erp-badge-primary ms-auto'
+                    : 'badge erp-badge-info ms-auto';
+            }
         }
 
         if (labelApePatText) {
@@ -611,6 +659,7 @@ if (rootEl) {
         inputNumDoc.readOnly = false;
         docBloqueadoActual = false;
         refsActuales = 0;
+        codigoInternoActual = '';
         autocompletadoDesdeApi = false;
 
         roleCheckboxes.forEach((chk) => {
@@ -664,12 +713,18 @@ if (rootEl) {
         autocompletadoDesdeApi = String(item.origen_datos || '').startsWith('API_');
 
         selectTipoDoc.value = item.tipo_documento || 'DNI';
-        inputNumDoc.value = item.numero_documento || '';
+        codigoInternoActual = item.codigo_interno || '';
+        inputNumDoc.value = item.tipo_documento === 'SIN_DOC'
+            ? ''
+            : (item.numero_documento || '');
 
         refsActuales = Number(item.referencias_total ?? 0);
-        docBloqueadoActual = refsActuales > 0;
+        // Un tercero SIN_DOC SÍ puede regularizarse asignándole DNI/RUC incluso si ya tiene historial,
+        // siempre que el usuario cuente con el permiso `directorio.terceros.regularizar_doc`.
+        const sinPermisoRegularizar = item.tipo_documento === 'SIN_DOC' && !perms.regularizar_doc;
+        docBloqueadoActual = (item.tipo_documento !== 'SIN_DOC' && refsActuales > 0) || sinPermisoRegularizar;
         selectTipoDoc.disabled = docBloqueadoActual;
-        inputNumDoc.readOnly = docBloqueadoActual;
+        inputNumDoc.readOnly = docBloqueadoActual || item.tipo_documento === 'SIN_DOC';
 
         inputNombres.value = item.nombres ?? '';
         inputApePat.value = item.apellido_paterno ?? '';
@@ -722,7 +777,11 @@ if (rootEl) {
         resetLookupFeedback();
         clearFieldError('numero_documento');
         if (inputNumDoc) {
-            if (['DNI', 'RUC'].includes(selectTipoDoc.value)) {
+            if (selectTipoDoc.value === 'SIN_DOC') {
+                inputNumDoc.value = '';
+                inputEstadoSunat.value = '';
+                inputCondicionSunat.value = '';
+            } else if (['DNI', 'RUC'].includes(selectTipoDoc.value)) {
                 inputNumDoc.value = inputNumDoc.value.replace(/\D+/g, '');
             } else {
                 inputNumDoc.value = inputNumDoc.value.replace(/[^A-Za-z0-9]+/g, '').toUpperCase();
@@ -821,8 +880,7 @@ if (rootEl) {
         isDirty = false;
     });
 
-    form?.addEventListener('submit', async (event) => {
-        event.preventDefault();
+    async function enviarFormularioTercero(confirmarDuplicado = false) {
         clearFormErrors();
 
         const id = Number(inputId.value || 0);
@@ -834,7 +892,7 @@ if (rootEl) {
         const payload = {
             id,
             tipo_documento: selectTipoDoc.value,
-            numero_documento: inputNumDoc.value.trim(),
+            numero_documento: selectTipoDoc.value === 'SIN_DOC' ? '' : inputNumDoc.value.trim(),
             tipo_persona: inputTipoPersona.value,
             nombres: inputNombres.value.trim(),
             apellido_paterno: inputApePat.value.trim(),
@@ -854,6 +912,7 @@ if (rootEl) {
             estado_sunat: inputEstadoSunat.value.trim(),
             condicion_sunat: inputCondicionSunat.value.trim(),
             roles: rolesSeleccionados,
+            confirmar_duplicado_sin_doc: confirmarDuplicado,
         };
 
         setSaving(true, esEdicion ? 'Actualizando...' : 'Guardando...');
@@ -862,6 +921,30 @@ if (rootEl) {
             const res = await apiFetch(url, { method: 'POST', bodyJson: payload });
 
             if (!res.ok) {
+                if (res.data?.requiere_confirmacion_duplicado && Array.isArray(res.data?.posibles_duplicados)) {
+                    const lista = res.data.posibles_duplicados
+                        .map((d) => {
+                            const idTxt = d.tipo_documento === 'SIN_DOC'
+                                ? `Sin RUC/DNI · ${d.codigo_interno || ''}`
+                                : `${d.tipo_documento} ${d.numero_documento || ''}`;
+                            const extra = [d.telefono, d.direccion].filter(Boolean).join(' · ');
+                            return `• ${d.nombre_completo} (${idTxt}${extra ? ' · ' + extra : ''})`;
+                        })
+                        .join('\n');
+                    const confirmar = await confirmarAccion({
+                        titulo: 'Posibles duplicados encontrados',
+                        texto: `${res.message}\n\n${lista}\n\n¿Deseas crear este registro de todas formas?`,
+                        textoConfirmar: 'Sí, crear igual',
+                        textoCancelar: 'Cancelar y revisar',
+                        icono: 'warning',
+                        peligro: false,
+                    });
+                    if (confirmar) {
+                        await enviarFormularioTercero(true);
+                    }
+                    return;
+                }
+
                 applyFormErrors(res.errors);
                 if (!res.errors || Object.keys(res.errors).length === 0) {
                     mostrarToast({ mensaje: res.message || 'No se pudo guardar el tercero.', tipo: 'error' });
@@ -888,6 +971,11 @@ if (rootEl) {
         } finally {
             setSaving(false);
         }
+    }
+
+    form?.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        await enviarFormularioTercero(false);
     });
 
     function renderRoleBadges(roles) {
@@ -935,6 +1023,7 @@ if (rootEl) {
         extraFilters: [
             { name: 'rol', element: filterRol },
             { name: 'tipo_persona', element: filterTipoPersona },
+            { name: 'tipo_documento', element: filterTipoDoc },
             { name: 'estado', element: filterEstado },
         ],
         emptyTitle: 'Sin terceros registrados',
@@ -1028,13 +1117,21 @@ if (rootEl) {
                 );
             }
 
+            const esSinDoc = item.tipo_documento === 'SIN_DOC';
+            const docCellHtml = esSinDoc
+                ? `<div class="erp-mono fw-semibold text-warning-emphasis">
+                        <span class="badge erp-badge-warning me-1">Sin RUC/DNI</span>${escapeHtml(item.codigo_interno || '—')}
+                   </div>
+                   <div class="erp-terceros-doc-meta">Regularización pendiente</div>`
+                : `<div class="erp-mono fw-semibold text-primary">
+                        <span class="badge bg-light text-secondary border me-1">${escapeHtml(item.tipo_documento)}</span>${escapeHtml(item.numero_documento)}
+                   </div>
+                   <div class="erp-terceros-doc-meta">${escapeHtml(tipoPersonaTexto)}</div>`;
+
             return `
                 <tr>
                     <td class="text-nowrap">
-                        <div class="erp-mono fw-semibold text-primary">
-                            <span class="badge bg-light text-secondary border me-1">${escapeHtml(item.tipo_documento)}</span>${escapeHtml(item.numero_documento)}
-                        </div>
-                        <div class="erp-terceros-doc-meta">${escapeHtml(tipoPersonaTexto)}</div>
+                        ${docCellHtml}
                         ${renderSunatAlert(item)}
                     </td>
                     <td>
@@ -1081,7 +1178,7 @@ if (rootEl) {
             const ok = await confirmarAccion({
                 titulo: desactivar ? '¿Desactivar tercero?' : '¿Activar tercero?',
                 texto: desactivar
-                    ? `"${item.nombre_completo}" (${item.tipo_documento} ${item.numero_documento}) dejará de estar disponible para nuevas operaciones, conservando su historial y roles.`
+                    ? `"${item.nombre_completo}" (${item.tipo_documento === 'SIN_DOC' ? 'Sin RUC/DNI ' + (item.codigo_interno || '') : item.tipo_documento + ' ' + item.numero_documento}) dejará de estar disponible para nuevas operaciones, conservando su historial y roles.`
                     : `"${item.nombre_completo}" volverá a estar disponible en el directorio.`,
                 textoConfirmar: desactivar ? 'Desactivar' : 'Activar',
                 icono: desactivar ? 'warning' : 'question',
@@ -1111,7 +1208,7 @@ if (rootEl) {
         if (btn.dataset.action === 'eliminar') {
             const ok = await confirmarAccion({
                 titulo: '¿Eliminar tercero?',
-                texto: `Se eliminará lógicamente "${item.nombre_completo}" (${item.tipo_documento} ${item.numero_documento}) al no tener operaciones vinculadas. Esta acción quedará registrada en Auditoría.`,
+                texto: `Se eliminará lógicamente "${item.nombre_completo}" (${item.tipo_documento === 'SIN_DOC' ? 'Sin RUC/DNI ' + (item.codigo_interno || '') : item.tipo_documento + ' ' + item.numero_documento}) al no tener operaciones vinculadas. Esta acción quedará registrada en Auditoría.`,
                 textoConfirmar: 'Sí, eliminar',
                 icono: 'warning',
                 peligro: true,

@@ -55,6 +55,10 @@ return [
         'cache_days_ruc'     => max(0, (int) ($_ENV['DOC_LOOKUP_CACHE_DAYS_RUC'] ?? 7)),
         'rate_limit_per_min' => max(1, (int) ($_ENV['DOC_LOOKUP_RATE_LIMIT_PER_MIN'] ?? 20)),
     ],
+    'terceros'         => [
+        'sin_doc_permitir_credito' => filter_var($_ENV['TERCEROS_SIN_DOC_PERMITIR_CREDITO'] ?? false, FILTER_VALIDATE_BOOLEAN),
+        'sin_doc_limite_credito'   => max(0.0, (float) ($_ENV['TERCEROS_SIN_DOC_LIMITE_CREDITO'] ?? 0)),
+    ],
     'ventas_ia'        => [
         'enabled'            => filter_var($_ENV['IA_ENABLED'] ?? false, FILTER_VALIDATE_BOOLEAN),
         'provider'           => strtolower(trim((string) ($_ENV['IA_PROVIDER'] ?? 'gemini'))),

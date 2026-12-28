@@ -47,10 +47,11 @@ class TerceroController
         $page = (int) ($_GET['page'] ?? 1);
         $perPage = (int) ($_GET['per_page'] ?? 25);
         $filtros = [
-            'q'            => (string) ($_GET['q'] ?? ''),
-            'rol'          => (string) ($_GET['rol'] ?? ''),
-            'tipo_persona' => (string) ($_GET['tipo_persona'] ?? ''),
-            'estado'       => (string) ($_GET['estado'] ?? ''),
+            'q'              => (string) ($_GET['q'] ?? ''),
+            'rol'            => (string) ($_GET['rol'] ?? ''),
+            'tipo_persona'   => (string) ($_GET['tipo_persona'] ?? ''),
+            'tipo_documento' => (string) ($_GET['tipo_documento'] ?? ''),
+            'estado'         => (string) ($_GET['estado'] ?? ''),
         ];
 
         try {
@@ -193,9 +194,11 @@ class TerceroController
         }
 
         try {
-            $res = (new TerceroService())->editar($validation['data'], $actorId, $empresaId);
+            $puedeRegularizarDoc = $this->tieneAlgunPermiso(['directorio.terceros.regularizar_doc']);
+            $res = (new TerceroService())->editar($validation['data'], $actorId, $empresaId, $puedeRegularizarDoc);
             if (!$res['ok']) {
-                Response::json(false, $res['message'], $res['data'], $res['errors'], null, 422);
+                $status = !empty($res['data']['forbidden']) ? 403 : 422;
+                Response::json(false, $res['message'], $res['data'], $res['errors'], null, $status);
             }
             Response::json(true, $res['message'], $res['data']);
         } catch (Throwable $e) {

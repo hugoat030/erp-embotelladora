@@ -58,7 +58,7 @@ $rolesDefinicion = [
                     </div>
 
                     <div class="row g-3 mb-3">
-                        <div class="col-12 col-md-4">
+                        <div class="col-12 col-md-4" id="terColTipoDocumento">
                             <label for="ter_tipo_documento" class="form-label small fw-semibold">
                                 Tipo de documento <span class="text-danger">*</span>
                             </label>
@@ -67,13 +67,18 @@ $rolesDefinicion = [
                                 <option value="RUC">RUC (11 dígitos)</option>
                                 <option value="CE">Carné de Extranjería (CE)</option>
                                 <option value="PASAPORTE">Pasaporte</option>
+                                <option value="SIN_DOC">Sin documento por ahora</option>
                             </select>
                             <div class="invalid-feedback" data-error-for="tipo_documento"></div>
                         </div>
 
-                        <div class="col-12 col-md-8">
+                        <div class="col-12 col-md-8 d-none" id="terSinDocRefWrap">
+                            <div class="small text-secondary pt-md-4 mt-md-1" id="terSinDocRefText"></div>
+                        </div>
+
+                        <div class="col-12 col-md-8" id="terColNumeroDocumento">
                             <label for="ter_numero_documento" class="form-label small fw-semibold">
-                                Número de documento <span class="text-danger">*</span>
+                                Número de documento <span class="text-danger" id="terNumDocReq">*</span>
                             </label>
                             <div class="input-group" id="terDocumentoInputGroup">
                                 <input
@@ -106,7 +111,7 @@ $rolesDefinicion = [
                     <div class="row g-3 mb-3" id="terBloqueNatural">
                         <div class="col-12 col-md-4">
                             <label for="ter_nombres" class="form-label small fw-semibold">
-                                Nombres <span class="text-danger">*</span>
+                                Nombres <span class="text-danger" id="terNombresReq">*</span>
                             </label>
                             <input
                                 type="text"
@@ -121,7 +126,7 @@ $rolesDefinicion = [
 
                         <div class="col-12 col-md-4">
                             <label for="ter_apellido_paterno" class="form-label small fw-semibold">
-                                <span id="terLabelApePatText">Apellido paterno</span> <span class="text-danger">*</span>
+                                <span id="terLabelApePatText">Apellido paterno</span> <span class="text-danger" id="terApePatReq">*</span>
                             </label>
                             <input
                                 type="text"

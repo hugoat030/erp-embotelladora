@@ -158,9 +158,14 @@ if (rootEl) {
     const chkProspecto = document.getElementById('vnt_es_prospecto');
     const prospectoWrap = document.getElementById('vntProspectoWrap');
     const selectProspectoTipoDoc = document.getElementById('vnt_prospecto_tipo_doc');
+    const prospectoDocCol = document.getElementById('vntProspectoDocCol');
+    const prospectoNombreCol = document.getElementById('vntProspectoNombreCol');
+    const prospectoContactoWrap = document.getElementById('vntProspectoContactoWrap');
     const inputProspectoDoc = document.getElementById('vnt_prospecto_documento');
     const btnBuscarProspectoDoc = document.getElementById('btnBuscarProspectoDoc');
     const inputProspectoNombre = document.getElementById('vnt_prospecto_nombre');
+    const inputProspectoTel = document.getElementById('vnt_prospecto_telefono');
+    const inputProspectoDir = document.getElementById('vnt_prospecto_direccion');
     const inputProspectoDatosJson = document.getElementById('vnt_prospecto_datos_json');
     const obsWrap = document.getElementById('vntObsWrap');
     const thLote = document.getElementById('vntThLote');
@@ -177,6 +182,9 @@ if (rootEl) {
     const cpEstadoSunat = document.getElementById('cp_estado_sunat');
     const cpCondicionSunat = document.getElementById('cp_condicion_sunat');
     const cpTipoDoc = document.getElementById('cp_tipo_documento');
+    const cpNumDocCol = document.getElementById('cpNumDocCol');
+    const cpSinDocAliasCol = document.getElementById('cpSinDocAliasCol');
+    const cpNombreComercial = document.getElementById('cp_nombre_comercial');
     const cpNumDoc = document.getElementById('cp_numero_documento');
     const cpJuridicaWrap = document.getElementById('cpJuridicaWrap');
     const cpNaturalWrap = document.getElementById('cpNaturalWrap');
@@ -528,15 +536,27 @@ if (rootEl) {
             preciosClienteMap.clear();
             listaPreciosMap.clear();
             listaNombreCliente = null;
+            syncProspectoDocInput();
         }
     }
 
     function syncTipoPersonaCp() {
         const tipo = cpTipoDoc?.value || 'DNI';
+        const esSinDoc = tipo === 'SIN_DOC';
         const num = (cpNumDoc?.value || '').trim();
         const esJuridica = tipo === 'RUC' && num.startsWith('20');
-        cpJuridicaWrap?.classList.toggle('d-none', !esJuridica);
-        cpNaturalWrap?.classList.toggle('d-none', esJuridica);
+
+        cpNumDocCol?.classList.toggle('d-none', esSinDoc);
+        cpSinDocAliasCol?.classList.toggle('d-none', !esSinDoc);
+        if (cpNumDoc) {
+            cpNumDoc.required = !esSinDoc;
+            if (esSinDoc) cpNumDoc.value = '';
+        }
+        if (cpNombreComercial) {
+            cpNombreComercial.required = esSinDoc;
+        }
+        cpJuridicaWrap?.classList.toggle('d-none', esSinDoc || !esJuridica);
+        cpNaturalWrap?.classList.toggle('d-none', esSinDoc || esJuridica);
     }
 
     function abrirModalClienteProspecto(item) {
@@ -547,10 +567,11 @@ if (rootEl) {
 
         pendienteConfirmarItem = item;
         if (cpVentaId) cpVentaId.value = String(item.id);
-        const tipoDoc = ['DNI', 'RUC', 'CE', 'PASAPORTE'].includes(String(item.prospecto_tipo_doc || '').toUpperCase())
-            ? String(item.prospecto_tipo_doc).toUpperCase()
+        const tipoRaw = String(item.prospecto_tipo_doc || '').toUpperCase();
+        const tipoDoc = ['DNI', 'RUC', 'CE', 'PASAPORTE', 'SIN_DOC'].includes(tipoRaw)
+            ? tipoRaw
             : ((String(item.prospecto_documento || '').length === 11) ? 'RUC' : 'DNI');
-        const numDoc = String(item.prospecto_documento || '').trim();
+        const numDoc = tipoDoc === 'SIN_DOC' ? '' : String(item.prospecto_documento || '').trim();
         const nombre = String(item.prospecto_nombre || item.cliente_nombre || '').trim();
         const datosJson = (item.prospecto_datos_json && typeof item.prospecto_datos_json === 'object')
             ? item.prospecto_datos_json
@@ -560,8 +581,10 @@ if (rootEl) {
 
         if (cpTipoDoc) cpTipoDoc.value = tipoDoc;
         if (cpNumDoc) cpNumDoc.value = numDoc;
+        if (cpNombreComercial) cpNombreComercial.value = nombre;
         if (cpEstadoSunat) cpEstadoSunat.value = String(datosJson?.estado_sunat || '');
         if (cpCondicionSunat) cpCondicionSunat.value = String(datosJson?.condicion_sunat || '');
+        if (cpTelefono) cpTelefono.value = String(datosJson?.telefono || '');
         if (cpDireccion) cpDireccion.value = String(datosJson?.direccion || '');
         syncTipoPersonaCp();
 
@@ -582,7 +605,30 @@ if (rootEl) {
 
     function syncProspectoDocInput() {
         const tipoDoc = selectProspectoTipoDoc?.value || 'DNI';
+        const esSinDoc = tipoDoc === 'SIN_DOC';
+
+        prospectoDocCol?.classList.toggle('d-none', esSinDoc);
+        prospectoContactoWrap?.classList.toggle('d-none', !esSinDoc);
+        if (prospectoNombreCol) {
+            prospectoNombreCol.classList.toggle('col-sm-5', !esSinDoc);
+            prospectoNombreCol.classList.toggle('col-sm-9', esSinDoc);
+        }
+        if (inputProspectoNombre) {
+            inputProspectoNombre.placeholder = esSinDoc
+                ? 'Nombre / Alias comercial *'
+                : 'Nombre o Razón Social *';
+        }
+        if (btnBuscarProspectoDoc) {
+            btnBuscarProspectoDoc.disabled = esSinDoc;
+            btnBuscarProspectoDoc.classList.toggle('d-none', esSinDoc || !['DNI', 'RUC'].includes(tipoDoc));
+        }
+
         if (!inputProspectoDoc) return;
+        inputProspectoDoc.disabled = esSinDoc;
+        if (esSinDoc) {
+            inputProspectoDoc.value = '';
+            return;
+        }
         if (tipoDoc === 'DNI') {
             inputProspectoDoc.maxLength = 8;
             inputProspectoDoc.setAttribute('inputmode', 'numeric');
@@ -602,6 +648,9 @@ if (rootEl) {
 
     async function buscarDocumentoProspecto() {
         const tipoDoc = selectProspectoTipoDoc?.value || 'DNI';
+        if (tipoDoc === 'SIN_DOC') {
+            return;
+        }
         const numero = (inputProspectoDoc?.value || '').replace(/\D+/g, '').trim();
         if (inputProspectoDoc) inputProspectoDoc.value = numero;
         if (!['DNI', 'RUC'].includes(tipoDoc)) {
@@ -1711,6 +1760,9 @@ if (rootEl) {
                 <td class="erp-mono small">${escapeHtml(formatDateUi(v.fecha_emision))}</td>
                 <td>
                     <div class="fw-semibold">${escapeHtml(v.cliente_nombre)}</div>
+                    ${v.cliente_sin_doc
+                        ? `<div class="small mt-1"><span class="badge erp-badge-warning me-1">Sin RUC/DNI</span>${v.cliente_codigo_interno ? `<span class="erp-mono text-secondary me-1">${escapeHtml(v.cliente_codigo_interno)}</span>` : ''}${(v.cliente_telefono || v.cliente_direccion) ? `<span class="text-muted">${escapeHtml([v.cliente_telefono, v.cliente_direccion].filter(Boolean).join(' · '))}</span>` : ''}</div>`
+                        : ''}
                     ${v.observaciones ? `<div class="small text-muted text-truncate" style="max-width: 240px;" title="${escapeHtml(v.observaciones)}">${escapeHtml(v.observaciones)}</div>` : ''}
                 </td>
                 <td>
@@ -1771,6 +1823,8 @@ if (rootEl) {
         limpiarLineas();
         clienteModalSelect?.clear(true);
         prospectoLookupCache = null;
+        if (inputProspectoTel) inputProspectoTel.value = '';
+        if (inputProspectoDir) inputProspectoDir.value = '';
         if (inputProspectoDatosJson) inputProspectoDatosJson.value = '';
         if (chkProspecto) chkProspecto.checked = false;
         syncProspectoUi();
@@ -1858,13 +1912,17 @@ if (rootEl) {
         });
 
         const esProspecto = Boolean(chkProspecto?.checked);
+        const prospectoTipoDoc = esProspecto ? (selectProspectoTipoDoc?.value || '') : '';
+        const esProspectoSinDoc = esProspecto && prospectoTipoDoc === 'SIN_DOC';
         const payload = {
             id,
             es_prospecto: esProspecto,
             tercero_id: esProspecto ? null : Number(selectCliente?.value || 0),
-            prospecto_tipo_doc: esProspecto ? (selectProspectoTipoDoc?.value || '') : '',
-            prospecto_documento: esProspecto ? (inputProspectoDoc?.value?.trim() || '') : '',
+            prospecto_tipo_doc: prospectoTipoDoc,
+            prospecto_documento: (esProspecto && !esProspectoSinDoc) ? (inputProspectoDoc?.value?.trim() || '') : '',
             prospecto_nombre: esProspecto ? (inputProspectoNombre?.value?.trim() || '') : '',
+            prospecto_telefono: esProspectoSinDoc ? (inputProspectoTel?.value?.trim() || '') : '',
+            prospecto_direccion: esProspectoSinDoc ? (inputProspectoDir?.value?.trim() || '') : '',
             prospecto_datos_json: esProspecto ? (inputProspectoDatosJson?.value || '') : '',
             fecha_emision: document.getElementById('vnt_fecha_emision')?.value || '',
             tipo_comprobante: document.getElementById('vnt_tipo_comprobante')?.value || 'NOTA_VENTA',
@@ -2037,9 +2095,12 @@ if (rootEl) {
                 if (inputProspectoDoc) inputProspectoDoc.value = v.prospecto_documento || '';
                 if (inputProspectoNombre) inputProspectoNombre.value = v.prospecto_nombre || v.cliente_nombre || '';
                 prospectoLookupCache = (v.prospecto_datos_json && typeof v.prospecto_datos_json === 'object') ? v.prospecto_datos_json : null;
+                if (inputProspectoTel) inputProspectoTel.value = String(prospectoLookupCache?.telefono || '');
+                if (inputProspectoDir) inputProspectoDir.value = String(prospectoLookupCache?.direccion || '');
                 if (inputProspectoDatosJson) {
                     inputProspectoDatosJson.value = prospectoLookupCache ? JSON.stringify(prospectoLookupCache) : '';
                 }
+                syncProspectoDocInput();
             } else if (clienteModalSelect && v.tercero_id) {
                 const cliOpt = {
                     value: String(v.tercero_id),
@@ -2101,7 +2162,7 @@ if (rootEl) {
             if (!item.tercero_id) {
                 const numDoc = String(item.prospecto_documento || '').trim();
                 const tipoDoc = String(item.prospecto_tipo_doc || '').trim().toUpperCase();
-                if (numDoc !== '') {
+                if (numDoc !== '' && tipoDoc !== 'SIN_DOC') {
                     try {
                         const resBusq = await apiFetch(
                             `${baseUrl}/directorio/terceros/buscar?rol=CLIENTE&q=${encodeURIComponent(numDoc)}&limit=10`,
@@ -2224,29 +2285,32 @@ if (rootEl) {
     });
     cpTipoDoc?.addEventListener('change', syncTipoPersonaCp);
     cpNumDoc?.addEventListener('input', syncTipoPersonaCp);
-    formCp?.addEventListener('submit', async (ev) => {
-        ev.preventDefault();
+    async function enviarClienteProspecto(confirmarDuplicado = false) {
+        if (!formCp) return;
         formCp.querySelectorAll('.is-invalid').forEach((el) => el.classList.remove('is-invalid'));
         formCp.querySelectorAll('[data-error-for]').forEach((el) => { el.textContent = ''; });
 
         const tipoDoc = cpTipoDoc?.value || 'DNI';
-        const numDoc = (cpNumDoc?.value || '').trim();
-        const esJuridica = tipoDoc === 'RUC' && numDoc.startsWith('20');
+        const esSinDoc = tipoDoc === 'SIN_DOC';
+        const numDoc = esSinDoc ? '' : (cpNumDoc?.value || '').trim();
+        const esJuridica = !esSinDoc && tipoDoc === 'RUC' && numDoc.startsWith('20');
         const payload = {
             tipo_documento: tipoDoc,
             numero_documento: numDoc,
             tipo_persona: esJuridica ? 'JURIDICA' : 'NATURAL',
             razon_social: esJuridica ? (cpRazonSocial?.value?.trim() || '') : '',
-            nombres: esJuridica ? '' : (cpNombres?.value?.trim() || ''),
-            apellido_paterno: esJuridica ? '' : (cpApePat?.value?.trim() || ''),
-            apellido_materno: esJuridica ? '' : (cpApeMat?.value?.trim() || ''),
+            nombres: (esJuridica || esSinDoc) ? '' : (cpNombres?.value?.trim() || ''),
+            apellido_paterno: (esJuridica || esSinDoc) ? '' : (cpApePat?.value?.trim() || ''),
+            apellido_materno: (esJuridica || esSinDoc) ? '' : (cpApeMat?.value?.trim() || ''),
+            nombre_comercial: esSinDoc ? (cpNombreComercial?.value?.trim() || '') : '',
             telefono: cpTelefono?.value?.trim() || '',
             correo: cpCorreo?.value?.trim() || '',
             direccion: cpDireccion?.value?.trim() || '',
-            estado_sunat: cpEstadoSunat?.value?.trim() || '',
-            condicion_sunat: cpCondicionSunat?.value?.trim() || '',
-            origen_datos: prospectoLookupCache ? (tipoDoc === 'RUC' ? 'API_RUC' : 'API_DNI') : 'MANUAL',
+            estado_sunat: esSinDoc ? '' : (cpEstadoSunat?.value?.trim() || ''),
+            condicion_sunat: esSinDoc ? '' : (cpCondicionSunat?.value?.trim() || ''),
+            origen_datos: (!esSinDoc && prospectoLookupCache) ? (tipoDoc === 'RUC' ? 'API_RUC' : 'API_DNI') : 'MANUAL',
             roles: ['CLIENTE'],
+            confirmar_duplicado_sin_doc: confirmarDuplicado,
         };
 
         if (btnGuardarCp) btnGuardarCp.disabled = true;
@@ -2256,6 +2320,29 @@ if (rootEl) {
                 bodyJson: payload,
             });
             if (!res.ok) {
+                if (res.data?.requiere_confirmacion_duplicado && Array.isArray(res.data?.posibles_duplicados)) {
+                    const lista = res.data.posibles_duplicados
+                        .map((d) => {
+                            const idTxt = d.tipo_documento === 'SIN_DOC'
+                                ? `Sin RUC/DNI · ${d.codigo_interno || ''}`
+                                : `${d.tipo_documento} ${d.numero_documento || ''}`;
+                            const extra = [d.telefono, d.direccion].filter(Boolean).join(' · ');
+                            return `• ${d.nombre_completo} (${idTxt}${extra ? ' · ' + extra : ''})`;
+                        })
+                        .join('\n');
+                    const confirmar = await confirmarAccion({
+                        titulo: 'Posibles duplicados encontrados',
+                        texto: `${res.message}\n\n${lista}\n\n¿Deseas crear este cliente de todas formas?`,
+                        textoConfirmar: 'Sí, crear igual',
+                        textoCancelar: 'Cancelar y revisar',
+                        icono: 'warning',
+                        peligro: false,
+                    });
+                    if (confirmar) {
+                        await enviarClienteProspecto(true);
+                    }
+                    return;
+                }
                 const existenteId = Number(res.data?.existente_id || 0);
                 if (existenteId > 0) {
                     const itemPend = pendienteConfirmarItem;
@@ -2289,6 +2376,11 @@ if (rootEl) {
         } finally {
             if (btnGuardarCp) btnGuardarCp.disabled = false;
         }
+    }
+
+    formCp?.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        await enviarClienteProspecto(false);
     });
 
     tableCtrl.load();

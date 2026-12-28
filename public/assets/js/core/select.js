@@ -250,9 +250,16 @@ export function createRemoteSelect(selectEl, options) {
         },
         render: {
             option(item) {
-                const sub = item.sublabel
-                    ? `<div class="erp-ts-option-sub">${escapeHtml(item.sublabel)}</div>`
-                    : '';
+                let sub = '';
+                if (item.sublabel) {
+                    const subStr = String(item.sublabel);
+                    if (subStr.startsWith('Sin RUC/DNI')) {
+                        const resto = subStr.slice('Sin RUC/DNI'.length).replace(/^\s*·\s*/, '').trim();
+                        sub = `<div class="erp-ts-option-sub"><span class="badge erp-badge-warning me-1">Sin RUC/DNI</span>${escapeHtml(resto)}</div>`;
+                    } else {
+                        sub = `<div class="erp-ts-option-sub">${escapeHtml(subStr)}</div>`;
+                    }
+                }
                 return `
                     <div>
                         <div class="erp-ts-option-title">${escapeHtml(resolveLabel(item))}</div>

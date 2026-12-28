@@ -351,7 +351,12 @@ class MovimientoRepository extends BaseRepository
 
         $q = trim((string) ($filtros['q'] ?? ''));
         if ($q !== '') {
-            $where[] = '(v.codigo_venta LIKE :q OR v.numero_comprobante LIKE :q OR t.razon_social LIKE :q OR t.numero_documento LIKE :q)';
+            $where[] = "(v.codigo_venta LIKE :q
+                OR v.numero_comprobante LIKE :q
+                OR COALESCE(t.nombre_completo, '') LIKE :q
+                OR COALESCE(t.razon_social, '') LIKE :q
+                OR COALESCE(t.numero_documento, '') LIKE :q
+                OR COALESCE(t.codigo_interno, '') LIKE :q)";
             $params[':q'] = '%' . $q . '%';
         }
 
@@ -380,8 +385,14 @@ class MovimientoRepository extends BaseRepository
                     (v.total - v.monto_pagado) AS saldo_pendiente,
                     v.estado_pago,
                     v.tercero_id,
-                    t.razon_social AS tercero_nombre,
-                    t.numero_documento AS tercero_documento,
+                    COALESCE(t.nombre_completo, t.razon_social) AS tercero_nombre,
+                    t.nombre_comercial AS tercero_nombre_comercial,
+                    t.tipo_documento AS tercero_tipo_doc,
+                    COALESCE(t.numero_documento, t.codigo_interno) AS tercero_documento,
+                    COALESCE(t.codigo_interno, '') AS tercero_codigo_interno,
+                    COALESCE(t.telefono, '') AS tercero_telefono,
+                    COALESCE(t.direccion, '') AS tercero_direccion,
+                    COALESCE(t.requiere_regularizacion_fiscal, 0) AS tercero_sin_doc,
                     CASE
                         WHEN v.estado_pago = 'PAGADO' THEN 0
                         WHEN v.fecha_vencimiento IS NULL THEN 0

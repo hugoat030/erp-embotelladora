@@ -287,15 +287,16 @@ $almacenesJson = json_encode(
                         <div id="vntProspectoWrap" class="d-none">
                             <input type="hidden" id="vnt_prospecto_datos_json" name="prospecto_datos_json" value="">
                             <div class="row g-2">
-                                <div class="col-4 col-sm-3">
+                                <div class="col-5 col-sm-3">
                                     <select class="form-select" id="vnt_prospecto_tipo_doc" name="prospecto_tipo_doc" aria-label="Tipo documento prospecto">
                                         <option value="DNI" selected>DNI</option>
                                         <option value="RUC">RUC</option>
                                         <option value="CE">CE</option>
                                         <option value="PASAPORTE">Pas.</option>
+                                        <option value="SIN_DOC">Sin documento</option>
                                     </select>
                                 </div>
-                                <div class="col-8 col-sm-4">
+                                <div class="col-7 col-sm-4" id="vntProspectoDocCol">
                                     <div class="input-group">
                                         <input
                                             type="text"
@@ -319,7 +320,7 @@ $almacenesJson = json_encode(
                                     </div>
                                     <div class="invalid-feedback d-block" data-error-for="prospecto_documento"></div>
                                 </div>
-                                <div class="col-12 col-sm-5">
+                                <div class="col-12 col-sm-5" id="vntProspectoNombreCol">
                                     <input
                                         type="text"
                                         class="form-control text-uppercase"
@@ -329,6 +330,28 @@ $almacenesJson = json_encode(
                                         placeholder="Nombre o Razón Social *"
                                     >
                                     <div class="invalid-feedback d-block" data-error-for="prospecto_nombre"></div>
+                                </div>
+                            </div>
+                            <div class="row g-2 mt-1 d-none" id="vntProspectoContactoWrap">
+                                <div class="col-12 col-sm-5">
+                                    <input
+                                        type="tel"
+                                        class="form-control erp-mono"
+                                        id="vnt_prospecto_telefono"
+                                        name="prospecto_telefono"
+                                        maxlength="25"
+                                        placeholder="Teléfono / Celular"
+                                    >
+                                </div>
+                                <div class="col-12 col-sm-7">
+                                    <input
+                                        type="text"
+                                        class="form-control text-uppercase"
+                                        id="vnt_prospecto_direccion"
+                                        name="prospecto_direccion"
+                                        maxlength="255"
+                                        placeholder="Dirección o referencia de entrega"
+                                    >
                                 </div>
                             </div>
                         </div>
@@ -453,19 +476,25 @@ $almacenesJson = json_encode(
                 <input type="hidden" id="cp_estado_sunat" value="">
                 <input type="hidden" id="cp_condicion_sunat" value="">
                 <div class="row g-2 mb-2">
-                    <div class="col-4">
+                    <div class="col-4" id="cpTipoDocCol">
                         <label for="cp_tipo_documento" class="form-label small fw-semibold">Tipo doc. *</label>
                         <select class="form-select form-select-sm" id="cp_tipo_documento" required>
                             <option value="DNI">DNI</option>
                             <option value="RUC">RUC</option>
                             <option value="CE">CE</option>
                             <option value="PASAPORTE">Pasaporte</option>
+                            <option value="SIN_DOC">Sin documento</option>
                         </select>
                     </div>
-                    <div class="col-8">
+                    <div class="col-8" id="cpNumDocCol">
                         <label for="cp_numero_documento" class="form-label small fw-semibold">Número doc. *</label>
                         <input type="text" class="form-control form-control-sm erp-mono text-uppercase" id="cp_numero_documento" maxlength="20" required>
                         <div class="invalid-feedback" data-error-for="numero_documento"></div>
+                    </div>
+                    <div class="col-8 d-none" id="cpSinDocAliasCol">
+                        <label for="cp_nombre_comercial" class="form-label small fw-semibold">Nombre / Alias comercial *</label>
+                        <input type="text" class="form-control form-control-sm text-uppercase" id="cp_nombre_comercial" maxlength="150" placeholder="Ej. Bodega Don Pepe">
+                        <div class="invalid-feedback" data-error-for="nombre_comercial"></div>
                     </div>
                 </div>
                 <div class="row g-2 mb-2 d-none" id="cpJuridicaWrap">

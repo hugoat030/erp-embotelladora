@@ -9,7 +9,7 @@ use App\Core\TextNormalizer;
 class TerceroValidator
 {
     public const TIPOS_PERSONA = ['NATURAL', 'JURIDICA'];
-    public const TIPOS_DOCUMENTO = ['DNI', 'RUC', 'CE', 'PASAPORTE'];
+    public const TIPOS_DOCUMENTO = ['DNI', 'RUC', 'CE', 'PASAPORTE', 'SIN_DOC'];
     public const ROLES_VALIDOS = ['CLIENTE', 'EMPLEADO', 'PROVEEDOR', 'DISTRIBUIDOR'];
     public const ORIGENES_VALIDOS = ['MANUAL', 'API_DNI', 'API_RUC', 'API_EDITADO'];
 
@@ -23,6 +23,7 @@ class TerceroValidator
         'CE'        => '4',
         'RUC'       => '6',
         'PASAPORTE' => '7',
+        'SIN_DOC'   => '0',
     ];
 
     /**
@@ -35,17 +36,24 @@ class TerceroValidator
     {
         $id = (int) ($input['id'] ?? 0);
         $tipoDocumento = TextNormalizer::upper($input['tipo_documento'] ?? 'DNI');
+        $esSinDoc = $tipoDocumento === 'SIN_DOC';
         $numeroRaw = trim((string) ($input['numero_documento'] ?? ''));
 
-        if (in_array($tipoDocumento, ['DNI', 'RUC'], true)) {
+        if ($esSinDoc) {
+            $numeroDocumento = null;
+        } elseif (in_array($tipoDocumento, ['DNI', 'RUC'], true)) {
             $numeroDocumento = preg_replace('/\D+/', '', $numeroRaw) ?? '';
         } else {
             // CE y Pasaporte: alfanumérico estricto en mayúsculas (sin espacios ni guiones) para evitar duplicados disfrazados
             $numeroDocumento = TextNormalizer::upper(preg_replace('/[^A-Za-z0-9]+/', '', $numeroRaw) ?? '');
         }
 
-        $tipoPersona = $this->resolverTipoPersona($tipoDocumento, $numeroDocumento, (string) ($input['tipo_persona'] ?? ''));
+        $tipoPersona = $esSinDoc
+            ? 'NATURAL'
+            : $this->resolverTipoPersona($tipoDocumento, (string) $numeroDocumento, (string) ($input['tipo_persona'] ?? ''));
         $codigoDocSunat = self::CODIGO_SUNAT_POR_TIPO[$tipoDocumento] ?? '1';
+        $requiereRegularizacionFiscal = $esSinDoc;
+        $confirmarDuplicadoSinDoc = filter_var($input['confirmar_duplicado_sin_doc'] ?? false, FILTER_VALIDATE_BOOLEAN);
 
         $nombres = TextNormalizer::upperNullable($input['nombres'] ?? null);
         $apellidoPaterno = TextNormalizer::upperNullable($input['apellido_paterno'] ?? null);
@@ -87,14 +95,41 @@ class TerceroValidator
 
         if (!in_array($tipoDocumento, self::TIPOS_DOCUMENTO, true)) {
             $errors['tipo_documento'] = 'El tipo de documento seleccionado no es válido.';
-        } else {
-            $errorDoc = $this->validarNumeroDocumento($tipoDocumento, $numeroDocumento);
+        } elseif (!$esSinDoc) {
+            $errorDoc = $this->validarNumeroDocumento($tipoDocumento, (string) $numeroDocumento);
             if ($errorDoc !== null) {
                 $errors['numero_documento'] = $errorDoc;
             }
         }
 
-        if ($tipoPersona === 'JURIDICA') {
+        if ($esSinDoc) {
+            $origenDatos = 'MANUAL';
+            $estadoSunat = null;
+            $condicionSunat = null;
+
+            $tieneAlias = $nombreComercial !== null && mb_strlen($nombreComercial, 'UTF-8') >= 2;
+            $tieneNombres = $nombres !== null && mb_strlen($nombres, 'UTF-8') >= 2;
+            if (!$tieneAlias && !$tieneNombres) {
+                $errors['nombre_comercial'] = 'Para clientes sin documento, ingresa un nombre comercial o alias (mín. 2 caracteres) o los nombres.';
+            }
+            if ($nombres !== null && mb_strlen($nombres, 'UTF-8') > 100) {
+                $errors['nombres'] = 'Los nombres no pueden superar los 100 caracteres.';
+            }
+            if ($apellidoPaterno !== null && mb_strlen($apellidoPaterno, 'UTF-8') > 80) {
+                $errors['apellido_paterno'] = 'El apellido paterno no puede superar los 80 caracteres.';
+            }
+            if ($apellidoMaterno !== null && mb_strlen($apellidoMaterno, 'UTF-8') > 80) {
+                $errors['apellido_materno'] = 'El apellido materno no puede superar los 80 caracteres.';
+            }
+            if ($razonSocial !== null && mb_strlen($razonSocial, 'UTF-8') > 180) {
+                $errors['razon_social'] = 'La razón social no puede superar los 180 caracteres.';
+            }
+            if ($telefono === null && $direccion === null) {
+                $msgContacto = 'Ingresa al menos un teléfono o dirección/referencia para identificar al cliente sin documento.';
+                $errors['telefono'] = $msgContacto;
+                $errors['direccion'] = $msgContacto;
+            }
+        } elseif ($tipoPersona === 'JURIDICA') {
             $nombres = null;
             $apellidoPaterno = null;
             $apellidoMaterno = null;
@@ -181,20 +216,23 @@ class TerceroValidator
             $nombres,
             $apellidoPaterno,
             $apellidoMaterno,
-            $razonSocial
+            $razonSocial,
+            $nombreComercial
         );
 
         return [
             'valid'   => empty($errors),
             'data'    => [
-                'id'               => $id,
-                'sucursal_id'      => $sucursalId,
-                'lista_precio_id'  => $listaPrecioId,
-                'tipo_persona'     => $tipoPersona,
-                'tipo_documento'   => $tipoDocumento,
-                'codigo_doc_sunat' => $codigoDocSunat,
-                'numero_documento' => $numeroDocumento,
-                'nombres'          => $nombres,
+                'id'                             => $id,
+                'sucursal_id'                    => $sucursalId,
+                'lista_precio_id'                => $listaPrecioId,
+                'tipo_persona'                   => $tipoPersona,
+                'tipo_documento'                 => $tipoDocumento,
+                'codigo_doc_sunat'               => $codigoDocSunat,
+                'numero_documento'               => $numeroDocumento,
+                'requiere_regularizacion_fiscal' => $requiereRegularizacionFiscal ? 1 : 0,
+                'confirmar_duplicado_sin_doc'    => $confirmarDuplicadoSinDoc,
+                'nombres'                        => $nombres,
                 'apellido_paterno' => $apellidoPaterno,
                 'apellido_materno' => $apellidoMaterno,
                 'razon_social'     => $razonSocial,
@@ -402,7 +440,8 @@ class TerceroValidator
         ?string $nombres,
         ?string $apellidoPaterno,
         ?string $apellidoMaterno,
-        ?string $razonSocial
+        ?string $razonSocial,
+        ?string $nombreComercial = null
     ): string {
         if ($tipoPersona === 'JURIDICA') {
             return mb_substr((string) ($razonSocial ?? ''), 0, 220, 'UTF-8');
@@ -417,6 +456,9 @@ class TerceroValidator
         $completo = trim(implode(' ', $partes));
         if ($completo === '' && $razonSocial !== null) {
             $completo = $razonSocial;
+        }
+        if ($completo === '' && $nombreComercial !== null) {
+            $completo = $nombreComercial;
         }
 
         return mb_substr($completo, 0, 220, 'UTF-8');

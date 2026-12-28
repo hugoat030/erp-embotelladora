@@ -9,16 +9,18 @@ $puedeCrear = isset($tienePermiso) ? (bool) $tienePermiso('directorio.terceros.c
 $puedeEditar = isset($tienePermiso) ? (bool) $tienePermiso('directorio.terceros.editar') : false;
 $puedeEstado = isset($tienePermiso) ? (bool) $tienePermiso('directorio.terceros.estado') : false;
 $puedeEliminar = isset($tienePermiso) ? (bool) $tienePermiso('directorio.terceros.eliminar') : false;
+$puedeRegularizarDoc = isset($tienePermiso) ? (bool) $tienePermiso('directorio.terceros.regularizar_doc') : false;
 $puedeVerFicha = isset($tienePermiso) ? (bool) $tienePermiso('directorio.ficha_empleado.ver') : false;
 $puedeEditarFicha = isset($tienePermiso) ? (bool) $tienePermiso('directorio.ficha_empleado.editar') : false;
 
 $permisosUi = [
-    'crear'        => $puedeCrear,
-    'editar'       => $puedeEditar,
-    'estado'       => $puedeEstado,
-    'eliminar'     => $puedeEliminar,
-    'ficha_ver'    => $puedeVerFicha,
-    'ficha_editar' => $puedeEditarFicha,
+    'crear'           => $puedeCrear,
+    'editar'          => $puedeEditar,
+    'estado'          => $puedeEstado,
+    'eliminar'        => $puedeEliminar,
+    'regularizar_doc' => $puedeRegularizarDoc,
+    'ficha_ver'       => $puedeVerFicha,
+    'ficha_editar'    => $puedeEditarFicha,
 ];
 $tieneMultiplesSucursales = isset($sucursales) && is_array($sucursales) && count($sucursales) >= 2;
 ?>
@@ -127,6 +129,11 @@ $tieneMultiplesSucursales = isset($sucursales) && is_array($sucursales) && count
                     <option value="">Todas las personas</option>
                     <option value="NATURAL">Persona natural</option>
                     <option value="JURIDICA">Persona jurídica</option>
+                </select>
+
+                <select class="form-select form-select-sm erp-terceros-filter-select" id="tercerosFilterTipoDoc" aria-label="Filtrar por documento">
+                    <option value="">Todos los doc.</option>
+                    <option value="SIN_DOC">Sin RUC/DNI</option>
                 </select>
 
                 <select class="form-select form-select-sm erp-terceros-filter-select" id="tercerosFilterEstado" aria-label="Filtrar por estado">

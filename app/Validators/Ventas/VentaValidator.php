@@ -36,26 +36,39 @@ class VentaValidator
             } elseif (mb_strlen($prospectoNombre, 'UTF-8') > 200) {
                 $errors['prospecto_nombre'] = 'El nombre del prospecto no puede exceder 200 caracteres.';
             }
-            if ($prospectoTipoDoc !== '' && !in_array($prospectoTipoDoc, ['DNI', 'RUC', 'CE', 'PASAPORTE'], true)) {
+            if ($prospectoTipoDoc !== '' && !in_array($prospectoTipoDoc, ['DNI', 'RUC', 'CE', 'PASAPORTE', 'SIN_DOC'], true)) {
                 $errors['prospecto_tipo_doc'] = 'Tipo de documento inválido.';
             }
-            if (mb_strlen($prospectoDocumento, 'UTF-8') > 20) {
+            if ($prospectoTipoDoc === 'SIN_DOC') {
+                $prospectoDocumento = '';
+            } elseif (mb_strlen($prospectoDocumento, 'UTF-8') > 20) {
                 $errors['prospecto_documento'] = 'El documento no puede exceder 20 caracteres.';
             }
 
+            $datosArray = [];
             $rawDatos = $input['prospecto_datos_json'] ?? null;
             if (is_array($rawDatos) && !empty($rawDatos)) {
-                $encoded = json_encode($rawDatos, JSON_UNESCAPED_UNICODE);
-                if (is_string($encoded) && strlen($encoded) <= 8000) {
-                    $prospectoDatosJson = $encoded;
-                }
+                $datosArray = $rawDatos;
             } elseif (is_string($rawDatos) && trim($rawDatos) !== '') {
                 $decoded = json_decode($rawDatos, true);
                 if (is_array($decoded) && !empty($decoded)) {
-                    $encoded = json_encode($decoded, JSON_UNESCAPED_UNICODE);
-                    if (is_string($encoded) && strlen($encoded) <= 8000) {
-                        $prospectoDatosJson = $encoded;
-                    }
+                    $datosArray = $decoded;
+                }
+            }
+
+            $prospTel = trim((string) ($input['prospecto_telefono'] ?? ''));
+            $prospDir = TextNormalizer::upper($input['prospecto_direccion'] ?? '');
+            if ($prospTel !== '') {
+                $datosArray['telefono'] = mb_substr($prospTel, 0, 25, 'UTF-8');
+            }
+            if ($prospDir !== '') {
+                $datosArray['direccion'] = mb_substr($prospDir, 0, 255, 'UTF-8');
+            }
+
+            if (!empty($datosArray)) {
+                $encoded = json_encode($datosArray, JSON_UNESCAPED_UNICODE);
+                if (is_string($encoded) && strlen($encoded) <= 8000) {
+                    $prospectoDatosJson = $encoded;
                 }
             }
         } else {

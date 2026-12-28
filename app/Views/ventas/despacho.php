@@ -21,9 +21,15 @@ $pesoTotalKg = (float) ($venta['peso_total_kg'] ?? 0);
 $fechaDespacho = !empty($venta['fecha_despacho']) ? (string) $venta['fecha_despacho'] : '';
 
 $docRaw = trim((string) ($venta['cliente_documento'] ?? ''));
+$esClienteSinDoc = !empty($venta['cliente_sin_doc']) || str_starts_with(strtoupper($docRaw), 'SIN RUC/DNI') || str_starts_with(strtoupper($docRaw), 'SIN_DOC');
+$telefonoCliente = trim((string) ($venta['cliente_telefono'] ?? ''));
 $docEtiqueta = 'Documento';
 $docValor = $docRaw;
-if (preg_match('/^(DNI|RUC|CE|PAS|OTRO)\s+(.+)$/i', $docRaw, $m)) {
+if ($esClienteSinDoc) {
+    $docEtiqueta = 'Sin RUC/DNI';
+    $codInt = trim((string) ($venta['cliente_codigo_interno'] ?? ''));
+    $docValor = $codInt !== '' ? $codInt : 'Pendiente';
+} elseif (preg_match('/^(DNI|RUC|CE|PAS|OTRO)\s+(.+)$/i', $docRaw, $m)) {
     $docEtiqueta = strtoupper($m[1]);
     $docValor = trim($m[2]);
 } elseif (preg_match('/^\d{11}$/', $docRaw)) {
@@ -370,11 +376,18 @@ $etiquetaCopia = static function (int $num): string {
                             <span class="pdf-mono"><?= $esc($docValor !== '' ? $docValor : '—') ?></span>
                         </td>
                     </tr>
-                    <?php if ($direccionCliente !== ''): ?>
+                    <?php if ($direccionCliente !== '' || $telefonoCliente !== ''): ?>
                         <tr>
                             <td colspan="2">
-                                <span class="pdf-meta-label">Dirección:</span>
-                                <?= $esc($direccionCliente) ?>
+                                <?php if ($direccionCliente !== ''): ?>
+                                    <span class="pdf-meta-label">Dirección:</span>
+                                    <?= $esc($direccionCliente) ?>
+                                <?php endif; ?>
+                                <?php if ($telefonoCliente !== ''): ?>
+                                    <?= $direccionCliente !== '' ? '&nbsp;&nbsp;|&nbsp;&nbsp;' : '' ?>
+                                    <span class="pdf-meta-label">Tel.:</span>
+                                    <span class="pdf-mono"><?= $esc($telefonoCliente) ?></span>
+                                <?php endif; ?>
                             </td>
                         </tr>
                     <?php endif; ?>

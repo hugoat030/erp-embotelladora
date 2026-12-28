@@ -121,14 +121,20 @@ class VentaService
                 'moneda'               => (string) ($row['moneda'] ?? 'PEN'),
                 'tipo_cambio_snapshot' => (float) ($row['tipo_cambio_snapshot'] ?? 1.0),
                 'modo_igv'             => (string) $row['modo_igv'],
-                'cliente_nombre'       => (string) ($row['cliente_nombre'] ?? ''),
-                'tercero_id'           => $row['tercero_id'] !== null ? (int) $row['tercero_id'] : null,
-                'es_prospecto'         => $row['tercero_id'] === null,
-                'prospecto_tipo_doc'   => (string) ($row['prospecto_tipo_doc'] ?? ''),
-                'prospecto_documento'  => (string) ($row['prospecto_documento'] ?? ''),
-                'prospecto_nombre'     => (string) ($row['prospecto_nombre'] ?? ''),
-                'prospecto_datos_json' => !empty($row['prospecto_datos_json']) ? (json_decode((string) $row['prospecto_datos_json'], true) ?: null) : null,
-                'cliente_documento'    => trim((string) ($row['cliente_tipo_doc'] ?? '') . ' ' . (string) ($row['cliente_documento'] ?? '')),
+                'cliente_nombre'         => (string) ($row['cliente_nombre'] ?? ''),
+                'cliente_codigo_interno' => (string) ($row['cliente_codigo_interno'] ?? ''),
+                'cliente_telefono'       => (string) ($row['cliente_telefono'] ?? ''),
+                'cliente_direccion'      => (string) ($row['cliente_direccion'] ?? ''),
+                'cliente_sin_doc'        => ((string) ($row['cliente_tipo_doc'] ?? '') === 'SIN_DOC') || !empty($row['cliente_sin_doc']),
+                'tercero_id'             => $row['tercero_id'] !== null ? (int) $row['tercero_id'] : null,
+                'es_prospecto'           => $row['tercero_id'] === null,
+                'prospecto_tipo_doc'     => (string) ($row['prospecto_tipo_doc'] ?? ''),
+                'prospecto_documento'    => (string) ($row['prospecto_documento'] ?? ''),
+                'prospecto_nombre'       => (string) ($row['prospecto_nombre'] ?? ''),
+                'prospecto_datos_json'   => !empty($row['prospecto_datos_json']) ? (json_decode((string) $row['prospecto_datos_json'], true) ?: null) : null,
+                'cliente_documento'      => ((string) ($row['cliente_tipo_doc'] ?? '') === 'SIN_DOC')
+                    ? trim('Sin RUC/DNI' . (!empty($row['cliente_codigo_interno']) ? ' · ' . (string) $row['cliente_codigo_interno'] : ''))
+                    : trim((string) ($row['cliente_tipo_doc'] ?? '') . ' ' . (string) ($row['cliente_documento'] ?? '')),
                 'almacen_codigo'       => (string) ($row['almacen_codigo'] ?? ''),
                 'almacen_nombre'       => (string) ($row['almacen_nombre'] ?? ''),
                 'almacenes_count'      => (int) ($row['almacenes_count'] ?? (!empty($row['almacen_codigo']) ? 1 : 0)),
@@ -226,9 +232,14 @@ class VentaService
                     'prospecto_documento'  => (string) ($row['prospecto_documento'] ?? ''),
                     'prospecto_nombre'     => (string) ($row['prospecto_nombre'] ?? ''),
                     'prospecto_datos_json' => $prospectoDatos,
-                    'cliente_nombre'       => (string) ($row['cliente_nombre'] ?? ''),
-                    'cliente_documento'    => trim((string) ($row['cliente_tipo_doc'] ?? '') . ' ' . (string) ($row['cliente_documento'] ?? '')),
-                    'cliente_direccion'    => $clienteDireccion,
+                    'cliente_nombre'         => (string) ($row['cliente_nombre'] ?? ''),
+                    'cliente_codigo_interno' => (string) ($row['cliente_codigo_interno'] ?? ''),
+                    'cliente_telefono'       => (string) ($row['cliente_telefono'] ?? ''),
+                    'cliente_sin_doc'        => ((string) ($row['cliente_tipo_doc'] ?? '') === 'SIN_DOC') || !empty($row['cliente_sin_doc']),
+                    'cliente_documento'      => ((string) ($row['cliente_tipo_doc'] ?? '') === 'SIN_DOC')
+                        ? trim('Sin RUC/DNI' . (!empty($row['cliente_codigo_interno']) ? ' · ' . (string) $row['cliente_codigo_interno'] : ''))
+                        : trim((string) ($row['cliente_tipo_doc'] ?? '') . ' ' . (string) ($row['cliente_documento'] ?? '')),
+                    'cliente_direccion'      => $clienteDireccion,
                     'almacen_origen_id'    => $row['almacen_origen_id'] !== null ? (int) $row['almacen_origen_id'] : null,
                     'almacen_codigo'       => (string) ($row['almacen_codigo'] ?? ''),
                     'almacen_nombre'       => (string) ($row['almacen_nombre'] ?? ''),
@@ -313,7 +324,21 @@ class VentaService
         $estadoObjetivo = 'BORRADOR';
         $esProspecto = !empty($data['es_prospecto']) || $data['tercero_id'] === null;
 
-        if (!$esProspecto) {
+        if ($esProspecto) {
+            $prospTipoDoc = strtoupper((string) ($data['prospecto_tipo_doc'] ?? ''));
+            $tipoComprobante = strtoupper((string) ($data['tipo_comprobante'] ?? 'NOTA_VENTA'));
+            if ($prospTipoDoc === 'SIN_DOC' && in_array($tipoComprobante, ['FACTURA', 'BOLETA'], true)) {
+                $msgFiscal = $tipoComprobante === 'FACTURA'
+                    ? 'No se puede emitir Factura para un prospecto sin RUC/DNI. Ingresa su documento fiscal o emite Nota de Venta.'
+                    : 'No se puede emitir Boleta fiscal directa para un prospecto sin documento. Completa su DNI/RUC o usa Nota de Venta.';
+                return [
+                    'ok'      => false,
+                    'message' => $msgFiscal,
+                    'errors'  => ['tipo_comprobante' => $msgFiscal],
+                    'data'    => ['requiere_regularizacion_fiscal' => true],
+                ];
+            }
+        } else {
             $tercero = $this->terceroRepo->buscarPorId((int) $data['tercero_id'], $empresaId);
             if ($tercero === null || ($tercero['estado'] ?? '') !== 'ACTIVO') {
                 return [
@@ -337,6 +362,33 @@ class VentaService
                     'errors'  => ['tercero_id' => 'Debe tener rol Cliente activo.'],
                     'data'    => [],
                 ];
+            }
+
+            $esClienteSinDoc = ((string) ($tercero['tipo_documento'] ?? '') === 'SIN_DOC');
+            $tipoComprobante = strtoupper((string) ($data['tipo_comprobante'] ?? 'NOTA_VENTA'));
+            if ($esClienteSinDoc && in_array($tipoComprobante, ['FACTURA', 'BOLETA'], true)) {
+                $msgFiscal = $tipoComprobante === 'FACTURA'
+                    ? 'No se puede emitir Factura para un cliente sin RUC/DNI. Completa sus datos fiscales en Directorio → Terceros o emite Nota de Venta.'
+                    : 'No se puede emitir Boleta fiscal directa para un cliente sin documento. Regulariza su DNI/RUC en Terceros o usa "Clientes Varios" / Nota de Venta.';
+                return [
+                    'ok'      => false,
+                    'message' => $msgFiscal,
+                    'errors'  => ['tipo_comprobante' => $msgFiscal],
+                    'data'    => ['requiere_regularizacion_fiscal' => true],
+                ];
+            }
+
+            $condicionPago = strtoupper((string) ($data['condicion_pago'] ?? 'CONTADO'));
+            if ($esClienteSinDoc && $condicionPago === 'CREDITO') {
+                $errorCredito = $this->validarCreditoSinDoc($empresaId, (int) $data['tercero_id'], 0.0, $esEdicion ? (int) ($data['id'] ?? 0) : null);
+                if ($errorCredito !== null) {
+                    return [
+                        'ok'      => false,
+                        'message' => $errorCredito,
+                        'errors'  => ['condicion_pago' => $errorCredito],
+                        'data'    => [],
+                    ];
+                }
             }
         }
 
@@ -702,6 +754,28 @@ class VentaService
                 'message' => 'Debes registrar el prospecto como Cliente en Terceros antes de confirmar la venta.',
                 'data'    => ['requiere_tercero' => true],
             ];
+        }
+
+        $terceroRowEfectivo = $this->terceroRepo->buscarPorId($terceroEfectivoId, $empresaId);
+        if ($terceroRowEfectivo !== null && (string) ($terceroRowEfectivo['tipo_documento'] ?? '') === 'SIN_DOC') {
+            $tipoCompConf = strtoupper((string) ($venta['tipo_comprobante'] ?? 'NOTA_VENTA'));
+            if (in_array($tipoCompConf, ['FACTURA', 'BOLETA'], true)) {
+                return [
+                    'ok'      => false,
+                    'message' => 'Este cliente no tiene RUC/DNI registrado. Regulariza sus datos fiscales en Directorio → Terceros antes de confirmar una Factura o Boleta.',
+                    'data'    => ['requiere_regularizacion_fiscal' => true],
+                ];
+            }
+            if (strtoupper((string) ($venta['condicion_pago'] ?? 'CONTADO')) === 'CREDITO') {
+                $errCred = $this->validarCreditoSinDoc($empresaId, $terceroEfectivoId, (float) ($venta['total_pen'] ?? 0), $ventaId);
+                if ($errCred !== null) {
+                    return [
+                        'ok'      => false,
+                        'message' => $errCred,
+                        'data'    => [],
+                    ];
+                }
+            }
         }
 
         $detalles = $this->repository->listarDetalles($ventaId, $empresaId);
@@ -1824,6 +1898,35 @@ class VentaService
             return "'" . $valor;
         }
         return $valor;
+    }
+
+    /**
+     * Valida la política configurable de crédito para terceros SIN_DOC.
+     * Devuelve mensaje de error o null si cumple.
+     */
+    private function validarCreditoSinDoc(int $empresaId, int $terceroId, float $nuevoMontoPen, ?int $excluirVentaId = null): ?string
+    {
+        $appConfig = require dirname(__DIR__, 3) . '/config/app.php';
+        $cfg = is_array($appConfig['terceros'] ?? null) ? $appConfig['terceros'] : [];
+        $permitirCredito = (bool) ($cfg['sin_doc_permitir_credito'] ?? false);
+        $limiteCredito = max(0.0, (float) ($cfg['sin_doc_limite_credito'] ?? 0));
+
+        if (!$permitirCredito) {
+            return 'Los clientes sin RUC/DNI no tienen crédito habilitado. Usa condición CONTADO o regulariza su documento fiscal en Directorio → Terceros.';
+        }
+
+        if ($limiteCredito > 0) {
+            $saldoActual = $this->repository->sumarSaldoPendientePorTercero($empresaId, $terceroId, $excluirVentaId);
+            if (($saldoActual + $nuevoMontoPen) > $limiteCredito + 0.001) {
+                return sprintf(
+                    'El cliente sin documento superaría su tope de crédito permitido (saldo pendiente: S/ %.2f · límite: S/ %.2f). Regulariza su RUC/DNI o cobra documentos pendientes.',
+                    $saldoActual,
+                    $limiteCredito
+                );
+            }
+        }
+
+        return null;
     }
 
     private function esc(string $valor): string
