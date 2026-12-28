@@ -84,9 +84,7 @@ class KardexValidator
         }
 
         $motivo = trim((string) ($input['motivo'] ?? ''));
-        if (mb_strlen($motivo) < 4) {
-            $errors['motivo'] = 'Ingresa un motivo operativo claro (mínimo 4 caracteres).';
-        } elseif (mb_strlen($motivo) > 255) {
+        if (mb_strlen($motivo) > 255) {
             $errors['motivo'] = 'El motivo no puede superar 255 caracteres.';
         }
 
