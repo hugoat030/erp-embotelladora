@@ -18,6 +18,77 @@ class PdfService
     private const TICKET_80MM_WIDTH_PT = 226.77;
 
     /**
+     * Renderiza HTML a PDF y devuelve el contenido binario (para controladores de reportes o pruebas).
+     */
+    public function renderPdfBinary(
+        string $html,
+        string $formato = 'a4',
+        string $orientation = 'portrait',
+        float $ticketMinHeightPt = 240.0
+    ): string {
+        if (!class_exists(Dompdf::class)) {
+            throw new RuntimeException('La librería dompdf/dompdf no está instalada. Ejecuta: composer install --ignore-platform-req=ext-gd');
+        }
+
+        $es80mm = strtolower(trim($formato)) === '80mm';
+        if ($es80mm) {
+            $dompdf = $this->renderTicketAltoDinamico($html, $ticketMinHeightPt);
+        } else {
+            $dompdf = $this->crearInstancia();
+            $dompdf->loadHtml($html, 'UTF-8');
+            $dompdf->setPaper('A4', $orientation === 'landscape' ? 'landscape' : 'portrait');
+            $dompdf->render();
+        }
+
+        return (string) $dompdf->output();
+    }
+
+    /**
+     * Compila `tokens.css` + `print.css` resolviendo variables CSS (`var(--erp-...)`)
+     * a propiedades compatibles con el motor CSS 2.1 de Dompdf sin escribir colores `#hex` en vistas PHP.
+     */
+    public static function obtenerCssCorporativo(): string
+    {
+        $cssDir = dirname(__DIR__, 3) . '/public/assets/css/core';
+        $tokensRaw = is_file($cssDir . '/tokens.css') ? (string) @file_get_contents($cssDir . '/tokens.css') : '';
+        $printRaw = is_file($cssDir . '/print.css') ? (string) @file_get_contents($cssDir . '/print.css') : '';
+
+        $vars = [];
+        if (preg_match_all('/(--[a-zA-Z0-9_-]+)\s*:\s*([^;]+);/', $tokensRaw, $matches, PREG_SET_ORDER)) {
+            foreach ($matches as $m) {
+                $vars[trim($m[1])] = trim($m[2]);
+            }
+        }
+
+        // Asegurar fuente Unicode nativa de Dompdf al inicio de las pilas tipográficas
+        if (isset($vars['--erp-font-sans']) && !str_contains($vars['--erp-font-sans'], 'DejaVu Sans')) {
+            $vars['--erp-font-sans'] = '"DejaVu Sans", ' . $vars['--erp-font-sans'];
+        }
+        if (isset($vars['--erp-font-mono']) && !str_contains($vars['--erp-font-mono'], 'DejaVu Sans Mono')) {
+            $vars['--erp-font-mono'] = '"DejaVu Sans Mono", "DejaVu Sans", ' . $vars['--erp-font-mono'];
+        }
+
+        // Resolver referencias cruzadas entre variables (ej. --bs-primary: var(--erp-primary))
+        for ($pass = 0; $pass < 3; $pass++) {
+            foreach ($vars as $k => $val) {
+                $vars[$k] = (string) preg_replace_callback(
+                    '/var\(\s*(--[a-zA-Z0-9_-]+)(?:\s*,\s*([^)]+))?\s*\)/',
+                    static fn (array $m): string => $vars[$m[1]] ?? (isset($m[2]) ? trim($m[2]) : $m[0]),
+                    $val
+                );
+            }
+        }
+
+        $compiled = (string) preg_replace_callback(
+            '/var\(\s*(--[a-zA-Z0-9_-]+)(?:\s*,\s*([^)]+))?\s*\)/',
+            static fn (array $m): string => $vars[$m[1]] ?? (isset($m[2]) ? trim($m[2]) : ''),
+            $printRaw
+        );
+
+        return $compiled;
+    }
+
+    /**
      * Renderiza HTML a PDF y lo transmite inline al visor nativo del navegador.
      */
     public function streamPdf(

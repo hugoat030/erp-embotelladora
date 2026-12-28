@@ -1,7 +1,8 @@
 /**
- * Centro de Reportes — Catálogo compacto con buscador, pills por módulo y modal único.
+ * Centro de Reportes — Catálogo compacto con buscador, pills por módulo, modal único y atajos por URL.
  */
 import { createRemoteSelect } from '../core/select.js';
+import { mostrarToast } from '../core/ui.js';
 
 const rootEl = document.getElementById('erpReportesAlmacenApp');
 
@@ -16,6 +17,7 @@ if (rootEl) {
     const modal = modalEl ? new window.bootstrap.Modal(modalEl) : null;
     const modalTitle = document.getElementById('modalGenerarReporteTitle');
     const modalDesc = document.getElementById('modalGenerarReporteDesc');
+    const exportActionsWrap = document.getElementById('repModalExportActions');
     const btnModalExcel = document.getElementById('btnRepModalExcel');
     const btnModalPdf = document.getElementById('btnRepModalPdf');
 
@@ -27,8 +29,42 @@ if (rootEl) {
         dropdownParent: 'body',
     });
 
+    const repLpModo = document.getElementById('repLpModo');
+    const repLpListaGroup = document.getElementById('repLpListaGroup');
+    const repLpClienteGroup = document.getElementById('repLpClienteGroup');
+    const repLpListaId = document.getElementById('repLpListaId');
+    const repLpTerceroEl = document.getElementById('repLpTerceroId');
+    const repLpTerceroTs = createRemoteSelect(repLpTerceroEl, {
+        endpoint: `${baseUrl}/directorio/terceros/buscar?rol=CLIENTE`,
+        placeholder: 'Buscar cliente por nombre, RUC o DNI...',
+        wrapperClass: 'erp-ts-modal-sm',
+        dropdownParent: 'body',
+    });
+
+    function actualizarModoTarifario() {
+        const esCliente = (repLpModo?.value || 'LISTA') === 'CLIENTE';
+        repLpListaGroup?.classList.toggle('d-none', esCliente);
+        repLpClienteGroup?.classList.toggle('d-none', !esCliente);
+    }
+
+    repLpModo?.addEventListener('change', actualizarModoTarifario);
+
     let moduloActivo = 'todos';
     let reporteActivo = '';
+
+    function activarModuloPill(mod) {
+        if (!pillsWrap) return;
+        const btn = pillsWrap.querySelector(`button[data-rep-filter-mod="${mod}"]`);
+        if (!btn) return;
+        pillsWrap.querySelectorAll('.nav-link').forEach((el) => {
+            el.classList.remove('active');
+            el.setAttribute('aria-selected', 'false');
+        });
+        btn.classList.add('active');
+        btn.setAttribute('aria-selected', 'true');
+        moduloActivo = mod;
+        filtrarCatalogo();
+    }
 
     function filtrarCatalogo() {
         const q = (searchInput?.value ?? '').trim().toLowerCase();
@@ -53,14 +89,7 @@ if (rootEl) {
     pillsWrap?.addEventListener('click', (ev) => {
         const btn = ev.target.closest('button[data-rep-filter-mod]');
         if (!btn) return;
-        pillsWrap.querySelectorAll('.nav-link').forEach((el) => {
-            el.classList.remove('active');
-            el.setAttribute('aria-selected', 'false');
-        });
-        btn.classList.add('active');
-        btn.setAttribute('aria-selected', 'true');
-        moduloActivo = btn.dataset.repFilterMod || 'todos';
-        filtrarCatalogo();
+        activarModuloPill(btn.dataset.repFilterMod || 'todos');
     });
 
     function qsStock() {
@@ -96,6 +125,28 @@ if (rootEl) {
         return p.toString();
     }
 
+    function qsListasPrecios() {
+        const modo = (repLpModo?.value || 'LISTA').toUpperCase();
+        const p = new URLSearchParams({ modo });
+        if (modo === 'CLIENTE') {
+            const tid = Number(repLpTerceroEl?.value || 0);
+            if (!tid) {
+                mostrarToast('Selecciona un cliente para exportar su tarifa efectiva.', 'warning');
+                return null;
+            }
+            p.set('tercero_id', String(tid));
+            return p.toString();
+        }
+
+        const lid = Number(repLpListaId?.value || 0);
+        if (!lid) {
+            mostrarToast('Selecciona una lista de precios activa.', 'warning');
+            return null;
+        }
+        p.set('lista_id', String(lid));
+        return p.toString();
+    }
+
     const REPORT_ENDPOINTS = {
         stock: {
             excel: `${baseUrl}/almacen/reportes/stock/excel`,
@@ -112,12 +163,15 @@ if (rootEl) {
             pdf: `${baseUrl}/almacen/reportes/envases/pdf`,
             buildQs: qsEnvases,
         },
+        listas_precios: {
+            excel: `${baseUrl}/ventas/listas-precios/reporte/excel`,
+            pdf: `${baseUrl}/ventas/listas-precios/reporte/pdf`,
+            buildQs: qsListasPrecios,
+        },
     };
 
-    catalogGrid?.addEventListener('click', (ev) => {
-        const card = ev.target.closest('button[data-rep-open]');
+    function abrirModalReporte(card) {
         if (!card || !modal) return;
-
         const key = card.dataset.repOpen || '';
         if (!REPORT_ENDPOINTS[key]) return;
 
@@ -125,17 +179,27 @@ if (rootEl) {
         if (modalTitle) modalTitle.textContent = card.dataset.repTitle || 'Generar reporte';
         if (modalDesc) modalDesc.textContent = card.dataset.repDesc || '';
 
+        const puedeExportarCard = card.dataset.repCanExport !== '0';
+        exportActionsWrap?.classList.toggle('d-none', !puedeExportarCard);
+
         modalEl?.querySelectorAll('[data-rep-pane]').forEach((pane) => {
             pane.classList.toggle('d-none', pane.dataset.repPane !== key);
         });
 
         modal.show();
+    }
+
+    catalogGrid?.addEventListener('click', (ev) => {
+        const card = ev.target.closest('button[data-rep-open]');
+        if (!card) return;
+        abrirModalReporte(card);
     });
 
     btnModalExcel?.addEventListener('click', () => {
         const cfg = REPORT_ENDPOINTS[reporteActivo];
         if (!cfg) return;
         const qs = cfg.buildQs();
+        if (qs === null) return;
         window.location.href = `${cfg.excel}${qs ? `?${qs}` : ''}`;
     });
 
@@ -143,6 +207,83 @@ if (rootEl) {
         const cfg = REPORT_ENDPOINTS[reporteActivo];
         if (!cfg) return;
         const qs = cfg.buildQs();
+        if (qs === null) return;
         window.open(`${cfg.pdf}${qs ? `?${qs}` : ''}`, '_blank', 'noopener');
     });
+
+    // Atajo estándar por URL: ?abrir=<clave>&...
+    (function aplicarAtajoUrl() {
+        const params = new URLSearchParams(window.location.search);
+        const abrirKey = (params.get('abrir') || '').trim();
+        if (!abrirKey || !REPORT_ENDPOINTS[abrirKey]) return;
+
+        const card = catalogGrid?.querySelector(`button[data-rep-open="${CSS.escape(abrirKey)}"]`);
+        if (!card) return;
+
+        if (abrirKey === 'listas_precios') {
+            const modoUrl = (params.get('modo') || '').trim().toUpperCase();
+            if (repLpModo && (modoUrl === 'LISTA' || modoUrl === 'CLIENTE')) {
+                repLpModo.value = modoUrl;
+            }
+            const listaIdUrl = (params.get('lista_id') || '').trim();
+            if (listaIdUrl && repLpListaId && Number(listaIdUrl) > 0) {
+                let opt = repLpListaId.querySelector(`option[value="${CSS.escape(listaIdUrl)}"]`);
+                if (!opt) {
+                    const listaNombreUrl = (params.get('lista_nombre') || '').trim();
+                    if (listaNombreUrl) {
+                        opt = document.createElement('option');
+                        opt.value = listaIdUrl;
+                        opt.textContent = listaNombreUrl;
+                        repLpListaId.appendChild(opt);
+                    }
+                }
+                if (opt) {
+                    repLpListaId.value = listaIdUrl;
+                }
+            }
+            const terceroIdUrl = (params.get('tercero_id') || '').trim();
+            if (terceroIdUrl && Number(terceroIdUrl) > 0 && repLpTerceroTs) {
+                const terceroLabelUrl = (params.get('tercero_label') || '').trim() || `Cliente #${terceroIdUrl}`;
+                repLpTerceroTs.addOption({ value: terceroIdUrl, label: terceroLabelUrl });
+                repLpTerceroTs.setValue(terceroIdUrl, true);
+                if (repLpModo && !modoUrl) {
+                    repLpModo.value = 'CLIENTE';
+                }
+            }
+            actualizarModoTarifario();
+        } else if (abrirKey === 'stock') {
+            const alm = params.get('almacen_id');
+            const tipo = params.get('tipo_item');
+            const nivel = params.get('nivel');
+            const selAlm = document.getElementById('repStockAlmacen');
+            const selTipo = document.getElementById('repStockTipo');
+            const selNivel = document.getElementById('repStockNivel');
+            if (alm && selAlm) selAlm.value = alm;
+            if (tipo && selTipo) selTipo.value = tipo;
+            if (nivel && selNivel) selNivel.value = nivel;
+        } else if (abrirKey === 'kardex') {
+            const alm = params.get('almacen_id');
+            const desde = params.get('fecha_desde');
+            const hasta = params.get('fecha_hasta');
+            const tipo = params.get('tipo_operacion');
+            const selAlm = document.getElementById('repKxAlmacen');
+            const inpDesde = document.getElementById('repKxDesde');
+            const inpHasta = document.getElementById('repKxHasta');
+            const selTipo = document.getElementById('repKxTipo');
+            if (alm && selAlm) selAlm.value = alm;
+            if (desde && inpDesde) inpDesde.value = desde;
+            if (hasta && inpHasta) inpHasta.value = hasta;
+            if (tipo && selTipo) selTipo.value = tipo;
+        } else if (abrirKey === 'envases') {
+            const alm = params.get('almacen_id');
+            const selAlm = document.getElementById('repEnvAlmacen');
+            if (alm && selAlm) selAlm.value = alm;
+        }
+
+        const modCard = card.closest('[data-rep-item]')?.dataset?.repModulo;
+        if (modCard) {
+            activarModuloPill(modCard);
+        }
+        abrirModalReporte(card);
+    })();
 }

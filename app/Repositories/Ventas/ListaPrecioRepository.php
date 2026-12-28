@@ -506,6 +506,101 @@ class ListaPrecioRepository extends BaseRepository
     }
 
     /**
+     * Obtiene ítems vendibles activos y sus tramos para el reporte comercial de Tarifario (sin N+1).
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function listarItemsParaTarifario(int $listaId, int $empresaId): array
+    {
+        if ($listaId <= 0) {
+            return [];
+        }
+
+        $stmt = $this->pdo->prepare(
+            "SELECT
+                lpi.item_id,
+                lpi.cantidad_minima,
+                lpi.precio_unitario,
+                i.nombre AS item_nombre,
+                u.abreviatura AS unidad_abrev,
+                u.nombre AS unidad_nombre,
+                COALESCE(c.nombre, '') AS categoria_nombre
+             FROM lista_precio_items lpi
+             INNER JOIN items i ON i.id = lpi.item_id AND i.deleted_at IS NULL AND i.estado = 'ACTIVO'
+             INNER JOIN unidades_medida u ON u.id = i.unidad_base_id
+             LEFT JOIN item_categorias c ON c.id = i.categoria_id AND c.deleted_at IS NULL
+             WHERE lpi.empresa_id = :empresa_id AND lpi.lista_precio_id = :lista_id
+             ORDER BY i.nombre ASC, lpi.cantidad_minima ASC"
+        );
+        $stmt->execute(['empresa_id' => $empresaId, 'lista_id' => $listaId]);
+
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /**
+     * Obtiene las excepciones de precio pactado de un cliente sobre ítems activos para el Tarifario (sin N+1).
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function listarExcepcionesClienteParaTarifario(int $empresaId, int $terceroId): array
+    {
+        if ($terceroId <= 0) {
+            return [];
+        }
+
+        $stmt = $this->pdo->prepare(
+            "SELECT
+                tip.item_id,
+                tip.precio_pactado,
+                i.nombre AS item_nombre,
+                u.abreviatura AS unidad_abrev,
+                u.nombre AS unidad_nombre,
+                COALESCE(c.nombre, '') AS categoria_nombre
+             FROM tercero_item_precios tip
+             INNER JOIN items i ON i.id = tip.item_id AND i.deleted_at IS NULL AND i.estado = 'ACTIVO'
+             INNER JOIN unidades_medida u ON u.id = i.unidad_base_id
+             LEFT JOIN item_categorias c ON c.id = i.categoria_id AND c.deleted_at IS NULL
+             WHERE tip.empresa_id = :empresa_id AND tip.tercero_id = :tercero_id
+             ORDER BY i.nombre ASC"
+        );
+        $stmt->execute(['empresa_id' => $empresaId, 'tercero_id' => $terceroId]);
+
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /**
+     * Obtiene los datos comerciales básicos de un cliente y su lista asignada para el Tarifario.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function obtenerClienteConLista(int $empresaId, int $terceroId): ?array
+    {
+        if ($terceroId <= 0) {
+            return null;
+        }
+
+        $stmt = $this->pdo->prepare(
+            "SELECT
+                t.id,
+                t.nombre_completo,
+                t.tipo_documento,
+                t.numero_documento,
+                t.sin_documento,
+                t.lista_precio_id,
+                lp.nombre AS lista_asignada_nombre,
+                lp.estado AS lista_asignada_estado
+             FROM terceros t
+             LEFT JOIN listas_precios lp ON lp.id = t.lista_precio_id AND lp.deleted_at IS NULL
+             WHERE t.id = :tercero_id AND t.empresa_id = :empresa_id AND t.deleted_at IS NULL
+             LIMIT 1"
+        );
+        $stmt->execute(['tercero_id' => $terceroId, 'empresa_id' => $empresaId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        return $row ?: null;
+    }
+
+    /**
      * @return array{precios: array<int, float>, tramos: array<int, array<int, array{cantidad_minima: float, precio_unitario: float}>>}
      */
     private function cargarTramosDeLista(int $empresaId, int $listaId): array

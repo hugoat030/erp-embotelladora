@@ -729,7 +729,7 @@ body:not(.is-80mm) .erp-doc-meta-value {
     }
 
     body.erp-print-body {
-        background: #fff;
+        background: var(--erp-bg-surface);
         padding: 0;
     }
 
@@ -771,3 +771,281 @@ body:not(.is-80mm) .erp-doc-meta-value {
         page-break-inside: avoid;
     }
 }
+
+/* ==========================================================================
+   Compatibilidad Nativa Dompdf (CSS 2.1 — Documentos y Reportes Corporativos)
+   Comparte `print_header.php` y variables de `tokens.css` sin estilos inline.
+   ========================================================================== */
+
+body.erp-pdf-report-body {
+    font-family: var(--erp-font-sans);
+    font-size: 9pt;
+    line-height: 1.35;
+    color: var(--erp-text-primary);
+    background: var(--erp-bg-surface);
+    margin: 0;
+    padding: 0;
+}
+
+.pdf-mono {
+    font-family: var(--erp-font-mono);
+}
+
+.pdf-accent-bar {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 6px;
+}
+
+.pdf-accent-bar td {
+    height: 5px;
+    padding: 0;
+    border: none;
+}
+
+.pdf-accent-primary {
+    width: 75%;
+    background: var(--erp-primary);
+}
+
+.pdf-accent-secondary {
+    width: 25%;
+    background: var(--erp-secondary);
+}
+
+.pdf-header-table {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+    border-bottom: 1.5px solid var(--erp-border-strong);
+    margin-top: 2px;
+    margin-bottom: 10px;
+}
+
+.pdf-header-table td {
+    vertical-align: middle;
+    padding-bottom: 8px;
+}
+
+.pdf-header-logo-cell {
+    width: 26%;
+    padding-right: 10px;
+}
+
+.pdf-logo {
+    max-width: 145px;
+    max-height: 62px;
+}
+
+.pdf-logo-fallback {
+    font-size: 13pt;
+    font-weight: bold;
+    color: var(--erp-primary);
+}
+
+.pdf-header-company-cell {
+    width: 46%;
+    padding-right: 10px;
+}
+
+.pdf-company-name {
+    font-size: 10.5pt;
+    font-weight: bold;
+    color: var(--erp-primary);
+    margin-bottom: 2px;
+}
+
+.pdf-company-sub {
+    font-size: 7.5pt;
+    font-weight: bold;
+    text-transform: uppercase;
+    color: var(--erp-secondary);
+    margin-bottom: 2px;
+}
+
+.pdf-company-line {
+    font-size: 7.5pt;
+    color: var(--erp-text-secondary);
+}
+
+.pdf-header-box-cell {
+    width: 28%;
+}
+
+.pdf-doc-box {
+    width: 100%;
+    border-collapse: collapse;
+    border: 1.5px solid var(--erp-primary);
+}
+
+.pdf-doc-box td {
+    text-align: center;
+    padding: 4px 6px;
+    border: none;
+}
+
+.pdf-doc-box-copy {
+    background: var(--erp-bg-surface-alt);
+    border-bottom: 1px solid var(--erp-border-strong);
+    font-size: 7pt;
+    font-weight: bold;
+    color: var(--erp-primary);
+}
+
+.pdf-doc-box-ruc {
+    background: var(--erp-bg-surface);
+    font-size: 8.5pt;
+    font-weight: bold;
+    color: var(--erp-text-primary);
+}
+
+.pdf-doc-box-type {
+    background: var(--erp-primary);
+    color: var(--erp-primary-contrast);
+    font-size: 8.5pt;
+    font-weight: bold;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+}
+
+.pdf-doc-box-number {
+    background: var(--erp-bg-surface);
+    color: var(--erp-primary);
+    font-size: 9.5pt;
+    font-weight: bold;
+    font-family: var(--erp-font-mono);
+}
+
+.pdf-doc-box-status {
+    background: var(--erp-bg-surface-alt);
+    color: var(--erp-text-muted);
+    font-size: 7pt;
+    font-weight: bold;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+}
+
+/* Ficha de resumen de reporte PDF */
+.erp-pdf-meta-box {
+    width: 100%;
+    border-collapse: collapse;
+    background: var(--erp-bg-surface-alt);
+    border: 1px solid var(--erp-border-color);
+    margin-bottom: 10px;
+}
+
+.erp-pdf-meta-box td {
+    padding: 6px 10px;
+    vertical-align: top;
+    font-size: 8.5pt;
+}
+
+.erp-pdf-meta-label {
+    font-size: 7pt;
+    font-weight: bold;
+    text-transform: uppercase;
+    color: var(--erp-text-muted);
+    letter-spacing: 0.03em;
+    display: block;
+    margin-bottom: 1px;
+}
+
+.erp-pdf-meta-val {
+    font-size: 9pt;
+    font-weight: bold;
+    color: var(--erp-text-primary);
+}
+
+.erp-pdf-meta-right {
+    text-align: right;
+}
+
+/* Tabla corporativa estándar para reportes PDF */
+.erp-pdf-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 2px;
+}
+
+.erp-pdf-table thead th {
+    background: var(--erp-primary);
+    color: var(--erp-primary-contrast);
+    font-size: 8pt;
+    font-weight: bold;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    padding: 6px 8px;
+    text-align: left;
+    border: 1px solid var(--erp-primary);
+}
+
+.erp-pdf-table thead th.num {
+    text-align: right;
+}
+
+.erp-pdf-table thead th.center {
+    text-align: center;
+}
+
+.erp-pdf-table tbody td {
+    padding: 5.5px 8px;
+    border-bottom: 1px solid var(--erp-border-color);
+    font-size: 8.5pt;
+    color: var(--erp-text-primary);
+    vertical-align: middle;
+}
+
+.erp-pdf-table tbody tr.is-alt td {
+    background: var(--erp-bg-surface-alt);
+}
+
+.erp-pdf-table tbody tr.erp-pdf-cat-row td {
+    background: var(--erp-primary-soft);
+    color: var(--erp-primary);
+    font-size: 7.5pt;
+    font-weight: bold;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    padding: 4px 8px;
+    border-top: 1px solid var(--erp-border-strong);
+    border-bottom: 1px solid var(--erp-border-strong);
+}
+
+.erp-pdf-table td.num {
+    text-align: right;
+    font-family: var(--erp-font-mono);
+    white-space: nowrap;
+}
+
+.erp-pdf-table td.center {
+    text-align: center;
+    white-space: nowrap;
+}
+
+.erp-pdf-prod-name {
+    font-weight: bold;
+    color: var(--erp-text-primary);
+}
+
+.erp-pdf-price-val {
+    font-weight: bold;
+    color: var(--erp-primary);
+}
+
+.erp-pdf-price-special {
+    font-weight: bold;
+    color: var(--erp-success);
+}
+
+.erp-pdf-price-muted {
+    color: var(--erp-text-muted);
+}
+
+.erp-pdf-commercial-footer {
+    margin-top: 12px;
+    padding-top: 6px;
+    border-top: 1px solid var(--erp-border-strong);
+    font-size: 7.5pt;
+    color: var(--erp-text-secondary);
+}
+

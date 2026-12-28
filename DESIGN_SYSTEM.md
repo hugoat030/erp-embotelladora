@@ -187,3 +187,26 @@ const iconClass = getIconClass('exportar_excel');
   - Nunca disparar peticiones `fetch` individuales por fila (dentro de bucles `for` / `forEach` / `for...of`) al abrir un modal de edición o detalle.
   - Todo endpoint de `detalle` debe incluir en una sola respuesta los metadatos necesarios de cada línea (etiqueta/nombre del ítem, `unidad_id`, unidades/conversiones, pesos y referencias) para hidratar `Tom Select` localmente con `addOption(...)` y `setValue(val, true)`.
   - Las llamadas independientes al abrir un modal deben ejecutarse en paralelo con `Promise.all`.
+
+---
+
+## 6. Estándar de Reportes y Mantenibilidad Global
+
+Todo reporte gerencial, operativo o comercial del ERP debe cumplir sin excepción estas 5 reglas obligatorias para evitar motores paralelos y garantizar uniformidad visual:
+
+1. **Centro de Reportes único (`/almacen/reportes`):**
+   - Todos los reportes viven centralizados como tarjetas en el **Centro de Reportes** (`app/Views/almacen/reportes.php` + `public/assets/js/almacen/reportes.js`), siguiendo siempre el flujo único: **tarjeta → clic → modal de filtros (`#modalGenerarReporte`) → exportar PDF o Excel (`.xlsx`)**.
+   - Queda prohibido crear pantallas de reportes aisladas o motores de exportación paralelos dentro de cada módulo.
+2. **Atajos contextuales desde módulos (`?abrir=<clave>&...`):**
+   - El botón `Reportes` en la cabecera de cada módulo redirige a la ruta del Centro de Reportes pasando parámetros en la URL (ej. `/almacen/reportes?abrir=listas_precios&lista_id=1`).
+   - Al detectar `?abrir=<clave>`, el Centro de Reportes precarga automáticamente los filtros recibidos en la URL y abre de inmediato el modal de ese reporte.
+3. **Uniformidad PDF (`print_header.php`, `print.css`, `PdfService.php`):**
+   - Todo PDF debe reutilizar `app/Views/components/print_header.php`, `public/assets/css/core/print.css` (compilado junto con `tokens.css` mediante `PdfService::obtenerCssCorporativo()`) y `app/Services/Documentos/PdfService.php` para mantener el mismo logo en Base64, franja de identidad, tipografía, paleta y tablas.
+   - En reportes comerciales pensados para compartir con clientes (como **Tarifarios / Listas de Precios** o cotizaciones), se deben **omitir datos internos** (usuario que imprime, SKUs o códigos internos de base de datos y pie de auditoría interna).
+4. **Uniformidad Excel (`.xlsx`):**
+   - Todo archivo `.xlsx` generado con `PhpSpreadsheet` debe iniciar con el encabezado corporativo estándar: **Empresa (Razón Social y RUC)**, **título del reporte**, **filtros aplicados** y **fecha/hora de generación** (`dd/mm/yyyy HH:mm`).
+   - Debajo del encabezado se renderiza una tabla limpia con autofiltro (`setAutoFilter`) lista para filtrar, montos numéricos tipados y sanitización obligatoria contra inyección de fórmulas (`=`, `+`, `-`, `@`, `TAB`).
+5. **Tematización global sin estilos fijos:**
+   - Usar siempre las variables de `public/assets/css/core/tokens.css` y las clases oficiales `.erp-*` / `.pdf-*` de `print.css`.
+   - Queda prohibido escribir colores hexadecimales fijos (`#hex`) o atributos `style="..."` innecesarios en vistas PHP, asegurando que cualquier cambio futuro de identidad o tema se aplique globalmente en pantalla y en PDFs.
+

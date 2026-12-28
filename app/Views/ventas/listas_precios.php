@@ -9,6 +9,7 @@ $icons = isset($icons) && is_array($icons) ? $icons : require dirname(__DIR__, 2
 $puedeCrear = isset($tienePermiso) ? (bool) $tienePermiso('ventas.listas_precios.crear') : false;
 $puedeEditar = isset($tienePermiso) ? (bool) $tienePermiso('ventas.listas_precios.editar') : false;
 $puedeEliminar = isset($tienePermiso) ? (bool) $tienePermiso('ventas.listas_precios.eliminar') : false;
+$puedeReportes = !isset($tienePermiso) || (bool) $tienePermiso('almacen.reportes.ver');
 
 $permisosUi = [
     'crear'    => $puedeCrear,
@@ -33,6 +34,16 @@ $permisosUi = [
         </div>
 
         <div class="erp-alm-header-actions">
+            <?php if ($puedeReportes): ?>
+                <a
+                    href="<?= htmlspecialchars((defined('BASE_URL') ? (string) BASE_URL : '') . '/almacen/reportes?abrir=listas_precios', ENT_QUOTES, 'UTF-8') ?>"
+                    class="btn btn-outline-secondary d-inline-flex align-items-center gap-1"
+                    id="btnReportesListaPrecio"
+                >
+                    <i class="<?= htmlspecialchars($icons['reportes'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
+                    <span>Reportes</span>
+                </a>
+            <?php endif; ?>
             <?php if ($puedeCrear): ?>
                 <button type="button" class="btn btn-primary d-inline-flex align-items-center gap-2" id="btnNuevaListaPrecio">
                     <i class="<?= htmlspecialchars($icons['crear'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>

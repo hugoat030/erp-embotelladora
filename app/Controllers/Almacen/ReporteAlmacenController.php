@@ -6,6 +6,7 @@ namespace App\Controllers\Almacen;
 
 use App\Core\Response;
 use App\Core\View;
+use App\Repositories\Ventas\ListaPrecioRepository;
 use App\Services\Almacen\ItemService;
 use App\Services\Almacen\KardexService;
 use App\Services\Almacen\ReporteAlmacenService;
@@ -20,16 +21,17 @@ class ReporteAlmacenController
         $service = new ReporteAlmacenService();
 
         View::renderWithLayout('almacen/reportes', [
-            'pageTitle'           => 'Centro de Reportes',
-            'breadcrumbs'         => [
+            'pageTitle'            => 'Centro de Reportes',
+            'breadcrumbs'          => [
                 ['etiqueta' => 'Principal'],
                 ['etiqueta' => 'Centro de Reportes'],
             ],
-            'almacenesPermitidos' => $service->obtenerAlmacenesPermitidos($usuarioId, $empresaId),
-            'tiposItem'           => ItemService::TIPO_ITEM_META,
-            'tiposOperacion'      => KardexService::TIPO_OPERACION_META,
-            'pageStyles'          => ['/assets/css/almacen/almacen.css'],
-            'pageScripts'         => ['/assets/js/almacen/reportes.js'],
+            'almacenesPermitidos'  => $service->obtenerAlmacenesPermitidos($usuarioId, $empresaId),
+            'listasPreciosActivas' => (new ListaPrecioRepository())->listarActivas($empresaId),
+            'tiposItem'            => ItemService::TIPO_ITEM_META,
+            'tiposOperacion'       => KardexService::TIPO_OPERACION_META,
+            'pageStyles'           => ['/assets/css/almacen/almacen.css'],
+            'pageScripts'          => ['/assets/js/almacen/reportes.js'],
         ]);
     }
 

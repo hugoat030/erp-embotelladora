@@ -6,47 +6,69 @@ declare(strict_types=1);
 $icons = isset($icons) && is_array($icons) ? $icons : require dirname(__DIR__, 3) . '/config/ui_icons.php';
 /** @var array<int, array<string, mixed>> $almacenesPermitidos */
 $almacenesPermitidos = isset($almacenesPermitidos) && is_array($almacenesPermitidos) ? $almacenesPermitidos : [];
+/** @var array<int, array<string, mixed>> $listasPreciosActivas */
+$listasPreciosActivas = isset($listasPreciosActivas) && is_array($listasPreciosActivas) ? $listasPreciosActivas : [];
 /** @var array<string, array{etiqueta: string, badge: string}> $tiposItem */
 $tiposItem = isset($tiposItem) && is_array($tiposItem) ? $tiposItem : [];
 /** @var array<string, array{etiqueta: string, badge: string}> $tiposOperacion */
 $tiposOperacion = isset($tiposOperacion) && is_array($tiposOperacion) ? $tiposOperacion : [];
 
 /** @var callable(string): bool $tienePermiso */
-$puedeExportar = isset($tienePermiso) ? (bool) $tienePermiso('almacen.reportes.exportar') : false;
+$puedeExportarAlmacen = isset($tienePermiso) ? (bool) $tienePermiso('almacen.reportes.exportar') : false;
+$puedeExportarStock = isset($tienePermiso) ? ((bool) $tienePermiso('almacen.stock.exportar') || $puedeExportarAlmacen) : false;
+$puedeExportarKardex = isset($tienePermiso) ? ((bool) $tienePermiso('almacen.kardex.exportar') || $puedeExportarAlmacen) : false;
+$puedeExportarTarifario = isset($tienePermiso)
+    ? ((bool) $tienePermiso('ventas.listas_precios.ver') || (bool) $tienePermiso('ventas.ordenes.exportar') || $puedeExportarAlmacen)
+    : false;
+$puedeExportar = $puedeExportarAlmacen || $puedeExportarStock || $puedeExportarKardex || $puedeExportarTarifario;
 
 $catalogoReportes = [
     // ALMACÉN (Activos)
     [
-        'key'         => 'stock',
-        'modulo'      => 'almacen',
-        'modulo_lbl'  => 'Almacén',
-        'titulo'      => 'Stock Valorizado y Alertas',
-        'descripcion' => 'Existencias actuales por almacén, stock mínimo, costo promedio y valorización total en PEN.',
-        'icono'       => $icons['stock'] ?? '',
-        'icono_cls'   => 'is-success',
-        'activo'      => true,
+        'key'            => 'stock',
+        'modulo'         => 'almacen',
+        'modulo_lbl'     => 'Almacén',
+        'titulo'         => 'Stock Valorizado y Alertas',
+        'descripcion'    => 'Existencias actuales por almacén, stock mínimo, costo promedio y valorización total en PEN.',
+        'icono'          => $icons['stock'] ?? '',
+        'icono_cls'      => 'is-success',
+        'activo'         => true,
+        'puede_exportar' => $puedeExportarStock,
     ],
     [
-        'key'         => 'kardex',
-        'modulo'      => 'almacen',
-        'modulo_lbl'  => 'Almacén',
-        'titulo'      => 'Kardex Detallado por Periodo',
-        'descripcion' => 'Historial línea por línea con saldo anterior, saldo posterior, costo unitario y documento de respaldo.',
-        'icono'       => $icons['kardex'] ?? '',
-        'icono_cls'   => 'is-primary',
-        'activo'      => true,
+        'key'            => 'kardex',
+        'modulo'         => 'almacen',
+        'modulo_lbl'     => 'Almacén',
+        'titulo'         => 'Kardex Detallado por Periodo',
+        'descripcion'    => 'Historial línea por línea con saldo anterior, saldo posterior, costo unitario y documento de respaldo.',
+        'icono'          => $icons['kardex'] ?? '',
+        'icono_cls'      => 'is-primary',
+        'activo'         => true,
+        'puede_exportar' => $puedeExportarKardex,
     ],
     [
-        'key'         => 'envases',
-        'modulo'      => 'almacen',
-        'modulo_lbl'  => 'Almacén',
-        'titulo'      => 'Envases Retornables y Terceros',
-        'descripcion' => 'Consolidado de bidones llenos, vacíos, por lavar, dañados y saldos en poder de terceros.',
-        'icono'       => $icons['envases'] ?? '',
-        'icono_cls'   => 'is-info',
-        'activo'      => true,
+        'key'            => 'envases',
+        'modulo'         => 'almacen',
+        'modulo_lbl'     => 'Almacén',
+        'titulo'         => 'Envases Retornables y Terceros',
+        'descripcion'    => 'Consolidado de bidones llenos, vacíos, por lavar, dañados y saldos en poder de terceros.',
+        'icono'          => $icons['envases'] ?? '',
+        'icono_cls'      => 'is-info',
+        'activo'         => true,
+        'puede_exportar' => $puedeExportarAlmacen,
     ],
-    // VENTAS (Próximamente)
+    // VENTAS
+    [
+        'key'            => 'listas_precios',
+        'modulo'         => 'ventas',
+        'modulo_lbl'     => 'Ventas',
+        'titulo'         => 'Tarifario / Listas de Precios',
+        'descripcion'    => 'Catálogo comercial de productos y escalas de precio por lista activa o tarifa efectiva por cliente.',
+        'icono'          => $icons['categorias'] ?? '',
+        'icono_cls'      => 'is-primary',
+        'activo'         => true,
+        'puede_exportar' => $puedeExportarTarifario,
+    ],
     [
         'key'         => 'ventas_periodo',
         'modulo'      => 'ventas',
@@ -192,6 +214,7 @@ $catalogoReportes = [
                         data-rep-open="<?= htmlspecialchars($rep['key'], ENT_QUOTES, 'UTF-8') ?>"
                         data-rep-title="<?= htmlspecialchars($rep['titulo'], ENT_QUOTES, 'UTF-8') ?>"
                         data-rep-desc="<?= htmlspecialchars($rep['descripcion'], ENT_QUOTES, 'UTF-8') ?>"
+                        data-rep-can-export="<?= !empty($rep['puede_exportar']) ? '1' : '0' ?>"
                     >
                         <div class="erp-rep-card-top">
                             <span class="erp-alm-kpi-icon erp-rep-card-icon <?= htmlspecialchars($rep['icono_cls'], ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true">
@@ -320,12 +343,44 @@ $catalogoReportes = [
                         </div>
                     </div>
                 </div>
+
+                <!-- Filtros: Tarifario / Listas de Precios -->
+                <div class="d-none" data-rep-pane="listas_precios">
+                    <div class="row g-2">
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold mb-1" for="repLpModo">Modo del reporte</label>
+                            <select class="form-select form-select-sm" id="repLpModo">
+                                <option value="LISTA" selected>Por Lista de Precios</option>
+                                <option value="CLIENTE">Por Cliente específico (tarifa efectiva)</option>
+                            </select>
+                        </div>
+                        <div class="col-12" id="repLpListaGroup">
+                            <label class="form-label small fw-semibold mb-1" for="repLpListaId">Lista de precios</label>
+                            <select class="form-select form-select-sm" id="repLpListaId">
+                                <?php if (empty($listasPreciosActivas)): ?>
+                                    <option value="">Sin listas de precios activas</option>
+                                <?php else: ?>
+                                    <?php foreach ($listasPreciosActivas as $lp): ?>
+                                        <option
+                                            value="<?= (int) $lp['id'] ?>"
+                                            <?= !empty($lp['es_default']) ? 'selected' : '' ?>
+                                        ><?= htmlspecialchars((string) $lp['nombre'] . (!empty($lp['es_default']) ? ' (Por defecto)' : ''), ENT_QUOTES, 'UTF-8') ?></option>
+                                    <?php endforeach; ?>
+                                <?php endif; ?>
+                            </select>
+                        </div>
+                        <div class="col-12 d-none" id="repLpClienteGroup">
+                            <label class="form-label small fw-semibold mb-1" for="repLpTerceroId">Cliente</label>
+                            <select class="form-select form-select-sm" id="repLpTerceroId"></select>
+                        </div>
+                    </div>
+                </div>
             </div>
 
             <div class="modal-footer justify-content-between">
                 <button type="button" class="btn btn-outline-secondary flex-fill flex-sm-grow-0" data-bs-dismiss="modal">Cancelar</button>
                 <?php if ($puedeExportar): ?>
-                    <div class="d-flex gap-2 flex-fill flex-sm-grow-0">
+                    <div class="d-flex gap-2 flex-fill flex-sm-grow-0" id="repModalExportActions">
                         <button type="button" class="btn btn-outline-success flex-fill flex-sm-grow-0 d-inline-flex align-items-center justify-content-center gap-1" id="btnRepModalExcel">
                             <i class="<?= htmlspecialchars($icons['exportar_excel'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
                             <span>Excel (.xlsx)</span>

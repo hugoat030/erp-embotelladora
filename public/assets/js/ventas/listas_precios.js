@@ -67,6 +67,7 @@ if (rootEl) {
     const phThCantMin = document.getElementById('phThCantMin');
     const phBody = document.getElementById('phBody');
 
+    const btnReportesLp = document.getElementById('btnReportesListaPrecio');
     const btnNuevaLista = document.getElementById('btnNuevaListaPrecio');
     const tabListasBtn = document.getElementById('tab-listas-btn');
     const tabExcBtn = document.getElementById('tab-excepciones-btn');
@@ -764,6 +765,27 @@ if (rootEl) {
         });
         return Array.from(map.values()).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
     }
+
+    btnReportesLp?.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        const qs = new URLSearchParams({ abrir: 'listas_precios' });
+        const enTabExcepciones = Boolean(tabExcBtn?.classList.contains('active'));
+        if (enTabExcepciones && excSelectedCliId > 0) {
+            const cli = agruparClientes().find((c) => c.id === excSelectedCliId);
+            qs.set('modo', 'CLIENTE');
+            qs.set('tercero_id', String(excSelectedCliId));
+            if (cli?.nombre) {
+                qs.set('tercero_label', abreviarRazonSocial(cli.nombre) || cli.nombre);
+            }
+        } else if (selectedListaId > 0) {
+            qs.set('lista_id', String(selectedListaId));
+            const lpActiva = listasAll.find((l) => Number(l.id) === selectedListaId);
+            if (lpActiva?.nombre && lpActiva.estado !== 'ACTIVO') {
+                qs.set('lista_nombre', `${lpActiva.nombre} (Inactiva)`);
+            }
+        }
+        window.location.href = `${baseUrl}/almacen/reportes?${qs.toString()}`;
+    });
 
     function renderSidebarClientes() {
         if (!excClientesList) return;

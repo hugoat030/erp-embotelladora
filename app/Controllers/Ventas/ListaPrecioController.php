@@ -178,6 +178,80 @@ class ListaPrecioController
         }
     }
 
+    public function reportePdf(): void
+    {
+        $this->autorizarExportacionTarifario();
+        $this->descargarReporteTarifario(false);
+    }
+
+    public function reporteExcel(): void
+    {
+        $this->autorizarExportacionTarifario();
+        $this->descargarReporteTarifario(true);
+    }
+
+    private function descargarReporteTarifario(bool $esExcel): void
+    {
+        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+        $usuarioId = (int) ($_SESSION['user_id'] ?? 0);
+        $modo = strtoupper(trim((string) ($_GET['modo'] ?? 'LISTA'))) === 'CLIENTE' ? 'CLIENTE' : 'LISTA';
+        $listaId = (int) ($_GET['lista_id'] ?? 0);
+        $terceroId = (int) ($_GET['tercero_id'] ?? 0);
+
+        try {
+            $service = new ListaPrecioService();
+            $res = $esExcel
+                ? $service->exportarTarifarioExcel($empresaId, $usuarioId, $modo, $listaId, $terceroId)
+                : $service->exportarTarifarioPdf($empresaId, $usuarioId, $modo, $listaId, $terceroId);
+
+            if (ob_get_length() > 0) {
+                @ob_end_clean();
+            }
+
+            $mime = $esExcel
+                ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+                : 'application/pdf';
+            $disposition = $esExcel ? 'attachment' : 'inline';
+
+            header('Content-Type: ' . $mime);
+            header('Content-Disposition: ' . $disposition . '; filename="' . $res['filename'] . '"');
+            header('Cache-Control: no-store, no-cache, must-revalidate');
+            echo $res['content'];
+            exit;
+        } catch (\RuntimeException $e) {
+            http_response_code(422);
+            echo htmlspecialchars($e->getMessage(), ENT_QUOTES, 'UTF-8');
+            exit;
+        } catch (Throwable $e) {
+            $this->logError('Error al exportar tarifario: ' . $e->getMessage());
+            http_response_code(500);
+            echo 'No se pudo generar el reporte de tarifario solicitado.';
+            exit;
+        }
+    }
+
+    private function autorizarExportacionTarifario(): void
+    {
+        $cargoCodigos = [];
+        if (isset($_SESSION['user_cargo_codigos']) && is_array($_SESSION['user_cargo_codigos'])) {
+            $cargoCodigos = array_map(static fn ($c): string => strtoupper((string) $c), $_SESSION['user_cargo_codigos']);
+        } elseif (!empty($_SESSION['user_cargo_codigo'])) {
+            $cargoCodigos = [strtoupper((string) $_SESSION['user_cargo_codigo'])];
+        }
+
+        if (isset($_SESSION['user_permissions']) && is_array($_SESSION['user_permissions'])) {
+            $permitidos = ['ventas.listas_precios.ver', 'ventas.ordenes.exportar', 'almacen.reportes.exportar'];
+            if (!empty(array_intersect($permitidos, $_SESSION['user_permissions']))) {
+                return;
+            }
+        } elseif (in_array('ADMIN', $cargoCodigos, true)) {
+            return;
+        }
+
+        View::renderError(403);
+        exit;
+    }
+
     public function listarExcepciones(): void
     {
         $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);

@@ -13,10 +13,11 @@ use App\Services\Documentos\PdfService;
  * Variables esperadas:
  * @var array<string, mixed> $empresa
  * @var array<string, mixed> $branding
- * @var string $docTipo       Ej. 'NOTA DE VENTA', 'ORDEN DE DESPACHO', 'PROFORMA / COTIZACIÓN'
- * @var string $docNumero     Ej. 'VNT-2026-00012'
+ * @var string $docTipo       Ej. 'NOTA DE VENTA', 'ORDEN DE DESPACHO', 'PROFORMA / COTIZACIÓN', 'TARIFARIO COMERCIAL'
+ * @var string $docNumero     Ej. 'VNT-2026-00012' o título corto comercial
  * @var string $docEstado     Ej. 'CONFIRMADO', ''
  * @var string $docCopiaBadge Opcional. Ej. 'COPIA 1 — CHOFER'
+ * @var bool   $docSinPrefijoNumero Opcional. Si es true, omite el prefijo "N° " antes de $docNumero.
  * @var bool   $es80mm
  */
 
@@ -29,6 +30,9 @@ $direccionFiscal = trim((string) ($empresa['direccion_fiscal'] ?? ''));
 $telefono = trim((string) ($empresa['telefono'] ?? ''));
 $correo = trim((string) ($empresa['correo'] ?? ''));
 $copiaBadge = trim((string) ($docCopiaBadge ?? ''));
+$sinPrefijoNumero = !empty($docSinPrefijoNumero);
+$numeroLimpio = trim((string) ($docNumero ?? ''));
+$prefijoNumero = $sinPrefijoNumero ? '' : 'N° ';
 
 // Resolver logo en Base64 directamente desde disco (empresa del documento -> branding -> principal)
 $logoSrc = '';
@@ -96,9 +100,11 @@ $contactoLinea = implode(' | ', $contactoPartes);
                     <tr>
                         <td class="pdf-doc-box-type"><?= $escPrint($docTipo) ?></td>
                     </tr>
-                    <tr>
-                        <td class="pdf-doc-box-number">N° <?= $escPrint($docNumero) ?></td>
-                    </tr>
+                    <?php if ($numeroLimpio !== ''): ?>
+                        <tr>
+                            <td class="pdf-doc-box-number"><?= $escPrint($prefijoNumero . $numeroLimpio) ?></td>
+                        </tr>
+                    <?php endif; ?>
                     <?php if (trim((string) ($docEstado ?? '')) !== ''): ?>
                         <tr>
                             <td class="pdf-doc-box-status"><?= $escPrint((string) $docEstado) ?></td>
@@ -125,7 +131,9 @@ $contactoLinea = implode(' | ', $contactoPartes);
         <?php endif; ?>
         <div class="pdf-80-divider"></div>
         <div class="pdf-80-title"><?= $escPrint($docTipo) ?></div>
-        <div class="pdf-80-number">N° <?= $escPrint($docNumero) ?></div>
+        <?php if ($numeroLimpio !== ''): ?>
+            <div class="pdf-80-number"><?= $escPrint($prefijoNumero . $numeroLimpio) ?></div>
+        <?php endif; ?>
         <?php if ($copiaBadge !== ''): ?>
             <div class="pdf-muted-80"><?= $escPrint($copiaBadge) ?></div>
         <?php endif; ?>
