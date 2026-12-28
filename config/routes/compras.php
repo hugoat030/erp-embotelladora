@@ -38,6 +38,10 @@ return [
             'handler'    => [CompraController::class, 'detalle'],
             'middleware' => $guardGet('compras.ordenes.ver'),
         ],
+        '/compras/contexto-confirmacion' => [
+            'handler'    => [CompraController::class, 'contextoConfirmacion'],
+            'middleware' => $guardGet('compras.ordenes.confirmar'),
+        ],
         '/compras/pdf' => [
             'handler'    => [CompraController::class, 'pdf'],
             'middleware' => $guardGet('compras.ordenes.ver'),
@@ -54,6 +58,10 @@ return [
     'POST' => [
         '/compras/crear' => [
             'handler'    => [CompraController::class, 'crear'],
+            'middleware' => $guardPost('compras.ordenes.crear'),
+        ],
+        '/compras/ia/extraer' => [
+            'handler'    => [CompraController::class, 'extraerConIA'],
             'middleware' => $guardPost('compras.ordenes.crear'),
         ],
         '/compras/editar' => [

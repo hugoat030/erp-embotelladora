@@ -18,9 +18,11 @@ $puedeConfirmar = isset($tienePermiso) ? (bool) $tienePermiso('compras.ordenes.c
 $puedeAnular = isset($tienePermiso) ? (bool) $tienePermiso('compras.ordenes.anular') : false;
 $puedeEliminar = isset($tienePermiso) ? (bool) $tienePermiso('compras.ordenes.eliminar') : false;
 $puedeExportar = isset($tienePermiso) ? (bool) $tienePermiso('compras.ordenes.exportar') : false;
+$puedeVerReportes = isset($tienePermiso) ? (bool) $tienePermiso('almacen.reportes.ver') : false;
 $puedeCompletarComp = isset($tienePermiso) ? (bool) $tienePermiso('compras.ordenes.completar_comprobante') : false;
-$puedeVerAdj = isset($tienePermiso) ? (bool) $tienePermiso('adjuntos.documentos.ver') : false;
+$puedeAdjuntosVer = isset($tienePermiso) ? (bool) $tienePermiso('adjuntos.documentos.ver') : false;
 $puedePagoRapido = isset($tienePermiso) ? (bool) $tienePermiso('tesoreria.pagos.rapido') : false;
+$puedePagarCxp = isset($tienePermiso) ? (bool) $tienePermiso('tesoreria.cxp.pagar') : false;
 
 $permisosUi = [
     'crear'                 => $puedeCrear,
@@ -30,8 +32,9 @@ $permisosUi = [
     'eliminar'              => $puedeEliminar,
     'exportar'              => $puedeExportar,
     'completar_comprobante' => $puedeCompletarComp,
-    'adjuntos_ver'          => $puedeVerAdj,
+    'adjuntos_ver'          => $puedeAdjuntosVer,
     'pago_rapido'           => $puedePagoRapido,
+    'cxp_pagar'             => $puedePagarCxp,
 ];
 ?>
 
@@ -46,16 +49,16 @@ $permisosUi = [
                 Compras a Proveedores
             </h1>
             <p class="small text-secondary mb-0">
-                Registra compras en borrador, confirma el ingreso automático al Kardex (costo neto sin IGV) y emite comprobantes PDF o reportes Excel.
+                Registra compras en borrador, confirma el ingreso automático al Kardex y emite comprobantes PDF o reportes Excel.
             </p>
         </div>
 
-        <div class="erp-alm-header-actions">
-            <?php if ($puedeExportar): ?>
-                <button type="button" class="btn btn-outline-success d-inline-flex align-items-center gap-1" id="btnExportComprasExcel">
-                    <i class="<?= htmlspecialchars($icons['exportar_excel'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
-                    <span>Excel</span>
-                </button>
+        <div class="erp-alm-header-actions flex-shrink-0">
+            <?php if ($puedeVerReportes): ?>
+                <a href="<?= htmlspecialchars((defined('BASE_URL') ? (string) BASE_URL : '') . '/reportes', ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-secondary d-inline-flex align-items-center gap-1">
+                    <i class="<?= htmlspecialchars($icons['reportes'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
+                    <span>Reportes</span>
+                </a>
             <?php endif; ?>
             <?php if ($puedeCrear): ?>
                 <button type="button" class="btn btn-primary d-inline-flex align-items-center gap-2" id="btnNuevaCompra">
@@ -99,7 +102,7 @@ $permisosUi = [
 
         <div class="erp-alm-kpi">
             <div>
-                <div class="erp-alm-kpi-label">Total comprado (mes)</div>
+                <div class="erp-alm-kpi-label">Total comprado (mes PEN)</div>
                 <div class="erp-alm-kpi-value" id="kpiComprasMonto">S/ 0.00</div>
             </div>
             <span class="erp-alm-kpi-icon is-info" aria-hidden="true">
@@ -185,5 +188,43 @@ $permisosUi = [
 
 <?php require __DIR__ . '/partials/_modal_compra.php'; ?>
 <?php require __DIR__ . '/partials/_modal_compra_detalle.php'; ?>
+<?php require __DIR__ . '/partials/_modal_confirmar_compra.php'; ?>
 <?php require __DIR__ . '/partials/_modal_completar_comprobante.php'; ?>
 <?php require dirname(__DIR__) . '/components/_modal_adjuntos.php'; ?>
+
+<div class="modal fade" id="modalCompraPrint" tabindex="-1" aria-labelledby="modalCompraPrintTitle" aria-hidden="true">
+    <div class="modal-dialog modal-sm modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header py-2">
+                <h2 class="modal-title h6 fw-bold d-flex align-items-center gap-2 mb-0" id="modalCompraPrintTitle">
+                    <i class="<?= htmlspecialchars($icons['imprimir'] ?? '', ENT_QUOTES, 'UTF-8') ?> text-primary" aria-hidden="true"></i>
+                    <span id="modalCompraPrintTitleText">Imprimir compra</span>
+                </h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <form id="formCompraPrint" novalidate>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label for="cmpPrintFormato" class="form-label small fw-semibold mb-1">Formato</label>
+                        <select class="form-select form-select-sm" id="cmpPrintFormato" name="formato">
+                            <option value="a4">A4 / A5</option>
+                            <option value="ticket">Ticket 80mm</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="cmpPrintCopias" class="form-label small fw-semibold mb-1">Cantidad de copias</label>
+                        <input type="number" class="form-control form-control-sm erp-mono text-end" id="cmpPrintCopias" name="copias" min="1" max="10" value="1" required>
+                    </div>
+                </div>
+                <div class="modal-footer py-2">
+                    <button type="button" class="btn btn-outline-secondary btn-sm flex-fill flex-sm-grow-0" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-primary btn-sm d-inline-flex align-items-center justify-content-center gap-1 flex-fill flex-sm-grow-0" id="btnCmpPrintEjecutar">
+                        <i class="<?= htmlspecialchars($icons['imprimir'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
+                        <span>Imprimir</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<iframe id="cmpHiddenPrintFrame" title="Impresión directa" class="d-none" src="about:blank"></iframe>

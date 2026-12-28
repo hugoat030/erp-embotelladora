@@ -60,8 +60,8 @@ $tiposComprobante = isset($tiposComprobante) && is_array($tiposComprobante) ? $t
             </div>
 
             <div class="modal-footer">
-                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
-                <button type="submit" class="btn btn-primary d-inline-flex align-items-center gap-2" id="btnGuardarCompletarComp">
+                <button type="button" class="btn btn-outline-secondary flex-fill flex-sm-grow-0" data-bs-dismiss="modal">Cancelar</button>
+                <button type="submit" class="btn btn-primary flex-fill flex-sm-grow-0 d-inline-flex align-items-center justify-content-center gap-2" id="btnGuardarCompletarComp">
                     <i class="<?= htmlspecialchars($icons['guardar'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
                     <span>Guardar datos</span>
                 </button>

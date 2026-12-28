@@ -10,8 +10,11 @@ use App\Repositories\Compras\CompraRepository;
 use App\Repositories\Configuracion\AlmacenRepository;
 use App\Repositories\Configuracion\SucursalRepository;
 use App\Repositories\Terceros\TerceroRepository;
+use App\Repositories\Tesoreria\CuentaRepository;
 use App\Services\Almacen\KardexService;
 use App\Services\Seguridad\AuditLogger;
+use App\Services\Tesoreria\CuentaService;
+use App\Services\Tesoreria\TesoreriaService;
 use Dompdf\Dompdf;
 use Dompdf\Options;
 use DomainException;
@@ -113,20 +116,27 @@ class CompraService
                 'estado_documental'   => (string) ($row['estado_documental'] ?? 'COMPLETO'),
                 'adjuntos_count'      => (int) ($row['adjuntos_count'] ?? 0),
                 'fecha_emision'       => (string) $row['fecha_emision'],
+                'fecha_recepcion'     => !empty($row['fecha_recepcion']) ? (string) $row['fecha_recepcion'] : null,
                 'fecha_vencimiento'   => $row['fecha_vencimiento'] !== null ? (string) $row['fecha_vencimiento'] : null,
                 'condicion_pago'      => (string) $row['condicion_pago'],
                 'estado_pago'         => (string) ($row['estado_pago'] ?? 'PENDIENTE'),
                 'monto_pagado'        => (float) ($row['monto_pagado'] ?? 0),
+                'moneda'              => (string) ($row['moneda'] ?? 'PEN'),
+                'tipo_cambio_snapshot' => (float) ($row['tipo_cambio_snapshot'] ?? 1.0),
                 'modo_igv'            => (string) $row['modo_igv'],
                 'proveedor_nombre'    => (string) $row['proveedor_nombre'],
                 'proveedor_documento' => trim((string) ($row['proveedor_tipo_doc'] ?? '') . ' ' . (string) ($row['proveedor_documento'] ?? '')),
                 'almacen_codigo'      => (string) ($row['almacen_codigo'] ?? ''),
                 'almacen_nombre'      => (string) ($row['almacen_nombre'] ?? ''),
+                'almacenes_count'     => (int) ($row['almacenes_count'] ?? (!empty($row['almacen_codigo']) ? 1 : 0)),
                 'kardex_codigo'       => (string) ($row['kardex_codigo'] ?? ''),
+                'kardex_codigos'      => (string) ($row['kardex_codigos'] ?? $row['kardex_codigo'] ?? ''),
+                'kardex_count'        => (int) ($row['kardex_count'] ?? (!empty($row['kardex_codigo']) ? 1 : 0)),
                 'total_items'         => (int) ($row['total_items'] ?? 0),
                 'subtotal_neto'       => (float) $row['subtotal_neto'],
                 'igv_monto'           => (float) $row['igv_monto'],
                 'total'               => (float) $row['total'],
+                'total_pen'           => (float) ($row['total_pen'] ?? $row['total']),
                 'estado'              => (string) $row['estado'],
                 'origen'              => (string) $row['origen'],
                 'actor_nombre'        => trim((string) ($row['actor_nombre'] ?? $row['actor_usuario'] ?? '')),
@@ -159,52 +169,86 @@ class CompraService
         }
 
         $detalles = $this->repository->listarDetalles($compraId, $empresaId);
+        $docsKardex = $this->kardexService->listarDocumentosPorReferencia($empresaId, 'COMPRA', $compraId, null, false);
+        $kardexCodigosList = array_values(array_filter(array_map(
+            static fn (array $kd): string => (string) ($kd['codigo_documento'] ?? ''),
+            $docsKardex
+        )));
+        $kardexCodigosTxt = !empty($kardexCodigosList)
+            ? implode(', ', $kardexCodigosList)
+            : (string) ($row['kardex_codigo'] ?? '');
+
+        $almacenIdsSet = [];
+        foreach ($detalles as $dTmp) {
+            $aid = $dTmp['almacen_id'] !== null
+                ? (int) $dTmp['almacen_id']
+                : ($row['almacen_destino_id'] !== null ? (int) $row['almacen_destino_id'] : 0);
+            if ($aid > 0) {
+                $almacenIdsSet[$aid] = true;
+            }
+        }
+        $almacenesCount = count($almacenIdsSet) > 0
+            ? count($almacenIdsSet)
+            : ($row['almacen_destino_id'] !== null ? 1 : 0);
+
+        $headerAlmId = $row['almacen_destino_id'] !== null ? (int) $row['almacen_destino_id'] : null;
+        $headerAlmCod = (string) ($row['almacen_codigo'] ?? '');
+        $headerAlmNom = (string) ($row['almacen_nombre'] ?? '');
 
         return [
             'ok'      => true,
             'message' => 'Detalle de compra obtenido.',
             'data'    => [
                 'compra' => [
-                    'id'                  => (int) $row['id'],
-                    'codigo_compra'       => (string) $row['codigo_compra'],
-                    'tercero_id'          => (int) $row['tercero_id'],
-                    'proveedor_nombre'    => (string) $row['proveedor_nombre'],
-                    'proveedor_documento' => trim((string) ($row['proveedor_tipo_doc'] ?? '') . ' ' . (string) ($row['proveedor_documento'] ?? '')),
-                    'proveedor_direccion' => (string) ($row['proveedor_direccion'] ?? ''),
-                    'almacen_destino_id'  => $row['almacen_destino_id'] !== null ? (int) $row['almacen_destino_id'] : null,
-                    'almacen_codigo'      => (string) ($row['almacen_codigo'] ?? ''),
-                    'almacen_nombre'      => (string) ($row['almacen_nombre'] ?? ''),
-                    'sucursal_nombre'     => (string) ($row['sucursal_nombre'] ?? ''),
-                    'tipo_comprobante'    => (string) ($row['tipo_comprobante'] ?? ''),
-                    'tipo_etiqueta'       => ($row['tipo_comprobante'] ?? null) !== null ? (self::TIPO_COMPROBANTE_META[(string) $row['tipo_comprobante']] ?? (string) $row['tipo_comprobante']) : 'Pendiente comprobante',
-                    'serie_comprobante'   => (string) ($row['serie_comprobante'] ?? ''),
-                    'numero_comprobante'  => (string) ($row['numero_comprobante'] ?? ''),
-                    'nro_guia_referencia' => (string) ($row['nro_guia_referencia'] ?? ''),
-                    'estado_documental'   => (string) ($row['estado_documental'] ?? 'COMPLETO'),
-                    'fecha_emision'       => (string) $row['fecha_emision'],
-                    'fecha_vencimiento'   => $row['fecha_vencimiento'] !== null ? (string) $row['fecha_vencimiento'] : '',
-                    'condicion_pago'      => (string) $row['condicion_pago'],
-                    'estado_pago'         => (string) ($row['estado_pago'] ?? 'PENDIENTE'),
-                    'monto_pagado'        => (float) ($row['monto_pagado'] ?? 0),
-                    'modo_igv'            => (string) $row['modo_igv'],
-                    'modo_igv_etiqueta'   => self::MODO_IGV_META[(string) $row['modo_igv']] ?? (string) $row['modo_igv'],
-                    'subtotal_neto'       => (float) $row['subtotal_neto'],
-                    'igv_monto'           => (float) $row['igv_monto'],
-                    'total'               => (float) $row['total'],
-                    'kardex_documento_id' => $row['kardex_documento_id'] !== null ? (int) $row['kardex_documento_id'] : null,
-                    'kardex_codigo'       => (string) ($row['kardex_codigo'] ?? ''),
-                    'observaciones'       => (string) ($row['observaciones'] ?? ''),
-                    'origen'              => (string) $row['origen'],
-                    'estado'              => (string) $row['estado'],
-                    'actor_nombre'        => trim((string) ($row['actor_nombre'] ?? $row['actor_usuario'] ?? '')),
-                    'confirmado_usuario'  => (string) ($row['confirmado_usuario'] ?? ''),
-                    'confirmado_at'       => $row['confirmado_at'] !== null ? (string) $row['confirmado_at'] : null,
-                    'anulado_usuario'     => (string) ($row['anulado_usuario'] ?? ''),
-                    'anulado_at'          => $row['anulado_at'] !== null ? (string) $row['anulado_at'] : null,
-                    'motivo_anulacion'    => (string) ($row['motivo_anulacion'] ?? ''),
+                    'id'                   => (int) $row['id'],
+                    'codigo_compra'        => (string) $row['codigo_compra'],
+                    'tercero_id'           => (int) $row['tercero_id'],
+                    'proveedor_nombre'     => (string) $row['proveedor_nombre'],
+                    'proveedor_documento'  => trim((string) ($row['proveedor_tipo_doc'] ?? '') . ' ' . (string) ($row['proveedor_documento'] ?? '')),
+                    'proveedor_direccion'  => (string) ($row['proveedor_direccion'] ?? ''),
+                    'almacen_destino_id'   => $headerAlmId,
+                    'almacen_codigo'       => $headerAlmCod,
+                    'almacen_nombre'       => $headerAlmNom,
+                    'almacenes_count'      => $almacenesCount,
+                    'sucursal_nombre'      => (string) ($row['sucursal_nombre'] ?? ''),
+                    'tipo_comprobante'     => (string) ($row['tipo_comprobante'] ?? ''),
+                    'tipo_etiqueta'        => ($row['tipo_comprobante'] ?? null) !== null ? (self::TIPO_COMPROBANTE_META[(string) $row['tipo_comprobante']] ?? (string) $row['tipo_comprobante']) : 'Pendiente comprobante',
+                    'serie_comprobante'    => (string) ($row['serie_comprobante'] ?? ''),
+                    'numero_comprobante'   => (string) ($row['numero_comprobante'] ?? ''),
+                    'nro_guia_referencia'  => (string) ($row['nro_guia_referencia'] ?? ''),
+                    'estado_documental'    => (string) ($row['estado_documental'] ?? 'COMPLETO'),
+                    'fecha_emision'        => (string) $row['fecha_emision'],
+                    'fecha_recepcion'      => !empty($row['fecha_recepcion']) ? (string) $row['fecha_recepcion'] : null,
+                    'fecha_vencimiento'    => $row['fecha_vencimiento'] !== null ? (string) $row['fecha_vencimiento'] : '',
+                    'condicion_pago'       => (string) $row['condicion_pago'],
+                    'estado_pago'          => (string) ($row['estado_pago'] ?? 'PENDIENTE'),
+                    'monto_pagado'         => (float) ($row['monto_pagado'] ?? 0),
+                    'moneda'               => (string) ($row['moneda'] ?? 'PEN'),
+                    'tipo_cambio_snapshot' => (float) ($row['tipo_cambio_snapshot'] ?? 1.0),
+                    'modo_igv'             => (string) $row['modo_igv'],
+                    'modo_igv_etiqueta'    => self::MODO_IGV_META[(string) $row['modo_igv']] ?? (string) $row['modo_igv'],
+                    'subtotal_neto'        => (float) $row['subtotal_neto'],
+                    'igv_monto'            => (float) $row['igv_monto'],
+                    'total'                => (float) $row['total'],
+                    'total_pen'            => (float) ($row['total_pen'] ?? $row['total']),
+                    'kardex_documento_id'  => $row['kardex_documento_id'] !== null ? (int) $row['kardex_documento_id'] : null,
+                    'kardex_codigo'        => (string) ($row['kardex_codigo'] ?? ''),
+                    'kardex_codigos'       => $kardexCodigosTxt,
+                    'observaciones'        => (string) ($row['observaciones'] ?? ''),
+                    'origen'               => (string) $row['origen'],
+                    'estado'               => (string) $row['estado'],
+                    'actor_nombre'         => trim((string) ($row['actor_nombre'] ?? $row['actor_usuario'] ?? '')),
+                    'confirmado_usuario'   => (string) ($row['confirmado_usuario'] ?? ''),
+                    'confirmado_at'        => $row['confirmado_at'] !== null ? (string) $row['confirmado_at'] : null,
+                    'anulado_usuario'      => (string) ($row['anulado_usuario'] ?? ''),
+                    'anulado_at'           => $row['anulado_at'] !== null ? (string) $row['anulado_at'] : null,
+                    'motivo_anulacion'     => (string) ($row['motivo_anulacion'] ?? ''),
                 ],
                 'detalles' => array_map(static fn (array $d): array => [
                     'id'                        => (int) $d['id'],
+                    'almacen_id'                => $d['almacen_id'] !== null ? (int) $d['almacen_id'] : $headerAlmId,
+                    'almacen_codigo'            => $d['almacen_id'] !== null ? (string) ($d['almacen_codigo'] ?? '') : $headerAlmCod,
+                    'almacen_nombre'            => $d['almacen_id'] !== null ? (string) ($d['almacen_nombre'] ?? '') : $headerAlmNom,
                     'item_id'                   => (int) $d['item_id'],
                     'sku'                       => (string) $d['sku'],
                     'item_nombre'               => (string) $d['item_nombre'],
@@ -301,7 +345,17 @@ class CompraService
             ];
         }
 
+        $moneda = strtoupper(trim((string) ($data['moneda'] ?? 'PEN')));
+        if (!in_array($moneda, ['PEN', 'USD'], true)) {
+            $moneda = 'PEN';
+        }
+        $tcSnapshot = $moneda === 'USD'
+            ? max(0.0001, (float) ($data['tipo_cambio_snapshot'] ?? 1.0))
+            : 1.0;
+
         $igvPct = (string) $data['modo_igv'] === 'EXONERADO' ? '0.00' : '18.00';
+        $totalPen = round($preparado['total'] * $tcSnapshot, 2);
+        $hasCompFields = !empty($data['has_comprobante_fields']);
         $estadoDoc = $this->resolverEstadoDocumental(
             $data['tipo_comprobante'] ?? null,
             $data['serie_comprobante'] ?? null,
@@ -322,16 +376,26 @@ class CompraService
                     throw new DomainException('Solo se pueden editar compras en estado BORRADOR.');
                 }
 
+                // Preservar comprobante completado previamente si el modal de borrador no envió esos campos
+                $tipoCompSave = $hasCompFields ? ($data['tipo_comprobante'] ?? null) : ($actual['tipo_comprobante'] ?? null);
+                $serieSave = $hasCompFields ? ($data['serie_comprobante'] ?? null) : ($actual['serie_comprobante'] ?? null);
+                $numSave = $hasCompFields ? ($data['numero_comprobante'] ?? null) : ($actual['numero_comprobante'] ?? null);
+                $estadoDocSave = $this->resolverEstadoDocumental($tipoCompSave, $serieSave, $numSave);
+
                 $this->repository->actualizarBorrador($id, $empresaId, array_merge($data, [
-                    'sucursal_id'       => $sucursalId,
-                    'estado_documental' => $estadoDoc,
-                    'estado_pago'       => $estadoPago,
-                    'monto_pagado'      => $montoPagado,
-                    'igv_porcentaje'    => $igvPct,
-                    'subtotal_neto'     => number_format($preparado['subtotal_neto'], 2, '.', ''),
-                    'igv_monto'         => number_format($preparado['igv_monto'], 2, '.', ''),
-                    'total'             => number_format($preparado['total'], 2, '.', ''),
-                    'updated_by'        => $usuarioId,
+                    'sucursal_id'          => $sucursalId,
+                    'tipo_comprobante'     => $tipoCompSave,
+                    'serie_comprobante'    => $serieSave,
+                    'numero_comprobante'   => $numSave,
+                    'estado_documental'    => $estadoDocSave,
+                    'moneda'               => $moneda,
+                    'tipo_cambio_snapshot' => number_format($tcSnapshot, 4, '.', ''),
+                    'igv_porcentaje'       => $igvPct,
+                    'subtotal_neto'        => number_format($preparado['subtotal_neto'], 2, '.', ''),
+                    'igv_monto'            => number_format($preparado['igv_monto'], 2, '.', ''),
+                    'total'                => number_format($preparado['total'], 2, '.', ''),
+                    'total_pen'            => number_format($totalPen, 2, '.', ''),
+                    'updated_by'           => $usuarioId,
                 ]));
                 $this->repository->reemplazarDetalles($id, $empresaId, $preparado['lineas']);
                 $codigoCompra = (string) $actual['codigo_compra'];
@@ -339,18 +403,21 @@ class CompraService
                 $anio = substr((string) $data['fecha_emision'], 0, 4);
                 $codigoCompra = $this->repository->generarSiguienteCodigo($empresaId, $anio);
                 $id = $this->repository->crear(array_merge($data, [
-                    'empresa_id'        => $empresaId,
-                    'sucursal_id'       => $sucursalId,
-                    'codigo_compra'     => $codigoCompra,
-                    'estado_documental' => $estadoDoc,
-                    'estado_pago'       => $estadoPago,
-                    'monto_pagado'      => $montoPagado,
-                    'igv_porcentaje'    => $igvPct,
-                    'subtotal_neto'     => number_format($preparado['subtotal_neto'], 2, '.', ''),
-                    'igv_monto'         => number_format($preparado['igv_monto'], 2, '.', ''),
-                    'total'             => number_format($preparado['total'], 2, '.', ''),
-                    'origen'            => $data['origen'] ?? 'MANUAL',
-                    'created_by'        => $usuarioId,
+                    'empresa_id'           => $empresaId,
+                    'sucursal_id'          => $sucursalId,
+                    'codigo_compra'        => $codigoCompra,
+                    'estado_documental'    => $estadoDoc,
+                    'estado_pago'          => $estadoPago,
+                    'monto_pagado'         => $montoPagado,
+                    'moneda'               => $moneda,
+                    'tipo_cambio_snapshot' => number_format($tcSnapshot, 4, '.', ''),
+                    'igv_porcentaje'       => $igvPct,
+                    'subtotal_neto'        => number_format($preparado['subtotal_neto'], 2, '.', ''),
+                    'igv_monto'            => number_format($preparado['igv_monto'], 2, '.', ''),
+                    'total'                => number_format($preparado['total'], 2, '.', ''),
+                    'total_pen'            => number_format($totalPen, 2, '.', ''),
+                    'origen'               => $data['origen'] ?? 'MANUAL',
+                    'created_by'           => $usuarioId,
                 ]));
                 $this->repository->reemplazarDetalles($id, $empresaId, $preparado['lineas']);
             }
@@ -397,12 +464,13 @@ class CompraService
     }
 
     /**
-     * Confirma una compra en BORRADOR y genera automáticamente la ENTRADA en Kardex
-     * (solo para líneas con `controla_stock = 1`), pasando el costo unitario neto (sin IGV).
+     * Devuelve el contexto para abrir el modal de Confirmar Compra (almacenes activos autorizados,
+     * líneas con lote/vencimiento y cuentas de tesorería para pago inmediato opcional).
+     * Regla 6.3.5: en ingresos se muestran todos los almacenes activos autorizados sin filtrar por stock.
      *
      * @return array{ok: bool, message: string, data: array<string, mixed>}
      */
-    public function confirmar(int $empresaId, int $usuarioId, int $compraId): array
+    public function obtenerContextoConfirmacion(int $empresaId, int $usuarioId, int $compraId): array
     {
         $compra = $this->repository->buscarPorId($compraId, $empresaId);
         if ($compra === null) {
@@ -417,71 +485,274 @@ class CompraService
             return ['ok' => false, 'message' => 'La compra no tiene líneas de detalle para confirmar.', 'data' => []];
         }
 
-        $lineasKardex = [];
-        foreach ($detalles as $d) {
-            if (!(bool) $d['controla_stock']) {
-                continue;
-            }
-            $lineasKardex[] = [
-                'item_id'           => (int) $d['item_id'],
-                'unidad_id'         => (int) $d['unidad_id'],
-                'item_unidad_id'    => $d['item_unidad_id'] !== null ? (int) $d['item_unidad_id'] : null,
-                'cantidad'          => (float) $d['cantidad'],
-                // Kardex recibe siempre el costo neto (sin IGV) por unidad base
-                'costo_unitario'    => (float) $d['costo_unitario_base'],
-                'lote_codigo'       => $d['lote_codigo'] !== null && $d['lote_codigo'] !== '' ? (string) $d['lote_codigo'] : null,
-                'fecha_vencimiento' => $d['fecha_vencimiento'] !== null && $d['fecha_vencimiento'] !== '' ? (string) $d['fecha_vencimiento'] : null,
-            ];
+        $permitidos = $this->obtenerAlmacenesPermitidos($usuarioId, $empresaId);
+        $fechaEmision = (string) $compra['fecha_emision'];
+        $hoy = date('Y-m-d');
+        $fechaRecepcionSugerida = $hoy >= $fechaEmision ? $hoy : $fechaEmision;
+
+        $monedaCompra = strtoupper(trim((string) ($compra['moneda'] ?? 'PEN')));
+        if (!in_array($monedaCompra, ['PEN', 'USD'], true)) {
+            $monedaCompra = 'PEN';
+        }
+        $cuentasActivas = (new CuentaRepository($this->pdo))->listarActivas($empresaId, $monedaCompra);
+
+        $lineas = array_map(static fn (array $d): array => [
+            'detalle_id'          => (int) $d['id'],
+            'item_id'             => (int) $d['item_id'],
+            'sku'                 => (string) $d['sku'],
+            'item_nombre'         => (string) $d['item_nombre'],
+            'unidad_abrev'        => (string) $d['unidad_abrev'],
+            'unidad_base_abrev'   => (string) $d['unidad_base_abrev'],
+            'factor_conversion'   => max(0.0001, (float) $d['factor_conversion']),
+            'cantidad'            => (float) $d['cantidad'],
+            'cantidad_base'       => (float) $d['cantidad_base'],
+            'costo_unitario_base' => (float) $d['costo_unitario_base'],
+            'controla_stock'      => (bool) $d['controla_stock'],
+            'controla_lote'       => (bool) $d['controla_lote'],
+            'lote_codigo'         => (string) ($d['lote_codigo'] ?? ''),
+            'fecha_vencimiento'   => (string) ($d['fecha_vencimiento'] ?? ''),
+            'almacen_sugerido_id' => $d['almacen_id'] !== null
+                ? (int) $d['almacen_id']
+                : ($compra['almacen_destino_id'] !== null ? (int) $compra['almacen_destino_id'] : (count($permitidos) === 1 ? (int) $permitidos[0]['id'] : null)),
+        ], $detalles);
+
+        return [
+            'ok'      => true,
+            'message' => 'Contexto de confirmación obtenido.',
+            'data'    => [
+                'compra' => [
+                    'id'                       => (int) $compra['id'],
+                    'codigo_compra'            => (string) $compra['codigo_compra'],
+                    'estado'                   => (string) $compra['estado'],
+                    'condicion_pago'           => strtoupper((string) ($compra['condicion_pago'] ?? 'CONTADO')),
+                    'fecha_emision'            => $fechaEmision,
+                    'fecha_recepcion_sugerida' => $fechaRecepcionSugerida,
+                    'almacen_destino_id'       => $compra['almacen_destino_id'] !== null ? (int) $compra['almacen_destino_id'] : null,
+                    'proveedor_nombre'         => (string) ($compra['proveedor_nombre'] ?? ''),
+                    'moneda'                   => $monedaCompra,
+                    'total'                    => (float) $compra['total'],
+                ],
+                'almacenes' => array_map(static fn (array $a): array => [
+                    'id'     => (int) $a['id'],
+                    'codigo' => (string) ($a['codigo'] ?? ''),
+                    'nombre' => (string) ($a['nombre'] ?? ''),
+                ], $permitidos),
+                'cuentas_tesoreria' => array_map(static fn (array $c): array => [
+                    'id'                      => (int) $c['id'],
+                    'codigo'                  => (string) ($c['codigo'] ?? ''),
+                    'nombre'                  => (string) ($c['nombre'] ?? ''),
+                    'tipo'                    => (string) ($c['tipo'] ?? ''),
+                    'moneda'                  => (string) ($c['moneda'] ?? $monedaCompra),
+                    'saldo_actual'            => (float) ($c['saldo_actual'] ?? 0),
+                    'es_principal'            => (int) ($c['es_principal'] ?? 0),
+                    'metodos_pago_permitidos' => is_array($c['metodos_pago_permitidos'] ?? null)
+                        ? array_values($c['metodos_pago_permitidos'])
+                        : CuentaService::resolverMetodosPermitidos((string) ($c['tipo'] ?? 'CAJA_EFECTIVO')),
+                ], $cuentasActivas),
+                'lineas' => $lineas,
+            ],
+        ];
+    }
+
+    /**
+     * Confirma una compra en BORRADOR y genera automáticamente la ENTRADA en Kardex
+     * (uno por almacén destino) dentro de una única transacción ACID con bloqueo pesimista.
+     *
+     * @param array<int, int|array<string, mixed>> $lineasAlmacen
+     * @param array{registrar_pago?: bool, cuenta_id?: ?int, metodo_pago?: string, numero_operacion?: ?string} $pagoInmediato
+     * @return array{ok: bool, message: string, data: array<string, mixed>}
+     */
+    public function confirmar(
+        int $empresaId,
+        int $usuarioId,
+        int $compraId,
+        ?int $almacenDestinoId = null,
+        ?string $fechaRecepcion = null,
+        array $lineasAlmacen = [],
+        array $pagoInmediato = []
+    ): array {
+        $compra = $this->repository->buscarPorId($compraId, $empresaId);
+        if ($compra === null) {
+            return ['ok' => false, 'message' => 'La compra solicitada no existe.', 'data' => []];
+        }
+        if ((string) $compra['estado'] !== 'BORRADOR') {
+            return ['ok' => false, 'message' => 'Solo se pueden confirmar compras en estado BORRADOR.', 'data' => []];
         }
 
-        if (!empty($lineasKardex) && $compra['almacen_destino_id'] === null) {
+        $fechaEmision = (string) $compra['fecha_emision'];
+        $fechaRecEfectiva = $fechaRecepcion !== null && trim($fechaRecepcion) !== ''
+            ? trim($fechaRecepcion)
+            : max(date('Y-m-d'), $fechaEmision);
+
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $fechaRecEfectiva)) {
+            return ['ok' => false, 'message' => 'La fecha de recepción no tiene un formato válido (YYYY-MM-DD).', 'data' => []];
+        }
+        if ($fechaRecEfectiva < $fechaEmision) {
             return [
                 'ok'      => false,
-                'message' => 'Debes asignar un almacén destino antes de confirmar una compra con ítems inventariables.',
+                'message' => sprintf(
+                    'La fecha de recepción (%s) no puede ser anterior a la fecha de emisión (%s).',
+                    date('d/m/Y', strtotime($fechaRecEfectiva)),
+                    date('d/m/Y', strtotime($fechaEmision))
+                ),
                 'data'    => [],
             ];
         }
 
-        $kardexDocId = null;
-        $kardexCodigo = '';
+        $detalles = $this->repository->listarDetalles($compraId, $empresaId);
+        if (empty($detalles)) {
+            return ['ok' => false, 'message' => 'La compra no tiene líneas de detalle para confirmar.', 'data' => []];
+        }
 
-        // Si existen ítems inventariables, KardexService gestiona la transacción ACID completa
-        // y al finalizar marcamos la compra como CONFIRMADO enlazada al documento Kardex generado.
-        if (!empty($lineasKardex)) {
-            $serieNum = trim(implode('-', array_filter([
-                (string) ($compra['serie_comprobante'] ?? ''),
-                (string) ($compra['numero_comprobante'] ?? ''),
-            ])));
-            $docRef = $serieNum !== '' ? $serieNum : (string) $compra['codigo_compra'];
-            $fechaMov = (string) $compra['fecha_emision'] . ' ' . date('H:i:s');
+        $permitidos = $this->obtenerAlmacenesPermitidos($usuarioId, $empresaId);
+        $almMap = [];
+        foreach ($permitidos as $a) {
+            $almMap[(int) $a['id']] = $a;
+        }
 
-            $resKx = $this->kardexService->registrarMovimiento($empresaId, $usuarioId, [
-                'tipo_operacion'       => 'ENTRADA',
-                'subtipo'              => 'COMPRA',
-                'fecha_movimiento'     => $fechaMov,
-                'almacen_origen_id'    => null,
-                'almacen_destino_id'   => (int) $compra['almacen_destino_id'],
-                'tercero_id'           => (int) $compra['tercero_id'],
-                'documento_referencia' => $docRef,
-                'referencia_tipo'      => 'COMPRA',
-                'referencia_id'        => $compraId,
-                'motivo'               => sprintf('Ingreso por Compra %s (%s)', (string) $compra['codigo_compra'], (string) $compra['proveedor_nombre']),
-                'observaciones'        => $compra['observaciones'],
-                'origen'               => (string) ($compra['origen'] ?? 'MANUAL'),
-                'lineas'               => $lineasKardex,
-            ]);
+        if ($almacenDestinoId !== null && $almacenDestinoId > 0 && !isset($almMap[$almacenDestinoId])) {
+            return [
+                'ok'      => false,
+                'message' => 'No tienes autorización operativa sobre el almacén destino seleccionado.',
+                'data'    => [],
+            ];
+        }
 
-            if (!$resKx['ok']) {
+        $almHeaderFallback = ($almacenDestinoId !== null && $almacenDestinoId > 0)
+            ? $almacenDestinoId
+            : ($compra['almacen_destino_id'] !== null ? (int) $compra['almacen_destino_id'] : null);
+
+        $asignacionesPorDetalle = [];
+        foreach ($lineasAlmacen as $k => $v) {
+            if (is_array($v)) {
+                $dId = (int) ($v['detalle_id'] ?? 0);
+                $aId = (int) ($v['almacen_id'] ?? 0);
+                $cRaw = $v['cantidad'] ?? null;
+                $cVal = ($cRaw !== null && $cRaw !== '' && is_numeric($cRaw)) ? round((float) $cRaw, 4) : null;
+            } else {
+                $dId = (int) $k;
+                $aId = (int) $v;
+                $cVal = null;
+            }
+            if ($dId > 0 && $aId > 0) {
+                $asignacionesPorDetalle[$dId][] = ['almacen_id' => $aId, 'cantidad' => $cVal];
+            }
+        }
+
+        $gruposKardex = [];
+        $almacenPorDetalle = [];
+        $almacenesUsados = [];
+
+        foreach ($detalles as $d) {
+            $detalleId = (int) $d['id'];
+            $cantTotal = round((float) $d['cantidad'], 4);
+            $controlaStock = (bool) $d['controla_stock'];
+
+            if (!$controlaStock) {
+                $almacenPorDetalle[$detalleId] = null;
+                continue;
+            }
+
+            $asigs = $asignacionesPorDetalle[$detalleId] ?? [];
+            if (empty($asigs)) {
+                if ($almHeaderFallback === null || $almHeaderFallback <= 0) {
+                    return [
+                        'ok'      => false,
+                        'message' => sprintf('Selecciona un almacén destino para el ítem %s.', (string) $d['item_nombre']),
+                        'data'    => ['requiere_almacen' => true],
+                    ];
+                }
+                $asigs = [['almacen_id' => $almHeaderFallback, 'cantidad' => $cantTotal]];
+            }
+
+            $vistosAlm = [];
+            $sumaAsignada = 0.0;
+            $splitsNormalizados = [];
+            foreach ($asigs as $asig) {
+                $almLineaId = (int) $asig['almacen_id'];
+                if (!isset($almMap[$almLineaId])) {
+                    return [
+                        'ok'      => false,
+                        'message' => sprintf('No tienes autorización operativa sobre el almacén seleccionado para %s.', (string) $d['item_nombre']),
+                        'data'    => [],
+                    ];
+                }
+                if (isset($vistosAlm[$almLineaId])) {
+                    return [
+                        'ok'      => false,
+                        'message' => sprintf('No puedes seleccionar el mismo almacén dos veces para el ítem %s.', (string) $d['item_nombre']),
+                        'data'    => [],
+                    ];
+                }
+                $vistosAlm[$almLineaId] = true;
+
+                $cantAsig = $asig['cantidad'] !== null
+                    ? round((float) $asig['cantidad'], 4)
+                    : (count($asigs) === 1 ? $cantTotal : 0.0);
+
+                if ($cantAsig <= 0) {
+                    return [
+                        'ok'      => false,
+                        'message' => sprintf('La cantidad asignada en cada almacén para %s debe ser mayor a 0.', (string) $d['item_nombre']),
+                        'data'    => [],
+                    ];
+                }
+
+                $sumaAsignada = round($sumaAsignada + $cantAsig, 4);
+                $splitsNormalizados[] = [
+                    'almacen_id' => $almLineaId,
+                    'cantidad'   => $cantAsig,
+                ];
+            }
+
+            if (abs($sumaAsignada - $cantTotal) > 0.0001) {
                 return [
                     'ok'      => false,
-                    'message' => $resKx['message'] ?? 'No se pudo generar el ingreso en Kardex.',
+                    'message' => sprintf(
+                        'La suma asignada (%s) para %s no coincide con la cantidad de la compra (%s).',
+                        rtrim(rtrim(number_format($sumaAsignada, 4, '.', ''), '0'), '.'),
+                        (string) $d['item_nombre'],
+                        rtrim(rtrim(number_format($cantTotal, 4, '.', ''), '0'), '.')
+                    ),
                     'data'    => [],
                 ];
             }
 
-            $kardexDocId = (int) $resKx['data']['id'];
-            $kardexCodigo = (string) $resKx['data']['codigo_documento'];
+            $almacenPorDetalle[$detalleId] = $splitsNormalizados[0]['almacen_id'];
+            foreach ($splitsNormalizados as $sp) {
+                $almLineaId = $sp['almacen_id'];
+                $almacenesUsados[$almLineaId] = true;
+                $gruposKardex[$almLineaId][] = [
+                    'item_id'           => (int) $d['item_id'],
+                    'unidad_id'         => (int) $d['unidad_id'],
+                    'item_unidad_id'    => $d['item_unidad_id'] !== null ? (int) $d['item_unidad_id'] : null,
+                    'cantidad'          => $sp['cantidad'],
+                    // Kardex recibe siempre el costo neto (sin IGV) por unidad base
+                    'costo_unitario'    => (float) $d['costo_unitario_base'],
+                    'lote_codigo'       => $d['lote_codigo'] !== null && $d['lote_codigo'] !== '' ? (string) $d['lote_codigo'] : null,
+                    'fecha_vencimiento' => $d['fecha_vencimiento'] !== null && $d['fecha_vencimiento'] !== '' ? (string) $d['fecha_vencimiento'] : null,
+                ];
+            }
         }
+
+        $almacenesIdsUsados = array_keys($almacenesUsados);
+        $almPrincipalId = !empty($almacenesIdsUsados) ? (int) $almacenesIdsUsados[0] : $almHeaderFallback;
+
+        $esContado = strtoupper((string) ($compra['condicion_pago'] ?? 'CONTADO')) === 'CONTADO';
+        $pagarAhora = $esContado && !empty($pagoInmediato['registrar_pago']);
+        $cuentaPagoId = isset($pagoInmediato['cuenta_id']) ? (int) $pagoInmediato['cuenta_id'] : 0;
+        if ($pagarAhora && $cuentaPagoId <= 0) {
+            return [
+                'ok'      => false,
+                'message' => 'Selecciona una cuenta origen activa para registrar el pago inmediato.',
+                'data'    => [],
+            ];
+        }
+
+        $kardexDocIdPrincipal = null;
+        $kardexCodigos = [];
+        $kardexDocsCreados = [];
+        $pagoRegistrado = null;
 
         $this->pdo->beginTransaction();
         try {
@@ -489,7 +760,94 @@ class CompraService
             if ($locked === null || (string) $locked['estado'] !== 'BORRADOR') {
                 throw new DomainException('La compra ya fue procesada por otro usuario.');
             }
-            $this->repository->marcarConfirmada($compraId, $empresaId, $kardexDocId, $usuarioId);
+
+            foreach ($almacenPorDetalle as $detId => $almIdDet) {
+                $this->repository->actualizarAlmacenDetalle($detId, $compraId, $empresaId, $almIdDet);
+            }
+
+            if ($almPrincipalId !== null && (int) ($locked['almacen_destino_id'] ?? 0) !== $almPrincipalId) {
+                $stmtUpdAlm = $this->pdo->prepare(
+                    'UPDATE compras SET almacen_destino_id = :almacen_id, updated_by = :updated_by WHERE id = :id AND empresa_id = :empresa_id'
+                );
+                $stmtUpdAlm->execute([
+                    'almacen_id' => $almPrincipalId,
+                    'updated_by' => $usuarioId,
+                    'id'         => $compraId,
+                    'empresa_id' => $empresaId,
+                ]);
+            }
+
+            if (!empty($gruposKardex)) {
+                $serieNum = trim(implode('-', array_filter([
+                    (string) ($compra['serie_comprobante'] ?? ''),
+                    (string) ($compra['numero_comprobante'] ?? ''),
+                ])));
+                $docRef = $serieNum !== '' ? $serieNum : (string) $compra['codigo_compra'];
+                $fechaMov = $fechaRecEfectiva . ' ' . date('H:i:s');
+
+                foreach ($gruposKardex as $almId => $lineasGrupo) {
+                    $almNombre = (string) ($almMap[$almId]['nombre'] ?? '');
+                    $resKx = $this->kardexService->registrarMovimiento($empresaId, $usuarioId, [
+                        'tipo_operacion'       => 'ENTRADA',
+                        'subtipo'              => 'COMPRA',
+                        'fecha_movimiento'     => $fechaMov,
+                        'almacen_origen_id'    => null,
+                        'almacen_destino_id'   => (int) $almId,
+                        'tercero_id'           => (int) $compra['tercero_id'],
+                        'documento_referencia' => $docRef,
+                        'referencia_tipo'      => 'COMPRA',
+                        'referencia_id'        => $compraId,
+                        'motivo'               => sprintf('Ingreso por Compra %s (%s)%s', (string) $compra['codigo_compra'], (string) $compra['proveedor_nombre'], count($gruposKardex) > 1 && $almNombre !== '' ? ' — ' . $almNombre : ''),
+                        'observaciones'        => $compra['observaciones'],
+                        'origen'               => (string) ($compra['origen'] ?? 'MANUAL'),
+                        'lineas'               => $lineasGrupo,
+                    ]);
+
+                    if (!$resKx['ok']) {
+                        throw new DomainException($resKx['message'] ?? 'No se pudo generar el ingreso en Kardex.');
+                    }
+
+                    $docIdKx = (int) $resKx['data']['id'];
+                    $codKx = (string) $resKx['data']['codigo_documento'];
+                    $kardexDocsCreados[] = [
+                        'id'               => $docIdKx,
+                        'codigo_documento' => $codKx,
+                        'almacen_id'       => (int) $almId,
+                    ];
+                    $kardexCodigos[] = $codKx;
+                    if ($kardexDocIdPrincipal === null) {
+                        $kardexDocIdPrincipal = $docIdKx;
+                    }
+                }
+            }
+
+            $this->repository->marcarConfirmada($compraId, $empresaId, $kardexDocIdPrincipal, $usuarioId, $fechaRecEfectiva);
+
+            if ($pagarAhora) {
+                $sucursalCompraId = $almPrincipalId !== null && isset($almMap[$almPrincipalId]['sucursal_id'])
+                    ? (int) $almMap[$almPrincipalId]['sucursal_id']
+                    : (int) ($compra['sucursal_id'] ?? 1);
+                $monedaCompra = strtoupper(trim((string) ($compra['moneda'] ?? 'PEN')));
+                if (!in_array($monedaCompra, ['PEN', 'USD'], true)) {
+                    $monedaCompra = 'PEN';
+                }
+
+                $tesoreriaService = new TesoreriaService($this->pdo, $this->auditLogger);
+                $pagoRegistrado = $tesoreriaService->registrarPagoRapidoDesdeDocumento(
+                    $empresaId,
+                    $sucursalCompraId,
+                    $usuarioId,
+                    'COMPRA',
+                    $compraId,
+                    $monedaCompra,
+                    (float) $compra['total'],
+                    (int) $compra['tercero_id'],
+                    (string) $compra['codigo_compra'],
+                    $cuentaPagoId,
+                    (string) ($pagoInmediato['metodo_pago'] ?? 'EFECTIVO'),
+                    $pagoInmediato['numero_operacion'] ?? null
+                );
+            }
 
             $this->pdo->commit();
         } catch (DomainException $e) {
@@ -504,6 +862,7 @@ class CompraService
             throw $e;
         }
 
+        $kardexCodigoTxt = implode(', ', $kardexCodigos);
         $this->auditLogger->registrar(
             'CONFIRMAR_COMPRA',
             'compras',
@@ -512,30 +871,72 @@ class CompraService
             [
                 'estado'              => 'CONFIRMADO',
                 'codigo_compra'       => $compra['codigo_compra'],
-                'kardex_documento_id' => $kardexDocId,
-                'kardex_codigo'       => $kardexCodigo,
+                'fecha_recepcion'     => $fechaRecEfectiva,
+                'almacenes_ids'       => $almacenesIdsUsados,
+                'kardex_documento_id' => $kardexDocIdPrincipal,
+                'kardex_codigo'       => $kardexCodigoTxt,
+                'kardex_documentos'   => $kardexDocsCreados,
                 'total'               => (float) $compra['total'],
+                'estado_pago'         => $pagoRegistrado !== null ? 'PAGADO' : 'PENDIENTE',
+                'pago_movimiento'     => $pagoRegistrado['codigo_movimiento'] ?? null,
             ],
             $usuarioId,
             $empresaId
         );
 
-        $msg = $kardexCodigo !== ''
-            ? sprintf('Compra %s confirmada. Ingreso generado en Kardex: %s.', (string) $compra['codigo_compra'], $kardexCodigo)
+        if ($pagoRegistrado !== null) {
+            $this->auditLogger->registrar(
+                'PAGAR_COMPRA_TESORERIA',
+                'tesoreria_movimientos',
+                (int) $pagoRegistrado['id'],
+                null,
+                [
+                    'codigo_movimiento' => $pagoRegistrado['codigo_movimiento'],
+                    'cuenta_id'         => $pagoRegistrado['cuenta_id'],
+                    'metodo_pago'       => $pagoRegistrado['metodo_pago'],
+                    'moneda'            => $pagoRegistrado['moneda'],
+                    'monto'             => $pagoRegistrado['monto'],
+                    'documentos'        => 1,
+                    'codigo_compra'     => (string) $compra['codigo_compra'],
+                ],
+                $usuarioId,
+                $empresaId
+            );
+        }
+
+        $msg = $kardexCodigoTxt !== ''
+            ? sprintf(
+                'Compra %s confirmada. %s: %s.',
+                (string) $compra['codigo_compra'],
+                count($kardexCodigos) > 1 ? 'Ingresos generados en Kardex' : 'Ingreso generado en Kardex',
+                $kardexCodigoTxt
+            )
             : sprintf('Compra %s (solo servicios) confirmada correctamente.', (string) $compra['codigo_compra']);
+
+        if ($pagoRegistrado !== null) {
+            $msg .= sprintf(
+                ' Pago registrado en %s (%s).',
+                (string) $pagoRegistrado['cuenta_nombre'],
+                (string) $pagoRegistrado['codigo_movimiento']
+            );
+        }
 
         return [
             'ok'      => true,
             'message' => $msg,
             'data'    => [
-                'id'            => $compraId,
-                'kardex_codigo' => $kardexCodigo,
+                'id'                => $compraId,
+                'fecha_recepcion'   => $fechaRecEfectiva,
+                'kardex_codigo'     => $kardexCodigoTxt,
+                'kardex_documentos' => $kardexDocsCreados,
+                'pago'              => $pagoRegistrado,
             ],
         ];
     }
 
     /**
-     * Anula una compra CONFIRMADA y revierte automáticamente su documento en Kardex.
+     * Anula una compra CONFIRMADA y revierte automáticamente todos sus documentos en Kardex
+     * dentro de una única transacción ACID con bloqueo pesimista.
      *
      * @return array{ok: bool, message: string, data: array<string, mixed>}
      */
@@ -561,30 +962,48 @@ class CompraService
             ];
         }
 
-        $kardexDocId = $compra['kardex_documento_id'] !== null ? (int) $compra['kardex_documento_id'] : null;
-        $contraCodigo = '';
-
-        if ($kardexDocId !== null) {
-            $resAnu = $this->kardexService->anularDocumento(
-                $empresaId,
-                $usuarioId,
-                $kardexDocId,
-                sprintf('Anulación de Compra %s: %s', (string) $compra['codigo_compra'], $motivo)
-            );
-            if (!$resAnu['ok']) {
-                return [
-                    'ok'      => false,
-                    'message' => $resAnu['message'] ?? 'No se pudo revertir el ingreso en Kardex.',
-                    'data'    => [],
-                ];
-            }
-            $contraCodigo = (string) ($resAnu['data']['contra_codigo'] ?? '');
-        }
+        $kardexDocIdHeader = $compra['kardex_documento_id'] !== null ? (int) $compra['kardex_documento_id'] : null;
+        $contraCodigos = [];
 
         $this->pdo->beginTransaction();
         try {
+            $locked = $this->repository->buscarPorId($compraId, $empresaId, true);
+            if ($locked === null || (string) $locked['estado'] !== 'CONFIRMADO') {
+                throw new DomainException('La compra ya fue anulada o modificada por otro usuario.');
+            }
+            if ((float) ($locked['monto_pagado'] ?? 0) > 0) {
+                throw new DomainException('La compra tiene pagos activos registrados en Tesorería.');
+            }
+
+            $docsKardex = $this->kardexService->listarDocumentosPorReferencia($empresaId, 'COMPRA', $compraId, 'CONFIRMADO', true);
+            $docIdsARevertir = array_map(static fn (array $kd): int => (int) $kd['id'], $docsKardex);
+            if ($kardexDocIdHeader !== null && !in_array($kardexDocIdHeader, $docIdsARevertir, true)) {
+                $docIdsARevertir[] = $kardexDocIdHeader;
+            }
+
+            foreach ($docIdsARevertir as $docIdKx) {
+                $resAnu = $this->kardexService->anularDocumento(
+                    $empresaId,
+                    $usuarioId,
+                    $docIdKx,
+                    sprintf('Anulación de Compra %s: %s', (string) $compra['codigo_compra'], $motivo)
+                );
+                if (!$resAnu['ok']) {
+                    throw new DomainException($resAnu['message'] ?? 'No se pudo revertir el ingreso en Kardex.');
+                }
+                $codContra = (string) ($resAnu['data']['contra_codigo'] ?? '');
+                if ($codContra !== '') {
+                    $contraCodigos[] = $codContra;
+                }
+            }
+
             $this->repository->marcarAnulada($compraId, $empresaId, $usuarioId, $motivo);
             $this->pdo->commit();
+        } catch (DomainException $e) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            return ['ok' => false, 'message' => $e->getMessage(), 'data' => []];
         } catch (Throwable $e) {
             if ($this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
@@ -592,12 +1011,18 @@ class CompraService
             throw $e;
         }
 
+        $contraCodigo = implode(', ', $contraCodigos);
         $this->auditLogger->registrar(
             'ANULAR_COMPRA',
             'compras',
             $compraId,
             ['estado' => 'CONFIRMADO', 'codigo_compra' => $compra['codigo_compra']],
-            ['estado' => 'ANULADO', 'motivo_anulacion' => $motivo, 'contra_kardex' => $contraCodigo],
+            [
+                'estado'           => 'ANULADO',
+                'motivo_anulacion' => $motivo,
+                'contra_kardex'    => $contraCodigo,
+                'contra_codigos'   => $contraCodigos,
+            ],
             $usuarioId,
             $empresaId
         );
@@ -606,7 +1031,7 @@ class CompraService
             ? sprintf('Compra %s anulada y revertida en Kardex (%s).', (string) $compra['codigo_compra'], $contraCodigo)
             : sprintf('Compra %s anulada correctamente.', (string) $compra['codigo_compra']);
 
-        return ['ok' => true, 'message' => $msg, 'data' => ['id' => $compraId]];
+        return ['ok' => true, 'message' => $msg, 'data' => ['id' => $compraId, 'contra_kardex' => $contraCodigo]];
     }
 
     /**
@@ -616,22 +1041,32 @@ class CompraService
      */
     public function eliminarBorrador(int $empresaId, int $usuarioId, int $compraId): array
     {
-        $compra = $this->repository->buscarPorId($compraId, $empresaId);
-        if ($compra === null) {
-            return ['ok' => false, 'message' => 'La compra no existe o ya fue eliminada.', 'data' => []];
-        }
-        if ((string) $compra['estado'] !== 'BORRADOR') {
-            return ['ok' => false, 'message' => 'Solo se pueden eliminar borradores. Una compra confirmada debe anularse.', 'data' => []];
-        }
-
-        $codOrig = (string) $compra['codigo_compra'];
-        $sufijo = '__D' . $compraId;
-        $codArch = substr($codOrig, 0, max(1, 30 - strlen($sufijo))) . $sufijo;
+        $codOrig = '';
+        $codArch = '';
+        $totalOrig = 0.0;
 
         $this->pdo->beginTransaction();
         try {
+            $compra = $this->repository->buscarPorId($compraId, $empresaId, true);
+            if ($compra === null) {
+                throw new DomainException('La compra no existe o ya fue eliminada.');
+            }
+            if ((string) $compra['estado'] !== 'BORRADOR') {
+                throw new DomainException('Solo se pueden eliminar borradores. Una compra confirmada debe anularse.');
+            }
+
+            $codOrig = (string) $compra['codigo_compra'];
+            $totalOrig = (float) $compra['total'];
+            $sufijo = '__D' . $compraId;
+            $codArch = substr($codOrig, 0, max(1, 30 - strlen($sufijo))) . $sufijo;
+
             $this->repository->eliminarBorradorLogico($compraId, $empresaId, $codArch, $usuarioId);
             $this->pdo->commit();
+        } catch (DomainException $e) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            return ['ok' => false, 'message' => $e->getMessage(), 'data' => []];
         } catch (Throwable $e) {
             if ($this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
@@ -643,7 +1078,7 @@ class CompraService
             'ELIMINAR_COMPRA',
             'compras',
             $compraId,
-            ['codigo_compra' => $codOrig, 'estado' => 'BORRADOR', 'total' => (float) $compra['total']],
+            ['codigo_compra' => $codOrig, 'estado' => 'BORRADOR', 'total' => $totalOrig],
             ['eliminado_logico' => true, 'codigo_archivado' => $codArch],
             $usuarioId,
             $empresaId

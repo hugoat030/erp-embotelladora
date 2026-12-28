@@ -52,6 +52,9 @@ class CompraRepository extends BaseRepository
                     a.codigo AS almacen_codigo,
                     a.nombre AS almacen_nombre,
                     kd.codigo_documento AS kardex_codigo,
+                    COALESCE(kx_agg.almacenes_count, IF(c.almacen_destino_id IS NOT NULL, 1, 0)) AS almacenes_count,
+                    COALESCE(kx_agg.kardex_count, IF(c.kardex_documento_id IS NOT NULL, 1, 0)) AS kardex_count,
+                    COALESCE(kx_agg.kardex_codigos, kd.codigo_documento) AS kardex_codigos,
                     COALESCE(det.lineas_count, 0) AS total_items,
                     COALESCE(adj.adjuntos_count, 0) AS adjuntos_count,
                     u.usuario AS actor_usuario,
@@ -60,6 +63,18 @@ class CompraRepository extends BaseRepository
                 INNER JOIN terceros t ON t.id = c.tercero_id
                 LEFT JOIN almacenes a ON a.id = c.almacen_destino_id
                 LEFT JOIN kardex_documentos kd ON kd.id = c.kardex_documento_id
+                LEFT JOIN (
+                    SELECT
+                        referencia_id,
+                        COUNT(DISTINCT almacen_destino_id) AS almacenes_count,
+                        COUNT(*) AS kardex_count,
+                        GROUP_CONCAT(codigo_documento ORDER BY id ASC SEPARATOR ', ') AS kardex_codigos
+                    FROM kardex_documentos
+                    WHERE empresa_id = :kx_emp
+                      AND referencia_tipo = 'COMPRA'
+                      AND tipo_operacion <> 'ANULACION'
+                    GROUP BY referencia_id
+                ) kx_agg ON kx_agg.referencia_id = c.id
                 LEFT JOIN (
                     SELECT compra_id, COUNT(*) AS lineas_count
                     FROM compra_detalles
@@ -83,6 +98,7 @@ class CompraRepository extends BaseRepository
                 LIMIT :limit OFFSET :offset";
 
         $stmt = $this->pdo->prepare($sql);
+        $stmt->bindValue(':kx_emp', $empresaId, PDO::PARAM_INT);
         $stmt->bindValue(':adj_emp', $empresaId, PDO::PARAM_INT);
         foreach ($params as $k => $v) {
             $stmt->bindValue(':' . $k, $v);
@@ -99,7 +115,7 @@ class CompraRepository extends BaseRepository
                 COUNT(*) AS total_docs,
                 SUM(CASE WHEN c.estado = 'BORRADOR' THEN 1 ELSE 0 END) AS borradores,
                 SUM(CASE WHEN c.estado = 'CONFIRMADO' AND c.fecha_emision >= :inicio_mes1 THEN 1 ELSE 0 END) AS confirmadas_mes,
-                COALESCE(SUM(CASE WHEN c.estado = 'CONFIRMADO' AND c.fecha_emision >= :inicio_mes2 THEN c.total ELSE 0 END), 0) AS monto_mes
+                COALESCE(SUM(CASE WHEN c.estado = 'CONFIRMADO' AND c.fecha_emision >= :inicio_mes2 THEN c.total_pen ELSE 0 END), 0) AS monto_mes
              FROM compras c
              WHERE c.empresa_id = :emp
                AND c.deleted_at IS NULL
@@ -156,7 +172,6 @@ class CompraRepository extends BaseRepository
                 LIMIT :limit";
 
         $stmt = $this->pdo->prepare($sql);
-        $stmt->bindValue(':adj_emp', $empresaId, PDO::PARAM_INT);
         foreach ($params as $k => $v) {
             $stmt->bindValue(':' . $k, $v);
         }
@@ -217,6 +232,8 @@ class CompraRepository extends BaseRepository
                     i.sku,
                     i.nombre AS item_nombre,
                     i.controla_lote,
+                    a.codigo AS almacen_codigo,
+                    a.nombre AS almacen_nombre,
                     u.codigo AS unidad_codigo,
                     u.nombre AS unidad_nombre,
                     u.abreviatura AS unidad_abrev,
@@ -226,6 +243,7 @@ class CompraRepository extends BaseRepository
                 INNER JOIN items i ON i.id = d.item_id
                 INNER JOIN unidades_medida u ON u.id = d.unidad_id
                 INNER JOIN unidades_medida ub ON ub.id = i.unidad_base_id
+                LEFT JOIN almacenes a ON a.id = d.almacen_id
                 LEFT JOIN item_unidades iu ON iu.id = d.item_unidad_id
                 WHERE d.compra_id = :compra_id
                   AND d.empresa_id = :empresa_id
@@ -264,43 +282,46 @@ class CompraRepository extends BaseRepository
         $sql = "INSERT INTO compras (
                     empresa_id, sucursal_id, almacen_destino_id, tercero_id, codigo_compra,
                     tipo_comprobante, serie_comprobante, numero_comprobante, nro_guia_referencia, estado_documental,
-                    fecha_emision, fecha_vencimiento, condicion_pago, estado_pago, monto_pagado, moneda,
-                    modo_igv, igv_porcentaje, subtotal_neto, igv_monto, total,
+                    fecha_emision, fecha_vencimiento, condicion_pago, estado_pago, monto_pagado, moneda, tipo_cambio_snapshot,
+                    modo_igv, igv_porcentaje, subtotal_neto, igv_monto, total, total_pen,
                     observaciones, origen, estado, created_by, updated_by
                 ) VALUES (
                     :empresa_id, :sucursal_id, :almacen_destino_id, :tercero_id, :codigo_compra,
                     :tipo_comprobante, :serie_comprobante, :numero_comprobante, :nro_guia_referencia, :estado_documental,
-                    :fecha_emision, :fecha_vencimiento, :condicion_pago, :estado_pago, :monto_pagado, 'PEN',
-                    :modo_igv, :igv_porcentaje, :subtotal_neto, :igv_monto, :total,
+                    :fecha_emision, :fecha_vencimiento, :condicion_pago, :estado_pago, :monto_pagado, :moneda, :tipo_cambio_snapshot,
+                    :modo_igv, :igv_porcentaje, :subtotal_neto, :igv_monto, :total, :total_pen,
                     :observaciones, :origen, 'BORRADOR', :created_by, :updated_by
                 )";
 
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute([
-            'empresa_id'          => $data['empresa_id'],
-            'sucursal_id'         => $data['sucursal_id'],
-            'almacen_destino_id'  => $data['almacen_destino_id'],
-            'tercero_id'          => $data['tercero_id'],
-            'codigo_compra'       => $data['codigo_compra'],
-            'tipo_comprobante'    => $data['tipo_comprobante'],
-            'serie_comprobante'   => $data['serie_comprobante'],
-            'numero_comprobante'  => $data['numero_comprobante'],
-            'nro_guia_referencia' => $data['nro_guia_referencia'],
-            'estado_documental'   => $data['estado_documental'],
-            'fecha_emision'       => $data['fecha_emision'],
-            'fecha_vencimiento'  => $data['fecha_vencimiento'],
-            'condicion_pago'     => $data['condicion_pago'],
-            'estado_pago'        => $data['estado_pago'] ?? 'PENDIENTE',
-            'monto_pagado'       => $data['monto_pagado'] ?? '0.00',
-            'modo_igv'           => $data['modo_igv'],
-            'igv_porcentaje'     => $data['igv_porcentaje'],
-            'subtotal_neto'      => $data['subtotal_neto'],
-            'igv_monto'          => $data['igv_monto'],
-            'total'              => $data['total'],
-            'observaciones'      => $data['observaciones'],
-            'origen'             => $data['origen'] ?? 'MANUAL',
-            'created_by'         => $data['created_by'],
-            'updated_by'         => $data['created_by'],
+            'empresa_id'           => $data['empresa_id'],
+            'sucursal_id'          => $data['sucursal_id'],
+            'almacen_destino_id'   => $data['almacen_destino_id'],
+            'tercero_id'           => $data['tercero_id'],
+            'codigo_compra'        => $data['codigo_compra'],
+            'tipo_comprobante'     => $data['tipo_comprobante'],
+            'serie_comprobante'    => $data['serie_comprobante'],
+            'numero_comprobante'   => $data['numero_comprobante'],
+            'nro_guia_referencia'  => $data['nro_guia_referencia'],
+            'estado_documental'    => $data['estado_documental'],
+            'fecha_emision'        => $data['fecha_emision'],
+            'fecha_vencimiento'    => $data['fecha_vencimiento'],
+            'condicion_pago'       => $data['condicion_pago'],
+            'estado_pago'          => $data['estado_pago'] ?? 'PENDIENTE',
+            'monto_pagado'         => $data['monto_pagado'] ?? '0.00',
+            'moneda'               => $data['moneda'] ?? 'PEN',
+            'tipo_cambio_snapshot' => $data['tipo_cambio_snapshot'] ?? '1.0000',
+            'modo_igv'             => $data['modo_igv'],
+            'igv_porcentaje'       => $data['igv_porcentaje'],
+            'subtotal_neto'        => $data['subtotal_neto'],
+            'igv_monto'            => $data['igv_monto'],
+            'total'                => $data['total'],
+            'total_pen'            => $data['total_pen'] ?? $data['total'],
+            'observaciones'        => $data['observaciones'],
+            'origen'               => $data['origen'] ?? 'MANUAL',
+            'created_by'           => $data['created_by'],
+            'updated_by'           => $data['created_by'],
         ]);
 
         return (int) $this->pdo->lastInsertId();
@@ -323,41 +344,43 @@ class CompraRepository extends BaseRepository
                     fecha_emision = :fecha_emision,
                     fecha_vencimiento = :fecha_vencimiento,
                     condicion_pago = :condicion_pago,
-                    estado_pago = :estado_pago,
-                    monto_pagado = :monto_pagado,
+                    moneda = :moneda,
+                    tipo_cambio_snapshot = :tipo_cambio_snapshot,
                     modo_igv = :modo_igv,
                     igv_porcentaje = :igv_porcentaje,
                     subtotal_neto = :subtotal_neto,
                     igv_monto = :igv_monto,
                     total = :total,
+                    total_pen = :total_pen,
                     observaciones = :observaciones,
                     updated_by = :updated_by
                 WHERE id = :id AND empresa_id = :empresa_id AND estado = 'BORRADOR' AND deleted_at IS NULL";
 
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute([
-            'sucursal_id'         => $data['sucursal_id'],
-            'almacen_destino_id'  => $data['almacen_destino_id'],
-            'tercero_id'          => $data['tercero_id'],
-            'tipo_comprobante'    => $data['tipo_comprobante'],
-            'serie_comprobante'   => $data['serie_comprobante'],
-            'numero_comprobante'  => $data['numero_comprobante'],
-            'nro_guia_referencia' => $data['nro_guia_referencia'],
-            'estado_documental'   => $data['estado_documental'],
-            'fecha_emision'       => $data['fecha_emision'],
-            'fecha_vencimiento'  => $data['fecha_vencimiento'],
-            'condicion_pago'     => $data['condicion_pago'],
-            'estado_pago'        => $data['estado_pago'] ?? 'PENDIENTE',
-            'monto_pagado'       => $data['monto_pagado'] ?? '0.00',
-            'modo_igv'           => $data['modo_igv'],
-            'igv_porcentaje'     => $data['igv_porcentaje'],
-            'subtotal_neto'      => $data['subtotal_neto'],
-            'igv_monto'          => $data['igv_monto'],
-            'total'              => $data['total'],
-            'observaciones'      => $data['observaciones'],
-            'updated_by'         => $data['updated_by'],
-            'id'                 => $id,
-            'empresa_id'         => $empresaId,
+            'sucursal_id'          => $data['sucursal_id'],
+            'almacen_destino_id'   => $data['almacen_destino_id'],
+            'tercero_id'           => $data['tercero_id'],
+            'tipo_comprobante'     => $data['tipo_comprobante'],
+            'serie_comprobante'    => $data['serie_comprobante'],
+            'numero_comprobante'   => $data['numero_comprobante'],
+            'nro_guia_referencia'  => $data['nro_guia_referencia'],
+            'estado_documental'    => $data['estado_documental'],
+            'fecha_emision'        => $data['fecha_emision'],
+            'fecha_vencimiento'    => $data['fecha_vencimiento'],
+            'condicion_pago'       => $data['condicion_pago'],
+            'moneda'               => $data['moneda'] ?? 'PEN',
+            'tipo_cambio_snapshot' => $data['tipo_cambio_snapshot'] ?? '1.0000',
+            'modo_igv'             => $data['modo_igv'],
+            'igv_porcentaje'       => $data['igv_porcentaje'],
+            'subtotal_neto'        => $data['subtotal_neto'],
+            'igv_monto'            => $data['igv_monto'],
+            'total'                => $data['total'],
+            'total_pen'            => $data['total_pen'] ?? $data['total'],
+            'observaciones'        => $data['observaciones'],
+            'updated_by'           => $data['updated_by'],
+            'id'                   => $id,
+            'empresa_id'           => $empresaId,
         ]);
     }
 
@@ -438,23 +461,39 @@ class CompraRepository extends BaseRepository
         }
     }
 
-    public function marcarConfirmada(int $id, int $empresaId, ?int $kardexDocId, int $actorId): void
+    public function actualizarAlmacenDetalle(int $detalleId, int $compraId, int $empresaId, ?int $almacenId): void
+    {
+        $stmt = $this->pdo->prepare(
+            'UPDATE compra_detalles SET almacen_id = :almacen_id
+             WHERE id = :id AND compra_id = :compra_id AND empresa_id = :empresa_id'
+        );
+        $stmt->execute([
+            'almacen_id' => $almacenId,
+            'id'         => $detalleId,
+            'compra_id'  => $compraId,
+            'empresa_id' => $empresaId,
+        ]);
+    }
+
+    public function marcarConfirmada(int $id, int $empresaId, ?int $kardexDocId, int $actorId, ?string $fechaRecepcion = null): void
     {
         $stmt = $this->pdo->prepare(
             "UPDATE compras SET
                 estado = 'CONFIRMADO',
                 kardex_documento_id = :kardex_doc_id,
+                fecha_recepcion = :fecha_recepcion,
                 confirmado_by = :actor_id,
                 confirmado_at = NOW(),
                 updated_by = :updated_by
              WHERE id = :id AND empresa_id = :empresa_id"
         );
         $stmt->execute([
-            'kardex_doc_id' => $kardexDocId,
-            'actor_id'      => $actorId,
-            'updated_by'    => $actorId,
-            'id'            => $id,
-            'empresa_id'    => $empresaId,
+            'kardex_doc_id'   => $kardexDocId,
+            'fecha_recepcion' => $fechaRecepcion,
+            'actor_id'        => $actorId,
+            'updated_by'      => $actorId,
+            'id'              => $id,
+            'empresa_id'      => $empresaId,
         ]);
     }
 

@@ -7,8 +7,11 @@ namespace App\Controllers\Compras;
 use App\Core\Response;
 use App\Core\View;
 use App\Repositories\Configuracion\EmpresaRepository;
+use App\Services\Compras\CompraIAService;
 use App\Services\Compras\CompraService;
 use App\Services\Configuracion\BrandingService;
+use App\Services\Documentos\PdfService;
+use App\Validators\Compras\CompraIAValidator;
 use App\Validators\Compras\CompraValidator;
 use Throwable;
 
@@ -19,6 +22,13 @@ class CompraController
         $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
         $usuarioId = (int) ($_SESSION['user_id'] ?? 0);
         $service = new CompraService();
+        $appConfig = require dirname(__DIR__, 3) . '/config/app.php';
+        $iaRawCfg = $appConfig['compras_ia'] ?? ($appConfig['ventas_ia'] ?? []);
+        $iaConfig = is_array($iaRawCfg) ? $iaRawCfg : [];
+        $iaHabilitada = (bool) ($iaConfig['enabled'] ?? false)
+            && strtolower(trim((string) ($iaConfig['provider'] ?? 'none'))) !== 'none'
+            && trim((string) ($iaConfig['api_key'] ?? '')) !== '';
+        $iaMaxImageMb = max(1, min(10, (int) ($iaConfig['max_image_mb'] ?? 4)));
 
         View::renderWithLayout('compras/index', [
             'pageTitle'           => 'Compras a Proveedores',
@@ -29,6 +39,8 @@ class CompraController
             'almacenesPermitidos' => $service->obtenerAlmacenesPermitidos($usuarioId, $empresaId),
             'tiposComprobante'    => CompraService::TIPO_COMPROBANTE_META,
             'modosIgv'            => CompraService::MODO_IGV_META,
+            'comprasIaHabilitada' => $iaHabilitada,
+            'comprasIaMaxImageMb' => $iaMaxImageMb,
             'pageStyles'          => ['/assets/css/almacen/almacen.css'],
             'pageScripts'         => ['/assets/js/compras/compras.js'],
         ]);
@@ -38,8 +50,8 @@ class CompraController
     {
         $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
         $usuarioId = (int) ($_SESSION['user_id'] ?? 0);
-        $page = (int) ($_GET['page'] ?? 1);
-        $perPage = (int) ($_GET['per_page'] ?? 25);
+        $page = max(1, (int) ($_GET['page'] ?? 1));
+        $perPage = max(1, min(100, (int) ($_GET['per_page'] ?? 25)));
         $filtros = [
             'q'           => (string) ($_GET['q'] ?? ''),
             'estado'      => (string) ($_GET['estado'] ?? ''),
@@ -92,21 +104,96 @@ class CompraController
         $this->guardar(true);
     }
 
+    /**
+     * Extrae sugerencias de compra desde texto, imagen o PDF usando IA (solo lectura).
+     */
+    public function extraerConIA(): void
+    {
+        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+        $usuarioId = (int) ($_SESSION['user_id'] ?? 0);
+
+        $iaService = new CompraIAService();
+        $file = is_array($_FILES['imagen'] ?? null) ? $_FILES['imagen'] : null;
+        $val = (new CompraIAValidator())->validarExtraccion($_POST, $file, $iaService->getMaxImageMb());
+
+        if (!$val['ok']) {
+            Response::json(false, $val['message'], [], $val['errors'], null, 422);
+        }
+
+        try {
+            $res = $iaService->extraerSugerenciaCompra(
+                $empresaId,
+                $usuarioId,
+                $val['data']['texto'],
+                $val['data']['imagen_base64'],
+                $val['data']['imagen_mime']
+            );
+
+            Response::json(
+                $res['ok'],
+                $res['message'],
+                $res['data'],
+                [],
+                null,
+                $res['status']
+            );
+        } catch (Throwable $e) {
+            $this->logError('Error inesperado en extraerConIA (Compras): ' . $e->getMessage());
+            Response::json(
+                false,
+                'No se pudo procesar la solicitud de IA en este momento. Puedes continuar registrando la compra manualmente.',
+                [],
+                [],
+                null,
+                500
+            );
+        }
+    }
+
+    public function contextoConfirmacion(): void
+    {
+        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+        $usuarioId = (int) ($_SESSION['user_id'] ?? 0);
+        $id = (int) ($_GET['id'] ?? 0);
+        if ($id <= 0) {
+            Response::json(false, 'Identificador de compra inválido.', [], [], null, 422);
+        }
+
+        try {
+            $res = (new CompraService())->obtenerContextoConfirmacion($empresaId, $usuarioId, $id);
+            if (!$res['ok']) {
+                Response::json(false, $res['message'], [], [], null, 422);
+            }
+            Response::json(true, $res['message'], $res['data']);
+        } catch (Throwable $e) {
+            $this->logError('Error al obtener contexto de confirmación de compra: ' . $e->getMessage());
+            Response::json(false, 'No se pudo cargar el contexto para confirmar la compra.', [], [], null, 500);
+        }
+    }
+
     public function confirmar(): void
     {
         $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
         $actorId = (int) ($_SESSION['user_id'] ?? 0);
         $input = $this->obtenerEntradaJsonOForm();
 
-        $val = (new CompraValidator())->validateId($input);
+        $val = (new CompraValidator())->validateConfirmar($input);
         if (!$val['valid']) {
-            Response::json(false, $val['message'] ?? 'Compra inválida.', [], $val['errors'], null, 422);
+            Response::json(false, $val['message'] ?? 'Datos inválidos para confirmar.', [], $val['errors'], null, 422);
         }
 
         try {
-            $res = (new CompraService())->confirmar($empresaId, $actorId, $val['data']['id']);
+            $res = (new CompraService())->confirmar(
+                $empresaId,
+                $actorId,
+                $val['data']['id'],
+                $val['data']['almacen_destino_id'],
+                $val['data']['fecha_recepcion'],
+                $val['data']['lineas_almacen'],
+                $val['data']['pago_inmediato']
+            );
             if (!$res['ok']) {
-                Response::json(false, $res['message'], [], [], null, 422);
+                Response::json(false, $res['message'], $res['data'], [], null, 422);
             }
             Response::json(true, $res['message'], $res['data']);
         } catch (Throwable $e) {
@@ -186,29 +273,7 @@ class CompraController
 
     public function pdf(): void
     {
-        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
-        $usuarioId = (int) ($_SESSION['user_id'] ?? 0);
-        $id = (int) ($_GET['id'] ?? 0);
-
-        if ($id <= 0) {
-            http_response_code(422);
-            echo 'Identificador de compra inválido.';
-            return;
-        }
-
-        try {
-            $res = (new CompraService())->generarPdfCompra($id, $empresaId, $usuarioId);
-            if (!$res['ok']) {
-                http_response_code(404);
-                echo htmlspecialchars((string) ($res['message'] ?? 'No encontrado.'), ENT_QUOTES, 'UTF-8');
-                return;
-            }
-            $this->emitirDescarga((string) $res['content'], (string) $res['filename'], 'application/pdf', true);
-        } catch (Throwable $e) {
-            $this->logError('Error al generar PDF de compra: ' . $e->getMessage());
-            http_response_code(500);
-            echo 'No se pudo generar el PDF de la compra.';
-        }
+        $this->imprimir();
     }
 
     public function excel(): void
@@ -243,9 +308,9 @@ class CompraController
         $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
         $usuarioId = (int) ($_SESSION['user_id'] ?? 0);
         $id = (int) ($_GET['id'] ?? 0);
-        $formato = in_array((string) ($_GET['formato'] ?? 'a4'), ['80mm', 'a4'], true)
-            ? (string) ($_GET['formato'] ?? 'a4')
-            : 'a4';
+        $formatoRaw = strtolower(trim((string) ($_GET['formato'] ?? 'a4')));
+        $formato = in_array($formatoRaw, ['ticket', '80mm'], true) ? '80mm' : 'a4';
+        $copias = max(1, min(10, (int) ($_GET['copias'] ?? 1)));
 
         if ($id <= 0) {
             http_response_code(422);
@@ -261,18 +326,43 @@ class CompraController
                 return;
             }
 
-            $branding = (new BrandingService())->obtenerConfiguracion($empresaId);
-            $empresaRepo = new EmpresaRepository();
-            $empresa = $empresaRepo->buscarPorId($empresaId) ?? $empresaRepo->buscarPrincipal() ?? [];
+            $compra = $res['data']['compra'];
+            $detalles = $res['data']['detalles'];
+            $empresaDocId = (int) ($compra['empresa_id'] ?? $empresaId);
 
-            View::render('compras/imprimir', [
-                'compra'   => $res['data']['compra'],
-                'detalles' => $res['data']['detalles'],
-                'formato'  => $formato,
-                'branding' => $branding,
-                'empresa'  => $empresa,
-            ]);
+            $brandingService = new BrandingService();
+            $branding = $brandingService->obtenerConfiguracion($empresaDocId);
+            $empresaRepo = new EmpresaRepository();
+            $empresa = $empresaRepo->buscarPorId($empresaDocId) ?? $empresaRepo->buscarPrincipal() ?? [];
+
+            $rutaLogoDoc = $brandingService->obtenerRutaFisicaLogo($empresaDocId);
+            if ($rutaLogoDoc !== null) {
+                $branding['logo_fisico_path'] = $rutaLogoDoc;
+                $branding['logo_url'] = PdfService::fileToBase64($rutaLogoDoc);
+            } elseif (!empty($branding['logo_url'])) {
+                $branding['logo_url'] = PdfService::logoToBase64((string) $branding['logo_url']);
+            }
+
+            $viewFile = dirname(__DIR__, 2) . '/Views/compras/imprimir.php';
+            if (!is_file($viewFile)) {
+                http_response_code(404);
+                echo 'Plantilla de impresión no encontrada.';
+                return;
+            }
+
+            ob_start();
+            require $viewFile;
+            $html = (string) ob_get_clean();
+
+            $codigoCompra = (string) ($compra['codigo_compra'] ?? $id);
+            $proveedorNombre = (string) ($compra['proveedor_nombre'] ?? '');
+            $filename = PdfService::construirNombreArchivo('COMPRA', $codigoCompra, $proveedorNombre);
+
+            (new PdfService())->streamPdf($html, $filename, $formato);
         } catch (Throwable $e) {
+            if (ob_get_length() > 0) {
+                @ob_end_clean();
+            }
             $this->logError('Error al imprimir compra: ' . $e->getMessage());
             http_response_code(500);
             echo 'No se pudo cargar la vista de impresión.';

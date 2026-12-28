@@ -47,6 +47,10 @@ class CompraValidator
         $almacenDestinoRaw = (int) ($input['almacen_destino_id'] ?? 0);
         $almacenDestinoId = $almacenDestinoRaw > 0 ? $almacenDestinoRaw : null;
 
+        $hasComprobanteFields = array_key_exists('tipo_comprobante', $input)
+            || array_key_exists('serie_comprobante', $input)
+            || array_key_exists('numero_comprobante', $input);
+
         $tipoComp = TextNormalizer::upper($input['tipo_comprobante'] ?? '');
         if ($tipoComp !== '' && !in_array($tipoComp, self::TIPOS_COMPROBANTE, true)) {
             $errors['tipo_comprobante'] = 'Selecciona un tipo de comprobante válido.';
@@ -68,7 +72,7 @@ class CompraValidator
         }
 
         $fechaEmision = trim((string) ($input['fecha_emision'] ?? ''));
-        if ($fechaEmision === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $fechaEmision)) {
+        if ($fechaEmision === '' || !$this->esFechaValida($fechaEmision)) {
             $errors['fecha_emision'] = 'Ingresa una fecha de emisión válida.';
         }
 
@@ -79,11 +83,25 @@ class CompraValidator
 
         $fechaVenc = trim((string) ($input['fecha_vencimiento'] ?? ''));
         if ($fechaVenc !== '') {
-            if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $fechaVenc)) {
+            if (!$this->esFechaValida($fechaVenc)) {
                 $errors['fecha_vencimiento'] = 'Formato de fecha de vencimiento inválido.';
             } elseif ($fechaEmision !== '' && $fechaVenc < $fechaEmision) {
                 $errors['fecha_vencimiento'] = 'La fecha de vencimiento no puede ser anterior a la emisión.';
             }
+        }
+
+        $moneda = TextNormalizer::upper($input['moneda'] ?? 'PEN');
+        if (!in_array($moneda, ['PEN', 'USD'], true)) {
+            $errors['moneda'] = 'Moneda inválida (solo PEN o USD).';
+        }
+
+        $tcRaw = $input['tipo_cambio_snapshot'] ?? ($moneda === 'PEN' ? 1 : 0);
+        $tc = is_numeric($tcRaw) ? (float) $tcRaw : 0.0;
+        if ($moneda === 'USD' && $tc <= 0) {
+            $errors['tipo_cambio_snapshot'] = 'Ingresa un tipo de cambio válido mayor a 0 para USD.';
+        }
+        if ($moneda === 'PEN') {
+            $tc = 1.0;
         }
 
         $modoIgv = TextNormalizer::upper($input['modo_igv'] ?? 'INCLUYE_IGV');
@@ -96,12 +114,22 @@ class CompraValidator
             $errors['observaciones'] = 'Las observaciones no pueden superar 1,000 caracteres.';
         }
 
-        $lineasRaw = is_array($input['lineas'] ?? null) ? $input['lineas'] : [];
-        if (empty($lineasRaw)) {
+        $origen = TextNormalizer::upper($input['origen'] ?? 'MANUAL');
+        if (!in_array($origen, ['MANUAL', 'IA_VOZ', 'IA_IMAGEN', 'IA_CHAT', 'SISTEMA'], true)) {
+            $origen = 'MANUAL';
+        }
+
+        $lineasRaw = $input['lineas'] ?? [];
+        if (is_string($lineasRaw)) {
+            $decoded = json_decode($lineasRaw, true);
+            $lineasRaw = is_array($decoded) ? $decoded : [];
+        }
+        if (!is_array($lineasRaw) || empty($lineasRaw)) {
             $errors['lineas'] = 'Agrega al menos un ítem a la compra.';
         }
 
         $lineas = [];
+        $paresVistos = [];
         foreach ($lineasRaw as $idx => $ln) {
             if (!is_array($ln)) {
                 continue;
@@ -120,6 +148,14 @@ class CompraValidator
                 $errors['lineas'] = sprintf('Línea %d: selecciona un ítem válido.', $nFila);
                 break;
             }
+            $parKey = $itemId . '|' . $lote;
+            if (isset($paresVistos[$parKey])) {
+                $errors['lineas'] = $lote !== ''
+                    ? sprintf('Línea %d: ya existe el mismo ítem con el lote %s; ajusta la cantidad en esa línea.', $nFila, $lote)
+                    : sprintf('Línea %d: el ítem ya está incluido en el documento; ajusta la cantidad o indica un lote distinto.', $nFila);
+                break;
+            }
+            $paresVistos[$parKey] = true;
             if ($unidadId <= 0 && $itemUnidadId === null) {
                 $errors['lineas'] = sprintf('Línea %d: selecciona una unidad de medida.', $nFila);
                 break;
@@ -136,7 +172,7 @@ class CompraValidator
                 $errors['lineas'] = sprintf('Línea %d: el código de lote no puede superar 50 caracteres.', $nFila);
                 break;
             }
-            if ($venc !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $venc)) {
+            if ($venc !== '' && !$this->esFechaValida($venc)) {
                 $errors['lineas'] = sprintf('Línea %d: fecha de vencimiento de lote inválida.', $nFila);
                 break;
             }
@@ -165,20 +201,24 @@ class CompraValidator
             'valid'  => true,
             'errors' => [],
             'data'   => [
-                'id'                 => $id,
-                'tercero_id'         => $terceroId,
-                'almacen_destino_id' => $almacenDestinoId,
-                'tipo_comprobante'    => $tipoComp !== '' ? $tipoComp : null,
-                'serie_comprobante'   => $serie !== '' ? $serie : null,
-                'numero_comprobante'  => $numero !== '' ? $numero : null,
-                'nro_guia_referencia' => $nroGuia !== '' ? $nroGuia : null,
-                'fecha_emision'       => $fechaEmision,
-                'condicion_pago'     => $condicion,
-                'fecha_vencimiento'  => $fechaVenc !== '' ? $fechaVenc : null,
-                'marcar_pagado'      => filter_var($input['marcar_pagado'] ?? false, FILTER_VALIDATE_BOOLEAN),
-                'modo_igv'           => $modoIgv,
-                'observaciones'      => $observaciones !== '' ? $observaciones : null,
-                'lineas'             => $lineas,
+                'id'                     => $id,
+                'tercero_id'             => $terceroId,
+                'almacen_destino_id'     => $almacenDestinoId,
+                'has_comprobante_fields' => $hasComprobanteFields,
+                'tipo_comprobante'       => $tipoComp !== '' ? $tipoComp : null,
+                'serie_comprobante'      => $serie !== '' ? $serie : null,
+                'numero_comprobante'     => $numero !== '' ? $numero : null,
+                'nro_guia_referencia'    => $nroGuia !== '' ? $nroGuia : null,
+                'fecha_emision'          => $fechaEmision,
+                'condicion_pago'         => $condicion,
+                'fecha_vencimiento'      => $fechaVenc !== '' ? $fechaVenc : null,
+                'marcar_pagado'          => filter_var($input['marcar_pagado'] ?? false, FILTER_VALIDATE_BOOLEAN),
+                'moneda'                 => $moneda,
+                'tipo_cambio_snapshot'   => $tc,
+                'modo_igv'               => $modoIgv,
+                'observaciones'          => $observaciones !== '' ? $observaciones : null,
+                'origen'                 => $origen,
+                'lineas'                 => $lineas,
             ],
         ];
     }
@@ -289,5 +329,136 @@ class CompraValidator
                 'nro_guia_referencia' => $nroGuia !== '' ? $nroGuia : null,
             ],
         ];
+    }
+
+    /**
+     * Valida la confirmación de compra (fecha de recepción, asignación/división de almacenes destino y pago inmediato opcional).
+     *
+     * @param array<string, mixed> $input
+     * @return array{valid: bool, message: ?string, errors: array<string, string>, data: array<string, mixed>}
+     */
+    public function validateConfirmar(array $input, ?string $fechaEmision = null): array
+    {
+        $errors = [];
+
+        $id = (int) ($input['id'] ?? 0);
+        if ($id <= 0) {
+            $errors['id'] = 'Identificador de compra inválido.';
+        }
+
+        $almacenRaw = $input['almacen_destino_id'] ?? null;
+        $almacenDestinoId = ($almacenRaw === null || $almacenRaw === '' || (int) $almacenRaw <= 0)
+            ? null
+            : (int) $almacenRaw;
+
+        $fechaRecepcion = trim((string) ($input['fecha_recepcion'] ?? ''));
+        if ($fechaRecepcion === '') {
+            $errors['fecha_recepcion'] = 'La fecha de recepción es obligatoria.';
+        } elseif (!$this->esFechaValida($fechaRecepcion)) {
+            $errors['fecha_recepcion'] = 'La fecha de recepción no es una fecha válida.';
+        } elseif (
+            $fechaEmision !== null
+            && $this->esFechaValida($fechaEmision)
+            && $fechaRecepcion < $fechaEmision
+        ) {
+            $errors['fecha_recepcion'] = 'La fecha de recepción no puede ser anterior a la fecha de emisión del borrador.';
+        }
+
+        $lineasAlmacen = [];
+        $vistosPar = [];
+        $rawLineas = $input['lineas_almacen'] ?? [];
+        if (is_string($rawLineas) && trim($rawLineas) !== '') {
+            $decoded = json_decode($rawLineas, true);
+            $rawLineas = is_array($decoded) ? $decoded : [];
+        }
+        if (is_array($rawLineas)) {
+            foreach ($rawLineas as $k => $v) {
+                if (is_array($v)) {
+                    $detId = (int) ($v['detalle_id'] ?? $v['id'] ?? 0);
+                    $almId = (int) ($v['almacen_id'] ?? 0);
+                    $cantRaw = $v['cantidad'] ?? null;
+                    $cantidad = ($cantRaw !== null && $cantRaw !== '' && is_numeric($cantRaw))
+                        ? round((float) $cantRaw, 4)
+                        : null;
+                } else {
+                    $detId = (int) $k;
+                    $almId = (int) $v;
+                    $cantidad = null;
+                }
+
+                if ($detId <= 0 || $almId <= 0) {
+                    continue;
+                }
+                if ($cantidad !== null && $cantidad <= 0) {
+                    $errors['lineas_almacen'] = 'La cantidad asignada a cada almacén debe ser mayor a 0.';
+                    break;
+                }
+                $parKey = $detId . ':' . $almId;
+                if (isset($vistosPar[$parKey])) {
+                    $errors['lineas_almacen'] = 'No puedes asignar el mismo almacén dos veces para el mismo ítem.';
+                    break;
+                }
+                $vistosPar[$parKey] = true;
+
+                $lineasAlmacen[] = [
+                    'detalle_id' => $detId,
+                    'almacen_id' => $almId,
+                    'cantidad'   => $cantidad,
+                ];
+            }
+        }
+
+        $registrarPago = filter_var($input['registrar_pago'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        $cuentaId = null;
+        $metodoPago = 'EFECTIVO';
+        $numeroOperacion = null;
+
+        if ($registrarPago) {
+            $cuentaRaw = (int) ($input['cuenta_id'] ?? 0);
+            if ($cuentaRaw <= 0) {
+                $errors['cuenta_id'] = 'Selecciona la cuenta origen para registrar el pago.';
+            } else {
+                $cuentaId = $cuentaRaw;
+            }
+
+            $metodoPago = TextNormalizer::upper($input['metodo_pago'] ?? 'EFECTIVO');
+            if (!in_array($metodoPago, ['EFECTIVO', 'YAPE_PLIN', 'TRANSFERENCIA', 'DEPOSITO', 'TARJETA', 'CHEQUE'], true)) {
+                $errors['metodo_pago'] = 'Método de pago inválido.';
+            }
+
+            $numOp = TextNormalizer::upper($input['numero_operacion'] ?? '');
+            if (mb_strlen($numOp, 'UTF-8') > 60) {
+                $errors['numero_operacion'] = 'El número de operación no puede exceder 60 caracteres.';
+            } elseif ($numOp !== '') {
+                $numeroOperacion = $numOp;
+            }
+        }
+
+        return [
+            'valid'   => empty($errors),
+            'message' => empty($errors) ? null : reset($errors),
+            'errors'  => $errors,
+            'data'    => [
+                'id'                 => $id,
+                'almacen_destino_id' => $almacenDestinoId,
+                'fecha_recepcion'    => $fechaRecepcion !== '' ? $fechaRecepcion : null,
+                'lineas_almacen'     => $lineasAlmacen,
+                'pago_inmediato'     => [
+                    'registrar_pago'   => $registrarPago,
+                    'cuenta_id'        => $cuentaId,
+                    'metodo_pago'      => $metodoPago,
+                    'numero_operacion' => $numeroOperacion,
+                ],
+            ],
+        ];
+    }
+
+    private function esFechaValida(string $fecha): bool
+    {
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $fecha)) {
+            return false;
+        }
+        [$y, $m, $d] = array_map('intval', explode('-', $fecha));
+        return checkdate($m, $d, $y);
     }
 }
