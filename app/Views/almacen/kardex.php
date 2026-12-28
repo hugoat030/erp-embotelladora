@@ -16,6 +16,7 @@ $puedeCrear = isset($tienePermiso) ? (bool) $tienePermiso('almacen.kardex.crear'
 $puedeAjustar = isset($tienePermiso) ? (bool) $tienePermiso('almacen.kardex.ajustar') : false;
 $puedeAnular = isset($tienePermiso) ? (bool) $tienePermiso('almacen.kardex.anular') : false;
 $puedeExportar = isset($tienePermiso) ? (bool) $tienePermiso('almacen.kardex.exportar') : false;
+$puedeVerReportes = isset($tienePermiso) ? (bool) $tienePermiso('almacen.reportes.ver') : false;
 
 $permisosUi = [
     'crear'    => $puedeCrear,
@@ -41,34 +42,11 @@ $permisosUi = [
         </div>
 
         <div class="erp-alm-header-actions flex-nowrap">
-            <?php if ($puedeExportar): ?>
-                <div class="dropdown">
-                    <button type="button" class="btn btn-outline-secondary dropdown-toggle d-inline-flex align-items-center gap-1" data-bs-toggle="dropdown" aria-expanded="false">
-                        <i class="<?= htmlspecialchars($icons['reportes'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
-                        <span>Reportes</span>
-                    </button>
-                    <ul class="dropdown-menu dropdown-menu-end shadow-sm">
-                        <li>
-                            <button type="button" class="dropdown-item d-flex align-items-center gap-2" id="btnExportKardexExcel">
-                                <i class="<?= htmlspecialchars($icons['exportar_excel'] ?? '', ENT_QUOTES, 'UTF-8') ?> text-success" aria-hidden="true"></i>
-                                <span>Exportar Excel</span>
-                            </button>
-                        </li>
-                        <li>
-                            <button type="button" class="dropdown-item d-flex align-items-center gap-2" id="btnExportKardexPdf">
-                                <i class="<?= htmlspecialchars($icons['exportar_pdf'] ?? '', ENT_QUOTES, 'UTF-8') ?> text-danger" aria-hidden="true"></i>
-                                <span>Exportar PDF</span>
-                            </button>
-                        </li>
-                        <li><hr class="dropdown-divider"></li>
-                        <li>
-                            <a href="<?= htmlspecialchars((defined('BASE_URL') ? (string) BASE_URL : '') . '/almacen/reportes', ENT_QUOTES, 'UTF-8') ?>" class="dropdown-item d-flex align-items-center gap-2">
-                                <i class="<?= htmlspecialchars($icons['reportes'] ?? '', ENT_QUOTES, 'UTF-8') ?> text-primary" aria-hidden="true"></i>
-                                <span>Centro de Reportes</span>
-                            </a>
-                        </li>
-                    </ul>
-                </div>
+            <?php if ($puedeVerReportes): ?>
+                <a href="<?= htmlspecialchars((defined('BASE_URL') ? (string) BASE_URL : '') . '/reportes', ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-secondary d-inline-flex align-items-center gap-1">
+                    <i class="<?= htmlspecialchars($icons['reportes'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
+                    <span>Reportes</span>
+                </a>
             <?php endif; ?>
             <?php if ($puedeCrear || $puedeAjustar): ?>
                 <button type="button" class="btn btn-primary d-inline-flex align-items-center gap-2" id="btnNuevoKardex">

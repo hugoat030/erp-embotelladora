@@ -828,8 +828,8 @@ body.erp-pdf-report-body {
 }
 
 .pdf-header-logo-cell {
-    width: 26%;
-    padding-right: 10px;
+    width: 22%;
+    padding-right: 12px;
 }
 
 .pdf-logo {
@@ -838,18 +838,19 @@ body.erp-pdf-report-body {
 }
 
 .pdf-logo-fallback {
-    font-size: 13pt;
+    font-size: 12.5pt;
     font-weight: bold;
+    line-height: 1.15;
     color: var(--erp-primary);
 }
 
 .pdf-header-company-cell {
-    width: 46%;
-    padding-right: 10px;
+    width: 50%;
+    padding-right: 12px;
 }
 
 .pdf-company-name {
-    font-size: 10.5pt;
+    font-size: 10pt;
     font-weight: bold;
     color: var(--erp-primary);
     margin-bottom: 2px;
@@ -931,12 +932,12 @@ body.erp-pdf-report-body {
     border-collapse: collapse;
     background: var(--erp-bg-surface-alt);
     border: 1px solid var(--erp-border-color);
-    margin-bottom: 10px;
+    margin-bottom: 12px;
 }
 
 .erp-pdf-meta-box td {
-    padding: 6px 10px;
-    vertical-align: top;
+    padding: 7px 10px;
+    vertical-align: middle;
     font-size: 8.5pt;
 }
 
@@ -963,6 +964,7 @@ body.erp-pdf-report-body {
 /* Tabla corporativa estándar para reportes PDF */
 .erp-pdf-table {
     width: 100%;
+    table-layout: fixed;
     border-collapse: collapse;
     margin-top: 2px;
 }
@@ -970,13 +972,14 @@ body.erp-pdf-report-body {
 .erp-pdf-table thead th {
     background: var(--erp-primary);
     color: var(--erp-primary-contrast);
-    font-size: 8pt;
+    font-size: 7.8pt;
     font-weight: bold;
     text-transform: uppercase;
     letter-spacing: 0.03em;
-    padding: 6px 8px;
+    padding: 6.5px 9px;
     text-align: left;
-    border: 1px solid var(--erp-primary);
+    border: none;
+    border-bottom: 1.5px solid var(--erp-primary);
 }
 
 .erp-pdf-table thead th.num {
@@ -988,12 +991,37 @@ body.erp-pdf-report-body {
 }
 
 .erp-pdf-table tbody td {
-    padding: 5.5px 8px;
+    padding: 6px 9px;
     border-bottom: 1px solid var(--erp-border-color);
     font-size: 8.5pt;
     color: var(--erp-text-primary);
     vertical-align: middle;
+    word-wrap: break-word;
 }
+
+.erp-pdf-table tbody tr:last-child td {
+    border-bottom: 1.5px solid var(--erp-border-strong);
+}
+
+/* Proporciones de columnas para Tarifario PDF (Dompdf sin estilos inline) */
+.erp-pdf-col-prod-1 { width: 62%; }
+.erp-pdf-col-prod-2 { width: 52%; }
+.erp-pdf-col-prod-3 { width: 44%; }
+.erp-pdf-col-prod-4 { width: 38%; }
+.erp-pdf-col-prod-5 { width: 34%; }
+.erp-pdf-col-prod-6 { width: 30%; }
+.erp-pdf-col-unit { width: 14%; }
+.erp-pdf-col-unit-sm { width: 10%; }
+.erp-pdf-col-price-1 { width: 24%; }
+.erp-pdf-col-price-2 { width: 17%; }
+.erp-pdf-col-price-3 { width: 14%; }
+.erp-pdf-col-price-4 { width: 12%; }
+.erp-pdf-col-price-5 { width: 11%; }
+.erp-pdf-col-price-6 { width: 10%; }
+.erp-pdf-col-prod-resumen { width: 44%; }
+.erp-pdf-col-unit-resumen { width: 12%; }
+.erp-pdf-col-price-resumen { width: 14%; }
+.erp-pdf-col-escalas-resumen { width: 30%; }
 
 .erp-pdf-table tbody tr.is-alt td {
     background: var(--erp-bg-surface-alt);
@@ -1025,6 +1053,7 @@ body.erp-pdf-report-body {
 .erp-pdf-prod-name {
     font-weight: bold;
     color: var(--erp-text-primary);
+    text-transform: uppercase;
 }
 
 .erp-pdf-price-val {
@@ -1042,10 +1071,30 @@ body.erp-pdf-report-body {
 }
 
 .erp-pdf-commercial-footer {
-    margin-top: 12px;
-    padding-top: 6px;
+    margin-top: 14px;
+    padding-top: 8px;
     border-top: 1px solid var(--erp-border-strong);
     font-size: 7.5pt;
     color: var(--erp-text-secondary);
+}
+
+.erp-pdf-footer-table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.erp-pdf-footer-table td {
+    padding: 0;
+    vertical-align: top;
+    border: none;
+    font-size: 7.5pt;
+    color: var(--erp-text-secondary);
+}
+
+.erp-pdf-footer-right {
+    text-align: right;
+    font-weight: bold;
+    color: var(--erp-primary);
+    white-space: nowrap;
 }
 

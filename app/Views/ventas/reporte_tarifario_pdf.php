@@ -34,8 +34,24 @@ $mostrarCategorias = !empty($datos['mostrar_categorias']);
 $es80mm = false;
 $docTipo = 'TARIFARIO COMERCIAL';
 $docSinPrefijoNumero = true;
-$docNumero = $modo === 'CLIENTE' ? 'TARIFA CLIENTE' : $tituloComercial;
+$docNumero = $modo === 'CLIENTE' ? 'TARIFA CLIENTE' : '';
 $docEstado = 'MONEDA: SOLES (S/)';
+
+$nEscalas = max(1, min(6, count($columnasEscalas)));
+$colProdCls = $modoColumnas === 'MATRIZ' ? 'erp-pdf-col-prod-' . $nEscalas : 'erp-pdf-col-prod-resumen';
+$colUnitCls = $modoColumnas === 'MATRIZ' ? ($nEscalas >= 5 ? 'erp-pdf-col-unit-sm' : 'erp-pdf-col-unit') : 'erp-pdf-col-unit-resumen';
+$colPriceCls = $modoColumnas === 'MATRIZ' ? 'erp-pdf-col-price-' . $nEscalas : 'erp-pdf-col-price-resumen';
+
+$contactoFooter = [];
+$telFooter = trim((string) ($empresa['telefono'] ?? ''));
+$mailFooter = trim((string) ($empresa['correo'] ?? ''));
+if ($telFooter !== '') {
+    $contactoFooter[] = 'Pedidos: ' . $telFooter;
+}
+if ($mailFooter !== '') {
+    $contactoFooter[] = $mailFooter;
+}
+$contactoFooterTxt = implode(' | ', $contactoFooter);
 
 $totalCols = $modoColumnas === 'MATRIZ'
     ? (2 + count($columnasEscalas))
@@ -49,7 +65,7 @@ $totalCols = $modoColumnas === 'MATRIZ'
     <style>
         @page {
             size: A4 portrait;
-            margin: 8mm 10mm;
+            margin: 12mm 12mm;
         }
         <?= PdfService::obtenerCssCorporativo() ?>
     </style>
@@ -99,15 +115,21 @@ $totalCols = $modoColumnas === 'MATRIZ'
     <table class="erp-pdf-table" cellpadding="0" cellspacing="0">
         <thead>
             <tr>
-                <th>Producto</th>
-                <th class="center">Unidad</th>
+                <th class="<?= $esc($colProdCls) ?>">Producto</th>
+                <th class="center <?= $esc($colUnitCls) ?>">Unidad</th>
                 <?php if ($modoColumnas === 'MATRIZ'): ?>
                     <?php foreach ($columnasEscalas as $col): ?>
-                        <th class="num"><?= $esc((string) ($col['etiqueta_pdf'] ?? 'Precio')) ?></th>
+                        <?php
+                        $etqCol = trim((string) ($col['etiqueta_pdf'] ?? 'Precio'));
+                        if (preg_match('/^(\d+)\+$/', $etqCol, $mEsc)) {
+                            $etqCol = 'Desde ' . $mEsc[1];
+                        }
+                        ?>
+                        <th class="num <?= $esc($colPriceCls) ?>"><?= $esc($etqCol) ?></th>
                     <?php endforeach; ?>
                 <?php else: ?>
-                    <th class="num">Precio Base</th>
-                    <th>Escalas por Volumen</th>
+                    <th class="num <?= $esc($colPriceCls) ?>">Precio Base</th>
+                    <th class="erp-pdf-col-escalas-resumen">Escalas por Volumen</th>
                 <?php endif; ?>
             </tr>
         </thead>
@@ -168,7 +190,14 @@ $totalCols = $modoColumnas === 'MATRIZ'
     </table>
 
     <div class="erp-pdf-commercial-footer">
-        Precios unitarios expresados en Soles (PEN). Tarifas sujetas a vigencia comercial y disponibilidad de despacho.
+        <table class="erp-pdf-footer-table" cellpadding="0" cellspacing="0">
+            <tr>
+                <td>Precios unitarios expresados en Soles (PEN). Tarifas sujetas a vigencia comercial y disponibilidad de despacho.</td>
+                <?php if ($contactoFooterTxt !== ''): ?>
+                    <td class="erp-pdf-footer-right"><?= $esc($contactoFooterTxt) ?></td>
+                <?php endif; ?>
+            </tr>
+        </table>
     </div>
 </body>
 </html>

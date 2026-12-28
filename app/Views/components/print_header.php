@@ -54,7 +54,7 @@ if ($logoSrc === '' && !empty($branding['logo_url'])) {
 }
 
 $tituloEmpresa = TextNormalizer::abreviarRazonSocial($razonSocial !== '' ? $razonSocial : $nombreComercial);
-$mostrarComercial = $logoSrc === '' && $nombreComercial !== '' && strtoupper($nombreComercial) !== strtoupper($razonSocial !== '' ? $razonSocial : $nombreComercial);
+$mostrarComercial = $logoSrc !== '' && $nombreComercial !== '' && strtoupper($nombreComercial) !== strtoupper($razonSocial !== '' ? $razonSocial : $nombreComercial);
 
 $contactoPartes = [];
 if ($telefono !== '') {
@@ -68,15 +68,15 @@ $contactoLinea = implode(' | ', $contactoPartes);
 <?php if (!$es80mm): ?>
     <table class="pdf-header-table" cellpadding="0" cellspacing="0" style="width: 100%; table-layout: fixed; border-collapse: collapse;">
         <tr>
-            <td class="pdf-header-logo-cell" style="width: 26%; vertical-align: middle; padding-right: 10px;">
+            <td class="pdf-header-logo-cell" style="width: 22%; vertical-align: middle; padding-right: 12px;">
                 <?php if ($logoSrc !== ''): ?>
-                    <img src="<?= $escPrint($logoSrc) ?>" alt="" class="pdf-logo" style="max-width: 155px; max-height: 70px; width: auto; height: auto; object-fit: contain; display: block;">
+                    <img src="<?= $escPrint($logoSrc) ?>" alt="" class="pdf-logo" style="max-width: 145px; max-height: 62px; width: auto; height: auto; object-fit: contain; display: block;">
                 <?php else: ?>
                     <div class="pdf-logo-fallback"><?= $escPrint($nombreComercial) ?></div>
                 <?php endif; ?>
             </td>
-            <td class="pdf-header-company-cell" style="width: 46%; vertical-align: middle; padding-right: 10px; word-wrap: break-word;">
-                <div class="pdf-company-name" style="font-size: 11pt; line-height: 1.2;"><?= $escPrint($tituloEmpresa) ?></div>
+            <td class="pdf-header-company-cell" style="width: 50%; vertical-align: middle; padding-right: 12px; word-wrap: break-word;">
+                <div class="pdf-company-name" style="font-size: 10pt; line-height: 1.2;"><?= $escPrint($tituloEmpresa) ?></div>
                 <?php if ($mostrarComercial): ?>
                     <div class="pdf-company-sub"><?= $escPrint($nombreComercial) ?></div>
                 <?php endif; ?>
