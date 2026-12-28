@@ -3,6 +3,7 @@
  * Cumple DESIGN_SYSTEM.md: iconos resueltos por clave semántica, sin colores hexadecimales.
  */
 import { apiFetch } from '../core/api.js';
+import { abreviarRazonSocial } from '../core/formatters.js';
 import { renderIcon } from '../core/icons.js';
 import { createServerTable, escapeHtml } from '../core/table.js';
 import { confirmarAccion, mostrarAlerta, mostrarToast } from '../core/ui.js';
@@ -1048,7 +1049,15 @@ if (rootEl) {
                 ? `<span class="badge erp-badge-success">${renderIcon('activo', 'me-1')}ACTIVO</span>`
                 : `<span class="badge erp-badge-danger">${renderIcon('inactivo', 'me-1')}INACTIVO</span>`;
 
-            const comercialHtml = item.nombre_comercial && item.nombre_comercial.toLowerCase() !== String(item.nombre_completo ?? '').toLowerCase()
+            const nombreRaw = String(item.nombre_completo ?? '').trim();
+            const nombreVis = abreviarRazonSocial(nombreRaw) || '—';
+            const nombreTitleAttr = nombreRaw !== '' && nombreRaw !== nombreVis
+                ? ` title="${escapeHtml(nombreRaw)}"`
+                : '';
+
+            const comercialHtml = item.nombre_comercial
+                && item.nombre_comercial.toLowerCase() !== nombreRaw.toLowerCase()
+                && item.nombre_comercial.toLowerCase() !== nombreVis.toLowerCase()
                 ? `<div class="small text-secondary">${escapeHtml(item.nombre_comercial)}</div>`
                 : '';
 
@@ -1135,7 +1144,7 @@ if (rootEl) {
                         ${renderSunatAlert(item)}
                     </td>
                     <td>
-                        <div class="fw-semibold text-dark">${escapeHtml(item.nombre_completo)}</div>
+                        <div class="fw-semibold text-dark"${nombreTitleAttr}>${escapeHtml(nombreVis)}</div>
                         ${comercialHtml}
                         ${sucursalHtml}
                     </td>

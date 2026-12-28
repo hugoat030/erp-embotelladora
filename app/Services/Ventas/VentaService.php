@@ -10,10 +10,13 @@ use App\Repositories\Almacen\StockRepository;
 use App\Repositories\Configuracion\AlmacenRepository;
 use App\Repositories\Configuracion\SucursalRepository;
 use App\Repositories\Terceros\TerceroRepository;
+use App\Repositories\Tesoreria\CuentaRepository;
 use App\Repositories\Ventas\VentaRepository;
 use App\Services\Almacen\EnvaseRetornableService;
 use App\Services\Almacen\KardexService;
 use App\Services\Seguridad\AuditLogger;
+use App\Services\Tesoreria\CuentaService;
+use App\Services\Tesoreria\TesoreriaService;
 use DomainException;
 use PDO;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
@@ -152,6 +155,7 @@ class VentaService
                 'proforma_vencida'     => ((string) $row['estado'] === 'PROFORMA'
                     && $row['fecha_vencimiento'] !== null
                     && (string) $row['fecha_vencimiento'] < date('Y-m-d')),
+                'observaciones'        => trim((string) ($row['observaciones'] ?? '')),
                 'origen'               => (string) $row['origen'],
                 'actor_nombre'         => trim((string) ($row['actor_nombre'] ?? $row['actor_usuario'] ?? '')),
             ];
@@ -671,6 +675,12 @@ class VentaService
             ];
         }
 
+        $monedaVenta = strtoupper(trim((string) ($venta['moneda'] ?? 'PEN')));
+        if (!in_array($monedaVenta, ['PEN', 'USD'], true)) {
+            $monedaVenta = 'PEN';
+        }
+        $cuentasActivas = (new CuentaRepository($this->pdo))->listarActivas($empresaId, $monedaVenta);
+
         return [
             'ok'      => true,
             'message' => 'Contexto de confirmación obtenido.',
@@ -679,12 +689,13 @@ class VentaService
                     'id'                      => (int) $venta['id'],
                     'codigo_venta'            => (string) $venta['codigo_venta'],
                     'estado'                  => (string) $venta['estado'],
+                    'condicion_pago'          => strtoupper((string) ($venta['condicion_pago'] ?? 'CONTADO')),
                     'fecha_emision'           => $fechaEmision,
                     'fecha_despacho_sugerida' => $fechaDespachoSugerida,
                     'almacen_origen_id'       => $venta['almacen_origen_id'] !== null ? (int) $venta['almacen_origen_id'] : null,
                     'tercero_id'              => $venta['tercero_id'] !== null ? (int) $venta['tercero_id'] : null,
                     'cliente_nombre'          => (string) ($venta['cliente_nombre'] ?? ''),
-                    'moneda'                  => (string) ($venta['moneda'] ?? 'PEN'),
+                    'moneda'                  => $monedaVenta,
                     'total'                   => (float) $venta['total'],
                 ],
                 'almacenes' => array_map(static fn (array $a): array => [
@@ -692,13 +703,26 @@ class VentaService
                     'codigo' => (string) ($a['codigo'] ?? ''),
                     'nombre' => (string) ($a['nombre'] ?? ''),
                 ], $permitidos),
+                'cuentas_tesoreria' => array_map(static fn (array $c): array => [
+                    'id'                      => (int) $c['id'],
+                    'codigo'                  => (string) ($c['codigo'] ?? ''),
+                    'nombre'                  => (string) ($c['nombre'] ?? ''),
+                    'tipo'                    => (string) ($c['tipo'] ?? ''),
+                    'moneda'                  => (string) ($c['moneda'] ?? $monedaVenta),
+                    'saldo_actual'            => (float) ($c['saldo_actual'] ?? 0),
+                    'es_principal'            => (int) ($c['es_principal'] ?? 0),
+                    'metodos_pago_permitidos' => is_array($c['metodos_pago_permitidos'] ?? null)
+                        ? array_values($c['metodos_pago_permitidos'])
+                        : CuentaService::resolverMetodosPermitidos((string) ($c['tipo'] ?? 'CAJA_EFECTIVO')),
+                ], $cuentasActivas),
                 'lineas' => $lineas,
             ],
         ];
     }
 
     /**
-     * @param array<int, int> $lineasAlmacen Mapa [venta_detalle_id => almacen_id]
+     * @param array<int, int|array<string, mixed>> $lineasAlmacen
+     * @param array{registrar_cobro?: bool, cuenta_id?: ?int, metodo_pago?: string, numero_operacion?: ?string} $cobroInmediato
      * @return array{ok: bool, message: string, data: array<string, mixed>}
      */
     public function confirmar(
@@ -709,7 +733,8 @@ class VentaService
         ?int $terceroIdOverride = null,
         string $modoPrecio = 'MANTENER',
         ?string $fechaDespacho = null,
-        array $lineasAlmacen = []
+        array $lineasAlmacen = [],
+        array $cobroInmediato = []
     ): array {
         $venta = $this->repository->buscarPorId($ventaId, $empresaId);
         if ($venta === null) {
@@ -990,9 +1015,21 @@ class VentaService
         $almacenesIdsUsados = array_keys($almacenesUsados);
         $almPrincipalId = !empty($almacenesIdsUsados) ? (int) $almacenesIdsUsados[0] : $almHeaderFallback;
 
+        $esContado = strtoupper((string) ($venta['condicion_pago'] ?? 'CONTADO')) === 'CONTADO';
+        $cobrarAhora = $esContado && !empty($cobroInmediato['registrar_cobro']);
+        $cuentaCobroId = isset($cobroInmediato['cuenta_id']) ? (int) $cobroInmediato['cuenta_id'] : 0;
+        if ($cobrarAhora && $cuentaCobroId <= 0) {
+            return [
+                'ok'      => false,
+                'message' => 'Selecciona una cuenta destino activa para registrar el cobro inmediato.',
+                'data'    => [],
+            ];
+        }
+
         $kardexDocIdPrincipal = null;
         $kardexCodigos = [];
         $kardexDocsCreados = [];
+        $cobroRegistrado = null;
 
         $this->pdo->beginTransaction();
         try {
@@ -1085,6 +1122,32 @@ class VentaService
 
             $this->repository->marcarConfirmada($ventaId, $empresaId, $kardexDocIdPrincipal, $usuarioId, $fechaDespachoEfectiva);
 
+            if ($cobrarAhora) {
+                $sucursalVentaId = $almPrincipalId !== null && isset($almMap[$almPrincipalId]['sucursal_id'])
+                    ? (int) $almMap[$almPrincipalId]['sucursal_id']
+                    : (int) ($venta['sucursal_id'] ?? 1);
+                $monedaVenta = strtoupper(trim((string) ($venta['moneda'] ?? 'PEN')));
+                if (!in_array($monedaVenta, ['PEN', 'USD'], true)) {
+                    $monedaVenta = 'PEN';
+                }
+
+                $tesoreriaService = new TesoreriaService($this->pdo, $this->auditLogger);
+                $cobroRegistrado = $tesoreriaService->registrarPagoRapidoDesdeDocumento(
+                    $empresaId,
+                    $sucursalVentaId,
+                    $usuarioId,
+                    'VENTA',
+                    $ventaId,
+                    $monedaVenta,
+                    (float) $venta['total'],
+                    (int) $terceroEfectivoId,
+                    (string) $venta['codigo_venta'],
+                    $cuentaCobroId,
+                    (string) ($cobroInmediato['metodo_pago'] ?? 'EFECTIVO'),
+                    $cobroInmediato['numero_operacion'] ?? null
+                );
+            }
+
             $this->pdo->commit();
         } catch (DomainException $e) {
             if ($this->pdo->inTransaction()) {
@@ -1114,10 +1177,32 @@ class VentaService
                 'kardex_codigo'       => $kardexCodigoTxt,
                 'kardex_documentos'   => $kardexDocsCreados,
                 'total_pen'           => (float) $venta['total_pen'],
+                'estado_pago'         => $cobroRegistrado !== null ? 'PAGADO' : 'PENDIENTE',
+                'cobro_movimiento'    => $cobroRegistrado['codigo_movimiento'] ?? null,
             ],
             $usuarioId,
             $empresaId
         );
+
+        if ($cobroRegistrado !== null) {
+            $this->auditLogger->registrar(
+                'COBRAR_VENTA_TESORERIA',
+                'tesoreria_movimientos',
+                (int) $cobroRegistrado['id'],
+                null,
+                [
+                    'codigo_movimiento' => $cobroRegistrado['codigo_movimiento'],
+                    'cuenta_id'         => $cobroRegistrado['cuenta_id'],
+                    'metodo_pago'       => $cobroRegistrado['metodo_pago'],
+                    'moneda'            => $cobroRegistrado['moneda'],
+                    'monto'             => $cobroRegistrado['monto'],
+                    'documentos'        => 1,
+                    'codigo_venta'      => (string) $venta['codigo_venta'],
+                ],
+                $usuarioId,
+                $empresaId
+            );
+        }
 
         $msg = $kardexCodigoTxt !== ''
             ? sprintf(
@@ -1128,6 +1213,14 @@ class VentaService
             )
             : sprintf('Venta %s (solo servicios) confirmada correctamente.', (string) $venta['codigo_venta']);
 
+        if ($cobroRegistrado !== null) {
+            $msg .= sprintf(
+                ' Cobro registrado en %s (%s).',
+                (string) $cobroRegistrado['cuenta_nombre'],
+                (string) $cobroRegistrado['codigo_movimiento']
+            );
+        }
+
         return [
             'ok'      => true,
             'message' => $msg,
@@ -1136,6 +1229,7 @@ class VentaService
                 'fecha_despacho'    => $fechaDespachoEfectiva,
                 'kardex_codigo'     => $kardexCodigoTxt,
                 'kardex_documentos' => $kardexDocsCreados,
+                'cobro'             => $cobroRegistrado,
             ],
         ];
     }

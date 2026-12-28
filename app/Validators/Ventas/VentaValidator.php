@@ -405,6 +405,32 @@ class VentaValidator
             }
         }
 
+        $registrarCobro = filter_var($input['registrar_cobro'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        $cuentaId = null;
+        $metodoPago = 'EFECTIVO';
+        $numeroOperacion = null;
+
+        if ($registrarCobro) {
+            $cuentaRaw = (int) ($input['cuenta_id'] ?? 0);
+            if ($cuentaRaw <= 0) {
+                $errors['cuenta_id'] = 'Selecciona la cuenta destino para registrar el cobro.';
+            } else {
+                $cuentaId = $cuentaRaw;
+            }
+
+            $metodoPago = TextNormalizer::upper($input['metodo_pago'] ?? 'EFECTIVO');
+            if (!in_array($metodoPago, ['EFECTIVO', 'YAPE_PLIN', 'TRANSFERENCIA', 'DEPOSITO', 'TARJETA', 'CHEQUE'], true)) {
+                $errors['metodo_pago'] = 'Método de pago inválido.';
+            }
+
+            $numOp = TextNormalizer::upper($input['numero_operacion'] ?? '');
+            if (mb_strlen($numOp, 'UTF-8') > 60) {
+                $errors['numero_operacion'] = 'El número de operación no puede exceder 60 caracteres.';
+            } elseif ($numOp !== '') {
+                $numeroOperacion = $numOp;
+            }
+        }
+
         return [
             'valid'   => empty($errors),
             'message' => empty($errors) ? null : reset($errors),
@@ -416,6 +442,12 @@ class VentaValidator
                 'modo_precio'       => $modoPrecio,
                 'fecha_despacho'    => $fechaDespacho !== '' ? $fechaDespacho : null,
                 'lineas_almacen'    => $lineasAlmacen,
+                'cobro_inmediato'   => [
+                    'registrar_cobro'  => $registrarCobro,
+                    'cuenta_id'        => $cuentaId,
+                    'metodo_pago'      => $metodoPago,
+                    'numero_operacion' => $numeroOperacion,
+                ],
             ],
         ];
     }

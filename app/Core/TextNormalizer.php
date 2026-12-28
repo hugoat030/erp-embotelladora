@@ -74,12 +74,12 @@ final class TextNormalizer
         }
 
         $patrones = [
-            '/\s+EMPRESA\s+INDIVIDUAL\s+DE\s+RESPONSABILIDAD\s+LIMITADA\.?$/iu'   => ' E.I.R.L.',
-            '/\s+SOCIEDAD\s+COMERCIAL\s+DE\s+RESPONSABILIDAD\s+LIMITADA\.?$/iu'   => ' S.R.L.',
-            '/\s+SOCIEDAD\s+DE\s+RESPONSABILIDAD\s+LIMITADA\.?$/iu'               => ' S.R.L.',
-            '/\s+SOCIEDAD\s+AN[OÓ]NIMA\s+CERRADA\.?$/iu'                          => ' S.A.C.',
-            '/\s+SOCIEDAD\s+AN[OÓ]NIMA\s+ABIERTA\.?$/iu'                          => ' S.A.A.',
-            '/\s+SOCIEDAD\s+AN[OÓ]NIMA\.?$/iu'                                    => ' S.A.',
+            '/[\s,]+EMPRESA\s+INDIVIDUAL\s+DE\s+RESPONSABILIDAD\s+LIMITADA\.?(?:[\s,-]+E\.?\s*I\.?\s*R\.?\s*L\.?)?$/iu' => ' E.I.R.L.',
+            '/[\s,]+SOCIEDAD\s+COMERCIAL\s+DE\s+RESPONSABILIDAD\s+LIMITADA\.?(?:[\s,-]+S\.?\s*C?\.?\s*R\.?\s*L\.?)?$/iu' => ' S.R.L.',
+            '/[\s,]+SOCIEDAD\s+DE\s+RESPONSABILIDAD\s+LIMITADA\.?(?:[\s,-]+S\.?\s*R\.?\s*L\.?)?$/iu'                     => ' S.R.L.',
+            '/[\s,]+SOCIEDAD\s+AN[OÓ]NIMA\s+CERRADA\.?(?:[\s,-]+S\.?\s*A\.?\s*C\.?)?$/iu'                                => ' S.A.C.',
+            '/[\s,]+SOCIEDAD\s+AN[OÓ]NIMA\s+ABIERTA\.?(?:[\s,-]+S\.?\s*A\.?\s*A\.?)?$/iu'                                => ' S.A.A.',
+            '/[\s,]+SOCIEDAD\s+AN[OÓ]NIMA\.?(?:[\s,-]+S\.?\s*A\.?)?$/iu'                                                  => ' S.A.',
         ];
 
         foreach ($patrones as $regex => $sigla) {

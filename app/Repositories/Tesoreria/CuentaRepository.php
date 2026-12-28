@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Repositories\Tesoreria;
 
 use App\Repositories\BaseRepository;
+use App\Services\Tesoreria\CuentaService;
 use PDO;
 
 class CuentaRepository extends BaseRepository
@@ -73,7 +74,7 @@ class CuentaRepository extends BaseRepository
         $stmt->bindValue(':offset', $offset, PDO::PARAM_INT);
         $stmt->execute();
 
-        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+        $rows = array_map([$this, 'hidratarCuenta'], $stmt->fetchAll(PDO::FETCH_ASSOC) ?: []);
 
         $stmtKpi = $this->pdo->prepare(
             "SELECT
@@ -117,7 +118,7 @@ class CuentaRepository extends BaseRepository
         $stmt->execute([':id' => $id, ':empresa_id' => $empresaId]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
-        return $row ?: null;
+        return $row ? $this->hidratarCuenta($row) : null;
     }
 
     public function existeCodigo(int $empresaId, string $codigo, ?int $excluirId = null): bool
@@ -150,29 +151,36 @@ class CuentaRepository extends BaseRepository
      */
     public function crear(array $data): int
     {
+        $metodos = CuentaService::resolverMetodosPermitidos(
+            (string) ($data['tipo'] ?? 'CAJA_EFECTIVO'),
+            $data['metodos_pago_permitidos'] ?? null
+        );
+        $metodosJson = json_encode($metodos, JSON_UNESCAPED_UNICODE);
+
         $stmt = $this->pdo->prepare(
             'INSERT INTO tesoreria_cuentas (
                 empresa_id, sucursal_id, codigo, nombre, tipo, banco_nombre, numero_cuenta, cci,
-                moneda, saldo_actual, es_principal, estado, created_by
+                metodos_pago_permitidos, moneda, saldo_actual, es_principal, estado, created_by
             ) VALUES (
                 :empresa_id, :sucursal_id, :codigo, :nombre, :tipo, :banco_nombre, :numero_cuenta, :cci,
-                :moneda, :saldo_actual, :es_principal, :estado, :created_by
+                :metodos_pago_permitidos, :moneda, :saldo_actual, :es_principal, :estado, :created_by
             )'
         );
         $stmt->execute([
-            ':empresa_id'    => $data['empresa_id'],
-            ':sucursal_id'   => $data['sucursal_id'],
-            ':codigo'        => $data['codigo'],
-            ':nombre'        => $data['nombre'],
-            ':tipo'          => $data['tipo'],
-            ':banco_nombre'  => $data['banco_nombre'],
-            ':numero_cuenta' => $data['numero_cuenta'],
-            ':cci'           => $data['cci'],
-            ':moneda'        => $data['moneda'],
-            ':saldo_actual'  => $data['saldo_actual'] ?? '0.00',
-            ':es_principal'  => !empty($data['es_principal']) ? 1 : 0,
-            ':estado'        => $data['estado'] ?? 'ACTIVO',
-            ':created_by'    => $data['created_by'],
+            ':empresa_id'              => $data['empresa_id'],
+            ':sucursal_id'             => $data['sucursal_id'],
+            ':codigo'                  => $data['codigo'],
+            ':nombre'                  => $data['nombre'],
+            ':tipo'                    => $data['tipo'],
+            ':banco_nombre'            => $data['banco_nombre'],
+            ':numero_cuenta'           => $data['numero_cuenta'],
+            ':cci'                     => $data['cci'],
+            ':metodos_pago_permitidos' => is_string($metodosJson) ? $metodosJson : '["EFECTIVO"]',
+            ':moneda'                  => $data['moneda'],
+            ':saldo_actual'            => $data['saldo_actual'] ?? '0.00',
+            ':es_principal'            => !empty($data['es_principal']) ? 1 : 0,
+            ':estado'                  => $data['estado'] ?? 'ACTIVO',
+            ':created_by'              => $data['created_by'],
         ]);
 
         return (int) $this->pdo->lastInsertId();
@@ -183,6 +191,12 @@ class CuentaRepository extends BaseRepository
      */
     public function actualizar(int $id, int $empresaId, array $data): void
     {
+        $metodos = CuentaService::resolverMetodosPermitidos(
+            (string) ($data['tipo'] ?? 'CAJA_EFECTIVO'),
+            $data['metodos_pago_permitidos'] ?? null
+        );
+        $metodosJson = json_encode($metodos, JSON_UNESCAPED_UNICODE);
+
         $stmt = $this->pdo->prepare(
             'UPDATE tesoreria_cuentas
              SET sucursal_id = :sucursal_id,
@@ -192,22 +206,24 @@ class CuentaRepository extends BaseRepository
                  banco_nombre = :banco_nombre,
                  numero_cuenta = :numero_cuenta,
                  cci = :cci,
+                 metodos_pago_permitidos = :metodos_pago_permitidos,
                  es_principal = :es_principal,
                  updated_by = :updated_by
              WHERE id = :id AND empresa_id = :empresa_id AND deleted_at IS NULL'
         );
         $stmt->execute([
-            ':sucursal_id'   => $data['sucursal_id'],
-            ':codigo'        => $data['codigo'],
-            ':nombre'        => $data['nombre'],
-            ':tipo'          => $data['tipo'],
-            ':banco_nombre'  => $data['banco_nombre'],
-            ':numero_cuenta' => $data['numero_cuenta'],
-            ':cci'           => $data['cci'],
-            ':es_principal'  => !empty($data['es_principal']) ? 1 : 0,
-            ':updated_by'    => $data['updated_by'],
-            ':id'            => $id,
-            ':empresa_id'    => $empresaId,
+            ':sucursal_id'             => $data['sucursal_id'],
+            ':codigo'                  => $data['codigo'],
+            ':nombre'                  => $data['nombre'],
+            ':tipo'                    => $data['tipo'],
+            ':banco_nombre'            => $data['banco_nombre'],
+            ':numero_cuenta'           => $data['numero_cuenta'],
+            ':cci'                     => $data['cci'],
+            ':metodos_pago_permitidos' => is_string($metodosJson) ? $metodosJson : '["EFECTIVO"]',
+            ':es_principal'            => !empty($data['es_principal']) ? 1 : 0,
+            ':updated_by'              => $data['updated_by'],
+            ':id'                      => $id,
+            ':empresa_id'              => $empresaId,
         ]);
     }
 
@@ -277,7 +293,7 @@ class CuentaRepository extends BaseRepository
      */
     public function listarActivas(int $empresaId, ?string $moneda = null): array
     {
-        $sql = "SELECT id, codigo, nombre, tipo, banco_nombre, moneda, saldo_actual, es_principal, sucursal_id
+        $sql = "SELECT id, codigo, nombre, tipo, banco_nombre, metodos_pago_permitidos, moneda, saldo_actual, es_principal, sucursal_id
                 FROM tesoreria_cuentas
                 WHERE empresa_id = :empresa_id AND estado = 'ACTIVO' AND deleted_at IS NULL";
         $params = [':empresa_id' => $empresaId];
@@ -291,7 +307,7 @@ class CuentaRepository extends BaseRepository
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute($params);
 
-        return $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+        return array_map([$this, 'hidratarCuenta'], $stmt->fetchAll(PDO::FETCH_ASSOC) ?: []);
     }
 
     /**
@@ -321,7 +337,21 @@ class CuentaRepository extends BaseRepository
         ]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
-        return $row ?: null;
+        return $row ? $this->hidratarCuenta($row) : null;
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     * @return array<string, mixed>
+     */
+    private function hidratarCuenta(array $row): array
+    {
+        $row['metodos_pago_permitidos'] = CuentaService::resolverMetodosPermitidos(
+            (string) ($row['tipo'] ?? 'CAJA_EFECTIVO'),
+            $row['metodos_pago_permitidos'] ?? null
+        );
+
+        return $row;
     }
 
     /**

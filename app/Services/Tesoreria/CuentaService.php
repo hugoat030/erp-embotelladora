@@ -13,6 +13,22 @@ use Throwable;
 
 class CuentaService
 {
+    public const METODOS_PAGO_META = [
+        'EFECTIVO'      => 'EFECTIVO',
+        'YAPE_PLIN'     => 'YAPE / PLIN',
+        'TRANSFERENCIA' => 'TRANSFERENCIA',
+        'DEPOSITO'      => 'DEPÓSITO',
+        'TARJETA'       => 'TARJETA',
+        'CHEQUE'        => 'CHEQUE',
+    ];
+
+    public const METODOS_POR_TIPO_DEFAULT = [
+        'CAJA_EFECTIVO'     => ['EFECTIVO'],
+        'BILLETERA_DIGITAL' => ['YAPE_PLIN'],
+        'CUENTA_BANCARIA'   => ['TRANSFERENCIA', 'DEPOSITO', 'YAPE_PLIN', 'CHEQUE'],
+        'POS_TARJETA'       => ['TARJETA'],
+    ];
+
     private PDO $pdo;
     private CuentaRepository $repository;
     private AuditLogger $auditLogger;
@@ -25,6 +41,60 @@ class CuentaService
         $this->pdo = $pdo ?? Database::getConnection();
         $this->repository = $repository ?? new CuentaRepository($this->pdo);
         $this->auditLogger = $auditLogger ?? new AuditLogger();
+    }
+
+    /**
+     * Resuelve la lista efectiva de métodos de pago permitidos para una cuenta.
+     * Si el valor almacenado es NULL o vacío, aplica el fallback oficial según el tipo de cuenta.
+     *
+     * @return array<int, string>
+     */
+    public static function resolverMetodosPermitidos(string $tipo, mixed $rawMetodos = null): array
+    {
+        $tipoNorm = strtoupper(trim($tipo));
+        $defaults = self::METODOS_POR_TIPO_DEFAULT[$tipoNorm] ?? ['EFECTIVO'];
+        $validos = array_keys(self::METODOS_PAGO_META);
+
+        $lista = null;
+        if (is_array($rawMetodos)) {
+            $lista = $rawMetodos;
+        } elseif (is_string($rawMetodos) && trim($rawMetodos) !== '') {
+            $decoded = json_decode($rawMetodos, true);
+            if (is_array($decoded)) {
+                $lista = $decoded;
+            }
+        }
+
+        if (!is_array($lista) || empty($lista)) {
+            return $defaults;
+        }
+
+        $limpios = [];
+        foreach ($lista as $item) {
+            $cod = strtoupper(trim((string) $item));
+            if (in_array($cod, $validos, true) && !in_array($cod, $limpios, true)) {
+                $limpios[] = $cod;
+            }
+        }
+
+        if (empty($limpios)) {
+            return $defaults;
+        }
+
+        // Priorizar el orden natural del tipo de cuenta para que el método principal quede primero
+        $ordenados = [];
+        foreach ($defaults as $pref) {
+            if (in_array($pref, $limpios, true)) {
+                $ordenados[] = $pref;
+            }
+        }
+        foreach ($limpios as $cod) {
+            if (!in_array($cod, $ordenados, true)) {
+                $ordenados[] = $cod;
+            }
+        }
+
+        return $ordenados;
     }
 
     /**
@@ -51,6 +121,16 @@ class CuentaService
     public function guardar(int $empresaId, int $usuarioId, array $data, bool $esEdicion): array
     {
         $id = (int) ($data['id'] ?? 0);
+        $metodos = is_array($data['metodos_pago_permitidos'] ?? null) ? array_values($data['metodos_pago_permitidos']) : [];
+        if (empty($metodos)) {
+            return [
+                'ok'      => false,
+                'message' => 'Selecciona al menos un método de pago permitido.',
+                'errors'  => ['metodos_pago_permitidos' => 'Selecciona al menos un método de pago permitido.'],
+                'data'    => [],
+            ];
+        }
+        $data['metodos_pago_permitidos'] = CuentaService::resolverMetodosPermitidos((string) ($data['tipo'] ?? 'CAJA_EFECTIVO'), $metodos);
 
         $this->pdo->beginTransaction();
         try {
@@ -87,14 +167,16 @@ class CuentaService
                     'tesoreria_cuentas',
                     $id,
                     [
-                        'codigo'       => $actual['codigo'],
-                        'nombre'       => $actual['nombre'],
-                        'es_principal' => (int) $actual['es_principal'],
+                        'codigo'                  => $actual['codigo'],
+                        'nombre'                  => $actual['nombre'],
+                        'es_principal'            => (int) $actual['es_principal'],
+                        'metodos_pago_permitidos' => $actual['metodos_pago_permitidos'] ?? [],
                     ],
                     [
-                        'codigo'       => $data['codigo'],
-                        'nombre'       => $data['nombre'],
-                        'es_principal' => !empty($data['es_principal']) ? 1 : 0,
+                        'codigo'                  => $data['codigo'],
+                        'nombre'                  => $data['nombre'],
+                        'es_principal'            => !empty($data['es_principal']) ? 1 : 0,
+                        'metodos_pago_permitidos' => $data['metodos_pago_permitidos'],
                     ],
                     $usuarioId,
                     $empresaId
@@ -129,11 +211,12 @@ class CuentaService
                 $nuevoId,
                 null,
                 [
-                    'codigo'       => $data['codigo'],
-                    'nombre'       => $data['nombre'],
-                    'tipo'         => $data['tipo'],
-                    'moneda'       => $data['moneda'],
-                    'saldo_actual' => (float) $data['saldo_actual'],
+                    'codigo'                  => $data['codigo'],
+                    'nombre'                  => $data['nombre'],
+                    'tipo'                    => $data['tipo'],
+                    'moneda'                  => $data['moneda'],
+                    'saldo_actual'            => (float) $data['saldo_actual'],
+                    'metodos_pago_permitidos' => $data['metodos_pago_permitidos'],
                 ],
                 $usuarioId,
                 $empresaId

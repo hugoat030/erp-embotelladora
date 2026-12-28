@@ -2,6 +2,7 @@
  * Módulo Ventas — Listas de Precios (Maestro–Detalle agrupado por producto) y Excepciones por Cliente.
  */
 import { apiFetch } from '../core/api.js';
+import { abreviarRazonSocial } from '../core/formatters.js';
 import { renderIcon } from '../core/icons.js';
 import { createRemoteSelect, refreshRemoteSelectExcluded } from '../core/select.js';
 import { escapeHtml } from '../core/table.js';
@@ -780,11 +781,12 @@ if (rootEl) {
         excClientesList.innerHTML = clientes.map((c) => {
             const active = c.id === excSelectedCliId ? 'active' : '';
             const badgeCls = active ? 'bg-primary-subtle text-primary border border-primary-subtle' : 'bg-light text-secondary border';
+            const nombreCorto = abreviarRazonSocial(c.nombre) || c.nombre;
             return `
                 <button type="button" class="list-group-item list-group-item-action py-2 px-2 ${active}" data-select-exc-cli="${c.id}">
                     <div class="d-flex justify-content-between align-items-start gap-2">
                         <div class="text-truncate">
-                            <div class="fw-semibold small text-truncate">${escapeHtml(c.nombre)}</div>
+                            <div class="fw-semibold small text-truncate" title="${escapeHtml(c.nombre)}">${escapeHtml(nombreCorto)}</div>
                             <div class="small erp-mono text-muted">${escapeHtml(c.documento)}</div>
                         </div>
                         <span class="badge ${badgeCls} erp-mono flex-shrink-0">${c.items.length} ${c.items.length === 1 ? 'ítem' : 'ítems'}</span>
@@ -806,7 +808,10 @@ if (rootEl) {
 
         excDetalleEmpty?.classList.add('d-none');
         excDetallePane?.classList.remove('d-none');
-        if (excCliActivoNombre) excCliActivoNombre.textContent = cli.nombre;
+        if (excCliActivoNombre) {
+            excCliActivoNombre.textContent = abreviarRazonSocial(cli.nombre) || cli.nombre;
+            excCliActivoNombre.title = cli.nombre || '';
+        }
         if (excCliActivoDoc) excCliActivoDoc.textContent = cli.documento;
         if (excCliActivoBadge) excCliActivoBadge.textContent = `${cli.items.length} ${cli.items.length === 1 ? 'ítem' : 'ítems'}`;
 

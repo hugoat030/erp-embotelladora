@@ -99,3 +99,50 @@ export function formatDateUi(raw) {
     }
     return `${m[3]}/${m[2]}/${m[1]}`;
 }
+
+const FORMAS_SOCIETARIAS_PATRONES = [
+    {
+        regex: /[\s,]+EMPRESA\s+INDIVIDUAL\s+DE\s+RESPONSABILIDAD\s+LIMITADA\.?(?:[\s,-]+E\.?\s*I\.?\s*R\.?\s*L\.?)?$/iu,
+        sigla: ' E.I.R.L.',
+    },
+    {
+        regex: /[\s,]+SOCIEDAD\s+COMERCIAL\s+DE\s+RESPONSABILIDAD\s+LIMITADA\.?(?:[\s,-]+S\.?\s*C?\.?\s*R\.?\s*L\.?)?$/iu,
+        sigla: ' S.R.L.',
+    },
+    {
+        regex: /[\s,]+SOCIEDAD\s+DE\s+RESPONSABILIDAD\s+LIMITADA\.?(?:[\s,-]+S\.?\s*R\.?\s*L\.?)?$/iu,
+        sigla: ' S.R.L.',
+    },
+    {
+        regex: /[\s,]+SOCIEDAD\s+AN[OÓ]NIMA\s+CERRADA\.?(?:[\s,-]+S\.?\s*A\.?\s*C\.?)?$/iu,
+        sigla: ' S.A.C.',
+    },
+    {
+        regex: /[\s,]+SOCIEDAD\s+AN[OÓ]NIMA\s+ABIERTA\.?(?:[\s,-]+S\.?\s*A\.?\s*A\.?)?$/iu,
+        sigla: ' S.A.A.',
+    },
+    {
+        regex: /[\s,]+SOCIEDAD\s+AN[OÓ]NIMA\.?(?:[\s,-]+S\.?\s*A\.?)?$/iu,
+        sigla: ' S.A.',
+    },
+];
+
+/**
+ * Abrevia visualmente las formas societarias peruanas largas al final del nombre
+ * (E.I.R.L., S.A.C., S.A.A., S.R.L., S.A.) únicamente al renderizar en pantalla,
+ * manteniendo intacta la razón social original en base de datos.
+ * @param {string|null|undefined} texto
+ * @returns {string}
+ */
+export function abreviarRazonSocial(texto) {
+    const limpio = String(texto ?? '').trim();
+    if (limpio === '') {
+        return '';
+    }
+    for (const { regex, sigla } of FORMAS_SOCIETARIAS_PATRONES) {
+        if (regex.test(limpio)) {
+            return limpio.replace(regex, sigla);
+        }
+    }
+    return limpio;
+}

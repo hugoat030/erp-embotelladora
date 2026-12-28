@@ -3,7 +3,7 @@
  */
 import { apiFetch } from '../core/api.js';
 import { cargarAdjuntosEntidad, createAdjuntosController, renderListaAdjuntosHtml } from '../core/adjuntos.js';
-import { formatDateUi, formatMoneyPen, formatQty, formatUnitCostPen } from '../core/formatters.js';
+import { abreviarRazonSocial, formatDateUi, formatMoneyPen, formatQty, formatUnitCostPen } from '../core/formatters.js';
 import { renderIcon } from '../core/icons.js';
 import { createRemoteSelect } from '../core/select.js';
 import { createServerTable, escapeHtml } from '../core/table.js';
@@ -546,6 +546,12 @@ if (rootEl) {
                 ? `<div class="small text-muted erp-mono">Guía: ${escapeHtml(item.nro_guia_referencia)}</div>`
                 : '';
 
+            const provRaw = String(item.proveedor_nombre || '').trim();
+            const provVis = abreviarRazonSocial(provRaw) || '—';
+            const provTitleAttr = provRaw !== '' && provRaw !== provVis
+                ? ` title="${escapeHtml(provRaw)}"`
+                : '';
+
             return `
                 <tr class="${item.estado === 'ANULADO' ? 'opacity-75' : ''}">
                     <td>
@@ -554,7 +560,7 @@ if (rootEl) {
                     </td>
                     <td class="small erp-mono text-nowrap text-secondary">${escapeHtml(formatDateUi(item.fecha_emision))}</td>
                     <td>
-                        <div class="fw-semibold text-dark small">${escapeHtml(item.proveedor_nombre)}</div>
+                        <div class="fw-semibold text-dark small"${provTitleAttr}>${escapeHtml(provVis)}</div>
                         <div class="small erp-mono text-muted">${escapeHtml(item.proveedor_documento)}</div>
                     </td>
                     <td>
@@ -684,7 +690,7 @@ if (rootEl) {
                         <div class="col-6 col-md-3"><div class="text-muted">Estado</div><span class="badge ${badgeCls}">${escapeHtml(c.estado)}</span> <span class="badge bg-light text-secondary border">${escapeHtml(c.origen)}</span></div>
                         <div class="col-6 col-md-3"><div class="text-muted">Fecha emisión</div><div class="erp-mono">${escapeHtml(formatDateUi(c.fecha_emision))}</div></div>
                         <div class="col-6 col-md-3"><div class="text-muted">Kardex vinculado</div><div class="erp-mono fw-semibold text-success">${escapeHtml(c.kardex_codigo || 'Pendiente (Borrador)')}</div></div>
-                        <div class="col-12 col-md-6"><div class="text-muted">Proveedor</div><div class="fw-semibold">${escapeHtml(c.proveedor_nombre)} <span class="erp-mono text-secondary">(${escapeHtml(c.proveedor_documento)})</span></div></div>
+                        <div class="col-12 col-md-6"><div class="text-muted">Proveedor</div><div class="fw-semibold" title="${escapeHtml(c.proveedor_nombre || '')}">${escapeHtml(abreviarRazonSocial(c.proveedor_nombre) || '—')} <span class="erp-mono text-secondary">(${escapeHtml(c.proveedor_documento)})</span></div></div>
                         <div class="col-6 col-md-3"><div class="text-muted">Comprobante</div><div class="erp-mono">${escapeHtml(c.tipo_etiqueta)} · ${escapeHtml(compTxt)}${c.estado_documental === 'PENDIENTE_COMPROBANTE' ? ' <span class="badge bg-warning-subtle text-warning-emphasis border">Pendiente</span>' : ''}</div></div>
                         <div class="col-6 col-md-3"><div class="text-muted">Almacén destino</div><div>${c.almacen_nombre ? escapeHtml(`${c.almacen_codigo} — ${c.almacen_nombre}`) : 'Solo servicios'}</div></div>
                         <div class="col-6 col-md-3"><div class="text-muted">Guía remisión (ref.)</div><div class="erp-mono">${escapeHtml(c.nro_guia_referencia || '—')}</div></div>

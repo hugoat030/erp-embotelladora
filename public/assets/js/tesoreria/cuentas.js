@@ -36,6 +36,9 @@ if (rootEl) {
     const saldoGroup = document.getElementById('ctaSaldoInicialGroup');
     const inputSaldoIni = document.getElementById('cta_saldo_inicial');
     const checkPrincipal = document.getElementById('cta_es_principal');
+    const metodosWrap = document.getElementById('ctaMetodosWrap');
+    const metodosError = document.getElementById('ctaMetodosError');
+    const metodosChecks = Array.from(document.querySelectorAll('.cta-metodo-chk'));
 
     const TIPO_LABELS = {
         CAJA_EFECTIVO: 'Caja Efectivo',
@@ -44,30 +47,72 @@ if (rootEl) {
         POS_TARJETA: 'POS Tarjeta',
     };
 
+    const METODOS_DEFAULT_POR_TIPO = Object.freeze({
+        CAJA_EFECTIVO: ['EFECTIVO'],
+        BILLETERA_DIGITAL: ['YAPE_PLIN'],
+        CUENTA_BANCARIA: ['TRANSFERENCIA', 'DEPOSITO', 'YAPE_PLIN', 'CHEQUE'],
+        POS_TARJETA: ['TARJETA'],
+    });
+
+    function limpiarErrorMetodos() {
+        metodosWrap?.classList.remove('border-danger');
+        if (metodosError) {
+            metodosError.textContent = '';
+            metodosError.classList.add('d-none');
+        }
+    }
+
+    function mostrarErrorMetodos(msg) {
+        metodosWrap?.classList.add('border-danger');
+        if (metodosError) {
+            metodosError.textContent = msg;
+            metodosError.classList.remove('d-none');
+        }
+    }
+
+    function aplicarMetodosCheckboxes(metodos) {
+        const set = new Set((Array.isArray(metodos) ? metodos : []).map((m) => String(m).toUpperCase()));
+        metodosChecks.forEach((chk) => {
+            chk.checked = set.has(chk.value);
+        });
+        limpiarErrorMetodos();
+    }
+
+    selectTipo?.addEventListener('change', () => {
+        const sugeridos = METODOS_DEFAULT_POR_TIPO[selectTipo.value] || ['EFECTIVO'];
+        aplicarMetodosCheckboxes(sugeridos);
+    });
+
+    metodosChecks.forEach((chk) => {
+        chk.addEventListener('change', () => {
+            if (metodosChecks.some((c) => c.checked)) {
+                limpiarErrorMetodos();
+            }
+        });
+    });
+
     const tableCtrl = createServerTable({
         endpoint: `${baseUrl}/tesoreria/cuentas/listar`,
         tbody: document.getElementById('cuentasTableBody'),
         tableWrapper: document.getElementById('cuentasTableWrapper'),
-        stateContainer: document.getElementById('cuentasTableState'),
+        stateEl: document.getElementById('cuentasTableState'),
         summaryEl: document.getElementById('cuentasSummary'),
         paginationEl: document.getElementById('cuentasPagination'),
         perPageSelect: document.getElementById('cuentasPerPage'),
         searchInput: document.getElementById('cuentasSearch'),
-        filters: {
-            tipo: document.getElementById('cuentasFilterTipo'),
-            moneda: document.getElementById('cuentasFilterMoneda'),
-            estado: document.getElementById('cuentasFilterEstado'),
-        },
-        clearBtn: document.getElementById('btnLimpiarCuentas'),
-        colSpan: 9,
-        onDataLoaded: (data) => {
+        extraFilters: [
+            { name: 'tipo', element: document.getElementById('cuentasFilterTipo') },
+            { name: 'moneda', element: document.getElementById('cuentasFilterMoneda') },
+            { name: 'estado', element: document.getElementById('cuentasFilterEstado') },
+        ],
+        clearFiltersBtn: document.getElementById('btnLimpiarCuentas'),
+        onLoaded: ({ data }) => {
             const kpis = data?.kpis || {};
             if (kpiPen) kpiPen.textContent = formatCurrency(kpis.saldo_pen ?? 0, 'PEN');
             if (kpiUsd) kpiUsd.textContent = formatCurrency(kpis.saldo_usd ?? 0, 'USD');
             if (kpiActivas) kpiActivas.textContent = String(kpis.activas ?? 0);
         },
         renderRow: (c) => {
-            const tr = document.createElement('tr');
             const esActivo = c.estado === 'ACTIVO';
             const esPrincipal = Boolean(Number(c.es_principal));
             const totalMovs = Number(c.total_movimientos || 0);
@@ -78,44 +123,46 @@ if (rootEl) {
                 : `<span class="erp-badge-danger">${renderIcon('inactivo', 'me-1')}INACTIVO</span>`;
 
             const badgePrincipal = esPrincipal
-                ? `<span class="badge bg-primary-subtle text-primary border border-primary-subtle ms-1">Principal</span>`
+                ? '<span class="badge bg-primary-subtle text-primary border border-primary-subtle ms-1">Principal</span>'
                 : '';
 
             const btns = [];
             if (perms.editar) {
-                btns.push(`<button type="button" class="btn btn-sm btn-outline-primary btn-editar-cta" data-id="${c.id}" title="Editar">${renderIcon('editar')}</button>`);
+                btns.push(`<button type="button" class="btn btn-sm btn-outline-primary btn-editar-cta" data-id="${Number(c.id)}" title="Editar">${renderIcon('editar')}</button>`);
             }
             if (perms.estado && !(esPrincipal && esActivo)) {
                 const nextEst = esActivo ? 'INACTIVO' : 'ACTIVO';
                 const cls = esActivo ? 'btn-outline-warning' : 'btn-outline-success';
                 const ico = esActivo ? 'inactivo' : 'activo';
                 const tit = esActivo ? 'Desactivar' : 'Activar';
-                btns.push(`<button type="button" class="btn btn-sm ${cls} btn-estado-cta" data-id="${c.id}" data-estado="${nextEst}" title="${tit}">${renderIcon(ico)}</button>`);
+                btns.push(`<button type="button" class="btn btn-sm ${cls} btn-estado-cta" data-id="${Number(c.id)}" data-estado="${nextEst}" title="${tit}">${renderIcon(ico)}</button>`);
             }
             if (perms.eliminar && !esPrincipal && totalMovs === 0) {
-                btns.push(`<button type="button" class="btn btn-sm btn-outline-danger btn-eliminar-cta" data-id="${c.id}" data-nombre="${escapeHtml(c.nombre)}" title="Eliminar">${renderIcon('eliminar')}</button>`);
+                btns.push(`<button type="button" class="btn btn-sm btn-outline-danger btn-eliminar-cta" data-id="${Number(c.id)}" data-nombre="${escapeHtml(c.nombre)}" title="Eliminar">${renderIcon('eliminar')}</button>`);
             }
 
-            tr.innerHTML = `
-                <td class="erp-mono fw-semibold">${escapeHtml(c.codigo)}</td>
-                <td>
-                    <span class="fw-semibold">${escapeHtml(c.nombre)}</span>
-                    ${badgePrincipal}
-                </td>
-                <td><span class="small">${escapeHtml(TIPO_LABELS[c.tipo] || c.tipo)}</span></td>
-                <td class="small text-secondary">${escapeHtml(bancoInfo)}</td>
-                <td class="small">${escapeHtml(c.sucursal_nombre || 'Central')}</td>
-                <td class="text-center"><span class="badge bg-light text-dark border erp-mono">${escapeHtml(c.moneda)}</span></td>
-                <td class="text-end erp-mono fw-bold">${formatCurrency(c.saldo_actual, c.moneda)}</td>
-                <td class="text-center">${badgeEstado}</td>
-                <td class="text-end"><div class="btn-group btn-group-sm">${btns.join('')}</div></td>
+            return `
+                <tr>
+                    <td class="erp-mono fw-semibold">${escapeHtml(c.codigo)}</td>
+                    <td>
+                        <span class="fw-semibold">${escapeHtml(c.nombre)}</span>
+                        ${badgePrincipal}
+                    </td>
+                    <td><span class="small">${escapeHtml(TIPO_LABELS[c.tipo] || c.tipo)}</span></td>
+                    <td class="small text-secondary">${escapeHtml(bancoInfo)}</td>
+                    <td class="small">${escapeHtml(c.sucursal_nombre || 'Central')}</td>
+                    <td class="text-center"><span class="badge bg-light text-dark border erp-mono">${escapeHtml(c.moneda)}</span></td>
+                    <td class="text-end erp-mono fw-bold">${formatCurrency(c.saldo_actual, c.moneda)}</td>
+                    <td class="text-center">${badgeEstado}</td>
+                    <td class="text-end"><div class="btn-group btn-group-sm">${btns.join('')}</div></td>
+                </tr>
             `;
-            return tr;
         },
     });
 
     btnNueva?.addEventListener('click', () => {
         limpiarErrores(form);
+        limpiarErrorMetodos();
         form?.reset();
         inputId.value = '';
         modalTitle.textContent = 'Nueva Cuenta de Tesorería';
@@ -124,6 +171,7 @@ if (rootEl) {
         selectMoneda.disabled = false;
         saldoGroup?.classList.remove('d-none');
         if (inputSaldoIni) inputSaldoIni.value = '0.00';
+        aplicarMetodosCheckboxes(METODOS_DEFAULT_POR_TIPO[selectTipo?.value || 'CAJA_EFECTIVO'] || ['EFECTIVO']);
         modal?.show();
     });
 
@@ -148,7 +196,7 @@ if (rootEl) {
         try {
             const res = await apiFetch(`${baseUrl}/tesoreria/cuentas/obtener?id=${id}`);
             if (!res.success || !res.data) {
-                mostrarAlerta('error', 'No se pudo cargar la cuenta', res.message || '');
+                await mostrarAlerta({ titulo: 'No se pudo cargar la cuenta', texto: res.message || '', icono: 'error' });
                 return;
             }
             const c = res.data;
@@ -170,16 +218,27 @@ if (rootEl) {
             inputNumCta.value = c.numero_cuenta || '';
             inputCci.value = c.cci || '';
             checkPrincipal.checked = Boolean(Number(c.es_principal));
+            const metodosGuardados = Array.isArray(c.metodos_pago_permitidos) && c.metodos_pago_permitidos.length > 0
+                ? c.metodos_pago_permitidos
+                : (METODOS_DEFAULT_POR_TIPO[c.tipo] || ['EFECTIVO']);
+            aplicarMetodosCheckboxes(metodosGuardados);
             saldoGroup?.classList.add('d-none');
             modal?.show();
         } catch (err) {
-            mostrarAlerta('error', 'Error de conexión', err.message || '');
+            await mostrarAlerta({ titulo: 'Error de conexión', texto: err.message || '', icono: 'error' });
         }
     }
 
     form?.addEventListener('submit', async (e) => {
         e.preventDefault();
         limpiarErrores(form);
+        limpiarErrorMetodos();
+
+        if (!metodosChecks.some((chk) => chk.checked)) {
+            mostrarErrorMetodos('Selecciona al menos un método de pago permitido.');
+            return;
+        }
+
         const esEdicion = Boolean(inputId.value);
         const fd = new FormData(form);
         if (esEdicion) {
@@ -192,14 +251,17 @@ if (rootEl) {
             const res = await apiFetch(url, { method: 'POST', body: fd });
             if (!res.success) {
                 mostrarErroresCampos(form, res.errors || {});
-                mostrarToast('error', res.message || 'No se pudo guardar la cuenta.');
+                if (res.errors?.metodos_pago_permitidos) {
+                    mostrarErrorMetodos(String(res.errors.metodos_pago_permitidos));
+                }
+                mostrarToast({ mensaje: res.message || 'No se pudo guardar la cuenta.', tipo: 'error' });
                 return;
             }
             modal?.hide();
-            mostrarToast('success', res.message || 'Cuenta guardada.');
+            mostrarToast({ mensaje: res.message || 'Cuenta guardada.', tipo: 'exito' });
             tableCtrl.reload();
         } catch (err) {
-            mostrarAlerta('error', 'Error inesperado', err.message || '');
+            await mostrarAlerta({ titulo: 'Error inesperado', texto: err.message || '', icono: 'error' });
         } finally {
             setBtnLoading(btnGuardar, false);
         }
@@ -207,7 +269,11 @@ if (rootEl) {
 
     async function cambiarEstado(id, estado) {
         const verb = estado === 'ACTIVO' ? 'activar' : 'desactivar';
-        const ok = await confirmarAccion(`¿Deseas ${verb} esta cuenta de tesorería?`, '', 'Sí, continuar');
+        const ok = await confirmarAccion({
+            titulo: `¿Deseas ${verb} esta cuenta de tesorería?`,
+            textoConfirmar: 'Sí, continuar',
+            icono: 'warning',
+        });
         if (!ok) return;
 
         const fd = new FormData();
@@ -216,20 +282,21 @@ if (rootEl) {
 
         const res = await apiFetch(`${baseUrl}/tesoreria/cuentas/estado`, { method: 'POST', body: fd });
         if (res.success) {
-            mostrarToast('success', res.message);
+            mostrarToast({ mensaje: res.message || 'Estado actualizado.', tipo: 'exito' });
             tableCtrl.reload();
         } else {
-            mostrarAlerta('error', 'No se pudo cambiar el estado', res.message || '');
+            await mostrarAlerta({ titulo: 'No se pudo cambiar el estado', texto: res.message || '', icono: 'error' });
         }
     }
 
     async function eliminarCuenta(id, nombre) {
-        const ok = await confirmarAccion(
-            '¿Eliminar cuenta?',
-            `Se eliminará lógicamente "${nombre}". Esta acción solo es posible porque no tiene movimientos.`,
-            'Sí, eliminar',
-            'danger'
-        );
+        const ok = await confirmarAccion({
+            titulo: '¿Eliminar cuenta?',
+            texto: `Se eliminará lógicamente "${nombre}". Esta acción solo es posible porque no tiene movimientos.`,
+            textoConfirmar: 'Sí, eliminar',
+            icono: 'warning',
+            peligro: true,
+        });
         if (!ok) return;
 
         const fd = new FormData();
@@ -237,10 +304,10 @@ if (rootEl) {
 
         const res = await apiFetch(`${baseUrl}/tesoreria/cuentas/eliminar`, { method: 'POST', body: fd });
         if (res.success) {
-            mostrarToast('success', res.message);
+            mostrarToast({ mensaje: res.message || 'Cuenta eliminada.', tipo: 'exito' });
             tableCtrl.reload();
         } else {
-            mostrarAlerta('error', 'No se pudo eliminar', res.message || '');
+            await mostrarAlerta({ titulo: 'No se pudo eliminar', texto: res.message || '', icono: 'error' });
         }
     }
 
@@ -274,13 +341,13 @@ if (rootEl) {
         const fd = new FormData(formTc);
         const res = await apiFetch(`${baseUrl}/tesoreria/tipo-cambio/guardar`, { method: 'POST', body: fd });
         if (res.success) {
-            mostrarToast('success', res.message);
+            mostrarToast({ mensaje: res.message || 'Tipo de cambio actualizado.', tipo: 'exito' });
             if (lblTcUsd && res.data) {
                 lblTcUsd.textContent = Number(res.data.tipo_cambio_venta || 3.75).toFixed(4);
             }
             modalTc?.hide();
         } else {
-            mostrarAlerta('error', 'Error', res.message || 'No se pudo actualizar el tipo de cambio.');
+            await mostrarAlerta({ titulo: 'Error', texto: res.message || 'No se pudo actualizar el tipo de cambio.', icono: 'error' });
         }
     });
 

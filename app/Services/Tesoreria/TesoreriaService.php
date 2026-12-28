@@ -86,6 +86,8 @@ class TesoreriaService
                 }
             }
 
+            $this->validarMetodoPagoEnCuenta((string) $data['metodo_pago'], $cuentaOrigen, $cuentaDestino);
+
             $saldoOrigen = (float) $cuentaOrigen['saldo_actual'];
             if (in_array($tipo, ['EGRESO', 'TRANSFERENCIA_INTERNA'], true)) {
                 if ((string) $cuentaOrigen['tipo'] === 'CAJA_EFECTIVO' && $saldoOrigen < $monto) {
@@ -157,10 +159,13 @@ class TesoreriaService
             if ($this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
             }
+            $campoError = str_contains(mb_strtolower($e->getMessage(), 'UTF-8'), 'método de pago')
+                ? 'metodo_pago'
+                : 'monto';
             return [
                 'ok'      => false,
                 'message' => $e->getMessage(),
-                'errors'  => ['monto' => $e->getMessage()],
+                'errors'  => [$campoError => $e->getMessage()],
                 'data'    => [],
             ];
         } catch (Throwable $e) {
@@ -196,6 +201,8 @@ class TesoreriaService
     /**
      * Ejecuta el pago/cobro rápido desde VentaService::confirmar() o CompraService::confirmar()
      * dentro de la transacción ya abierta por el documento origen.
+     *
+     * @return array{id: int, codigo_movimiento: string, cuenta_id: int, cuenta_nombre: string, metodo_pago: string, moneda: string, monto: float}|null
      */
     public function registrarPagoRapidoDesdeDocumento(
         int $empresaId,
@@ -206,29 +213,66 @@ class TesoreriaService
         string $moneda,
         float $monto,
         ?int $terceroId,
-        string $codigoDoc
-    ): void {
+        string $codigoDoc,
+        ?int $cuentaId = null,
+        string $metodoPago = 'EFECTIVO',
+        ?string $numeroOperacion = null
+    ): ?array {
+        $monto = round($monto, 2);
         if ($monto <= 0) {
-            return;
+            return null;
         }
 
         // Si ya existe una aplicación activa para este documento, no duplicar
         if ($this->movimientoRepo->sumarAplicacionesActivas($empresaId, $documentoTipo, $documentoId) > 0) {
-            return;
+            return null;
         }
 
-        $cuenta = $this->cuentaRepo->buscarCuentaPorDefecto($empresaId, $moneda, $sucursalId);
-        if ($cuenta === null) {
-            throw new DomainException(
-                sprintf('No existe ninguna caja o cuenta activa en %s para registrar el pago rápido.', $moneda)
-            );
+        $metodosPermitidos = ['EFECTIVO', 'YAPE_PLIN', 'TRANSFERENCIA', 'DEPOSITO', 'TARJETA', 'CHEQUE'];
+        $metodoNorm = mb_strtoupper(trim($metodoPago), 'UTF-8');
+        if ($metodoNorm === '') {
+            $metodoNorm = 'EFECTIVO';
+        }
+        if (!in_array($metodoNorm, $metodosPermitidos, true)) {
+            throw new DomainException('El método de pago seleccionado no es válido.');
         }
 
-        // Bloquear cuenta para actualizar saldo con seguridad
-        $cuentaLock = $this->cuentaRepo->buscarPorId((int) $cuenta['id'], $empresaId, true);
-        if ($cuentaLock === null) {
-            throw new DomainException('No se pudo bloquear la cuenta de tesorería por defecto.');
+        $numOpTrim = $numeroOperacion !== null ? mb_strtoupper(trim($numeroOperacion), 'UTF-8') : '';
+        $numOpFinal = $numOpTrim !== '' ? $numOpTrim : null;
+        if ($numOpFinal !== null && mb_strlen($numOpFinal, 'UTF-8') > 60) {
+            throw new DomainException('El número de operación no puede exceder 60 caracteres.');
         }
+
+        if ($cuentaId !== null && $cuentaId > 0) {
+            $cuentaLock = $this->cuentaRepo->buscarPorId($cuentaId, $empresaId, true);
+            if ($cuentaLock === null || (string) $cuentaLock['estado'] !== 'ACTIVO') {
+                throw new DomainException('La caja o cuenta destino seleccionada no existe o está inactiva.');
+            }
+            if ((string) $cuentaLock['moneda'] !== $moneda) {
+                throw new DomainException(
+                    sprintf('La moneda de la cuenta seleccionada (%s) no coincide con la moneda de la venta (%s).', (string) $cuentaLock['moneda'], $moneda)
+                );
+            }
+        } else {
+            $cuenta = $this->cuentaRepo->buscarCuentaPorDefecto($empresaId, $moneda, $sucursalId);
+            if ($cuenta === null) {
+                throw new DomainException(
+                    sprintf('No existe ninguna caja o cuenta activa en %s para registrar el pago rápido.', $moneda)
+                );
+            }
+
+            // Bloquear cuenta para actualizar saldo con seguridad
+            $cuentaLock = $this->cuentaRepo->buscarPorId((int) $cuenta['id'], $empresaId, true);
+            if ($cuentaLock === null || (string) $cuentaLock['estado'] !== 'ACTIVO') {
+                throw new DomainException('No se pudo bloquear la cuenta de tesorería por defecto.');
+            }
+        }
+
+        if ($numOpFinal !== null && $this->movimientoRepo->existeNumeroOperacion($empresaId, (int) $cuentaLock['id'], $numOpFinal)) {
+            throw new DomainException('El número de operación ' . $numOpFinal . ' ya fue registrado en esta cuenta.');
+        }
+
+        $this->validarMetodoPagoEnCuenta($metodoNorm, $cuentaLock);
 
         $esIngreso = $documentoTipo === 'VENTA';
         $tipoMov = $esIngreso ? 'INGRESO' : 'EGRESO';
@@ -259,12 +303,12 @@ class TesoreriaService
             'concepto_id'       => (int) $concepto['id'],
             'tercero_id'        => $terceroId,
             'tipo_movimiento'   => $tipoMov,
-            'metodo_pago'       => 'EFECTIVO',
+            'metodo_pago'       => $metodoNorm,
             'moneda'            => $moneda,
             'monto'             => number_format($monto, 2, '.', ''),
             'fecha_movimiento'  => $fecha,
-            'numero_operacion'  => null,
-            'observaciones'     => sprintf('Pago rápido automático al confirmar %s', $codigoDoc),
+            'numero_operacion'  => $numOpFinal,
+            'observaciones'     => sprintf('%s inmediato al confirmar %s', $esIngreso ? 'Cobro' : 'Pago', $codigoDoc),
             'origen'            => 'SISTEMA',
             'estado'            => 'CONFIRMADO',
             'created_by'        => $usuarioId,
@@ -277,6 +321,23 @@ class TesoreriaService
             $documentoId,
             number_format($monto, 2, '.', '')
         );
+
+        $montoFmt = number_format($monto, 2, '.', '');
+        if ($esIngreso) {
+            $this->movimientoRepo->actualizarPagoVenta($documentoId, $empresaId, $montoFmt, 'PAGADO', $usuarioId);
+        } else {
+            $this->movimientoRepo->actualizarPagoCompra($documentoId, $empresaId, $montoFmt, 'PAGADO', $usuarioId);
+        }
+
+        return [
+            'id'                => $movId,
+            'codigo_movimiento' => $codigoMov,
+            'cuenta_id'         => (int) $cuentaLock['id'],
+            'cuenta_nombre'     => (string) $cuentaLock['nombre'],
+            'metodo_pago'       => $metodoNorm,
+            'moneda'            => $moneda,
+            'monto'             => $monto,
+        ];
     }
 
     /**
@@ -396,6 +457,8 @@ class TesoreriaService
                     throw new DomainException('El número de operación ' . (string) $data['numero_operacion'] . ' ya fue registrado en esta cuenta.');
                 }
             }
+
+            $this->validarMetodoPagoEnCuenta((string) $data['metodo_pago'], $cuenta);
 
             $totalMovimiento = 0.0;
             $terceroIdComun = null;
@@ -547,6 +610,40 @@ class TesoreriaService
                 $this->pdo->rollBack();
             }
             throw $e;
+        }
+    }
+
+    /**
+     * Valida que el método de pago esté habilitado en la cuenta (o en origen/destino cuando es transferencia interna).
+     *
+     * @param array<string, mixed> $cuenta
+     * @param array<string, mixed>|null $cuentaDestino
+     */
+    private function validarMetodoPagoEnCuenta(string $metodoPago, array $cuenta, ?array $cuentaDestino = null): void
+    {
+        $metodoNorm = strtoupper(trim($metodoPago));
+        $permitidos = CuentaService::resolverMetodosPermitidos(
+            (string) ($cuenta['tipo'] ?? 'CAJA_EFECTIVO'),
+            $cuenta['metodos_pago_permitidos'] ?? null
+        );
+
+        if ($cuentaDestino !== null) {
+            $permitidosDest = CuentaService::resolverMetodosPermitidos(
+                (string) ($cuentaDestino['tipo'] ?? 'CAJA_EFECTIVO'),
+                $cuentaDestino['metodos_pago_permitidos'] ?? null
+            );
+            $permitidos = array_values(array_unique(array_merge($permitidos, $permitidosDest)));
+        }
+
+        if (!in_array($metodoNorm, $permitidos, true)) {
+            $etiqueta = CuentaService::METODOS_PAGO_META[$metodoNorm] ?? $metodoNorm;
+            $nombreCuenta = $cuentaDestino !== null
+                ? sprintf('%s / %s', (string) ($cuenta['nombre'] ?? ''), (string) ($cuentaDestino['nombre'] ?? ''))
+                : (string) ($cuenta['nombre'] ?? 'seleccionada');
+
+            throw new DomainException(
+                sprintf('El método de pago %s no está permitido para la cuenta %s.', $etiqueta, $nombreCuenta)
+            );
         }
     }
 

@@ -2,7 +2,7 @@
  * Módulo Tesorería — Movimientos de Caja y Bancos.
  */
 import { apiFetch } from '../core/api.js';
-import { formatDateUi } from '../core/formatters.js';
+import { abreviarRazonSocial, formatDateUi } from '../core/formatters.js';
 import { renderIcon } from '../core/icons.js';
 import { createRemoteSelect } from '../core/select.js';
 import { createServerTable, escapeHtml } from '../core/table.js';
@@ -13,6 +13,7 @@ const rootEl = document.getElementById('erpTesMovApp');
 if (rootEl) {
     const baseUrl = document.body?.dataset?.baseUrl ?? '';
     const perms = parseJsonSafe(rootEl.dataset.permissions, {});
+    const cuentas = parseJsonSafe(rootEl.dataset.cuentas, []);
     const conceptos = parseJsonSafe(rootEl.dataset.conceptos, []);
 
     const kpiIngresos = document.getElementById('kpiMovIngresos');
@@ -27,10 +28,97 @@ if (rootEl) {
 
     const selectTipo = document.getElementById('mov_tipo');
     const selectCuenta = document.getElementById('mov_cuenta_id');
+    const selectCuentaDestino = document.getElementById('mov_cuenta_destino_id');
+    const selectMetodo = document.getElementById('mov_metodo_pago');
     const destGroup = document.getElementById('movCuentaDestinoGroup');
     const conceptoGroup = document.getElementById('movConceptoGroup');
     const selectConcepto = document.getElementById('mov_concepto_id');
     const selectTercero = document.getElementById('mov_tercero_id');
+    const inputFecha = document.getElementById('mov_fecha');
+
+    const METODO_PAGO_LABELS = Object.freeze({
+        EFECTIVO: 'EFECTIVO',
+        YAPE_PLIN: 'YAPE / PLIN',
+        TRANSFERENCIA: 'TRANSFERENCIA',
+        DEPOSITO: 'DEPÓSITO',
+        TARJETA: 'TARJETA',
+        CHEQUE: 'CHEQUE',
+    });
+
+    const METODOS_POR_TIPO = Object.freeze({
+        CAJA_EFECTIVO: ['EFECTIVO'],
+        BILLETERA_DIGITAL: ['YAPE_PLIN'],
+        CUENTA_BANCARIA: ['TRANSFERENCIA', 'DEPOSITO', 'YAPE_PLIN', 'CHEQUE'],
+        POS_TARJETA: ['TARJETA'],
+    });
+
+    function resolverMetodosCuentaMov(cta) {
+        if (!cta) return [];
+        const raw = Array.isArray(cta.metodos_pago_permitidos) ? cta.metodos_pago_permitidos : [];
+        const validos = raw
+            .map((m) => String(m || '').toUpperCase())
+            .filter((m, idx, arr) => Boolean(METODO_PAGO_LABELS[m]) && arr.indexOf(m) === idx);
+        if (validos.length > 0) return validos;
+        return METODOS_POR_TIPO[String(cta.tipo || '').toUpperCase()] || ['EFECTIVO'];
+    }
+
+    function sincronizarCuentaDestinoMovimiento() {
+        if (!selectCuentaDestino) return;
+        const isTransf = (selectTipo?.value || 'INGRESO') === 'TRANSFERENCIA_INTERNA';
+        const origenId = String(selectCuenta?.value || '');
+
+        Array.from(selectCuentaDestino.options).forEach((opt) => {
+            if (opt.value === '') return;
+            const mismaCuenta = isTransf && origenId !== '' && opt.value === origenId;
+            opt.disabled = mismaCuenta;
+            opt.hidden = mismaCuenta;
+        });
+
+        if (isTransf && origenId !== '' && selectCuentaDestino.value === origenId) {
+            selectCuentaDestino.value = '';
+        }
+    }
+
+    function sincronizarMetodosMovimiento() {
+        if (!selectMetodo) return;
+        const origenId = String(selectCuenta?.value || '');
+        const ctaOrigen = cuentas.find((c) => String(c.id) === origenId) || null;
+        if (!ctaOrigen) {
+            selectMetodo.innerHTML = '<option value="">Selecciona primero una cuenta...</option>';
+            selectMetodo.disabled = true;
+            return;
+        }
+
+        let permitidos = [...resolverMetodosCuentaMov(ctaOrigen)];
+        if ((selectTipo?.value || 'INGRESO') === 'TRANSFERENCIA_INTERNA') {
+            const destId = String(selectCuentaDestino?.value || '');
+            const ctaDestino = cuentas.find((c) => String(c.id) === destId) || null;
+            if (ctaDestino) {
+                resolverMetodosCuentaMov(ctaDestino).forEach((cod) => {
+                    if (!permitidos.includes(cod)) {
+                        permitidos.push(cod);
+                    }
+                });
+            }
+        }
+
+        selectMetodo.innerHTML = permitidos
+            .map((cod) => `<option value="${cod}">${escapeHtml(METODO_PAGO_LABELS[cod] || cod)}</option>`)
+            .join('');
+        selectMetodo.disabled = false;
+        selectMetodo.value = permitidos[0] || '';
+    }
+
+    selectCuenta?.addEventListener('change', () => {
+        sincronizarCuentaDestinoMovimiento();
+        sincronizarMetodosMovimiento();
+    });
+
+    selectCuentaDestino?.addEventListener('change', () => {
+        if ((selectTipo?.value || 'INGRESO') === 'TRANSFERENCIA_INTERNA') {
+            sincronizarMetodosMovimiento();
+        }
+    });
 
     const modalDetEl = document.getElementById('modalMovimientoDetalle');
     const modalDet = modalDetEl ? new window.bootstrap.Modal(modalDetEl) : null;
@@ -43,7 +131,13 @@ if (rootEl) {
         dropdownParent: 'body',
     }) : null;
 
+    modalEl?.addEventListener('show.bs.modal', () => {
+        if (inputFecha) inputFecha.value = ahoraLocalDatetime();
+    });
+
     function poblarConceptos() {
+        sincronizarCuentaDestinoMovimiento();
+        sincronizarMetodosMovimiento();
         if (!selectConcepto) return;
         const tipo = selectTipo?.value || 'INGRESO';
         const isTransf = tipo === 'TRANSFERENCIA_INTERNA';
@@ -64,21 +158,20 @@ if (rootEl) {
         endpoint: `${baseUrl}/tesoreria/movimientos/listar`,
         tbody: document.getElementById('movTableBody'),
         tableWrapper: document.getElementById('movTableWrapper'),
-        stateContainer: document.getElementById('movTableState'),
+        stateEl: document.getElementById('movTableState'),
         summaryEl: document.getElementById('movSummary'),
         paginationEl: document.getElementById('movPagination'),
         perPageSelect: document.getElementById('movPerPage'),
         searchInput: document.getElementById('movSearch'),
-        filters: {
-            cuenta_id: document.getElementById('movFilterCuenta'),
-            tipo_movimiento: document.getElementById('movFilterTipo'),
-            estado: document.getElementById('movFilterEstado'),
-            fecha_desde: document.getElementById('movFilterDesde'),
-            fecha_hasta: document.getElementById('movFilterHasta'),
-        },
-        clearBtn: document.getElementById('btnLimpiarMov'),
-        colSpan: 9,
-        onDataLoaded: (data) => {
+        extraFilters: [
+            { name: 'cuenta_id', element: document.getElementById('movFilterCuenta') },
+            { name: 'tipo_movimiento', element: document.getElementById('movFilterTipo') },
+            { name: 'estado', element: document.getElementById('movFilterEstado') },
+            { name: 'fecha_desde', element: document.getElementById('movFilterDesde') },
+            { name: 'fecha_hasta', element: document.getElementById('movFilterHasta') },
+        ],
+        clearFiltersBtn: document.getElementById('btnLimpiarMov'),
+        onLoaded: ({ data }) => {
             const res = data?.resumen || {};
             const ing = Number(res.ingresos_pen || 0);
             const egr = Number(res.egresos_pen || 0);
@@ -87,7 +180,6 @@ if (rootEl) {
             if (kpiNeto) kpiNeto.textContent = formatCurrency(ing - egr, 'PEN');
         },
         renderRow: (m) => {
-            const tr = document.createElement('tr');
             const esAnulado = m.estado === 'ANULADO';
             const tipoBadge = m.tipo_movimiento === 'INGRESO'
                 ? `<span class="erp-badge-success">${renderIcon('entrada', 'me-1')}INGRESO</span>`
@@ -96,8 +188,8 @@ if (rootEl) {
                     : `<span class="erp-badge-info">${renderIcon('transferencia', 'me-1')}TRANSF.</span>`);
 
             const estadoBadge = esAnulado
-                ? `<span class="erp-badge-danger">ANULADO</span>`
-                : `<span class="erp-badge-success">CONFIRMADO</span>`;
+                ? '<span class="erp-badge-danger">ANULADO</span>'
+                : '<span class="erp-badge-success">CONFIRMADO</span>';
 
             const cuentaTxt = m.tipo_movimiento === 'TRANSFERENCIA_INTERNA'
                 ? `${escapeHtml(m.cuenta_nombre)} → ${escapeHtml(m.cuenta_destino_nombre || '')}`
@@ -107,32 +199,39 @@ if (rootEl) {
             const montoCls = m.tipo_movimiento === 'INGRESO' ? 'text-success' : (m.tipo_movimiento === 'EGRESO' ? 'text-danger' : 'text-info');
 
             const btns = [
-                `<button type="button" class="btn btn-sm btn-outline-secondary btn-ver-mov" data-id="${m.id}" title="Ver detalle">${renderIcon('ver')}</button>`,
+                `<button type="button" class="btn btn-sm btn-outline-secondary btn-ver-mov" data-id="${Number(m.id)}" title="Ver detalle">${renderIcon('ver')}</button>`,
             ];
             if (perms.anular && !esAnulado) {
-                btns.push(`<button type="button" class="btn btn-sm btn-outline-danger btn-anular-mov" data-id="${m.id}" data-codigo="${escapeHtml(m.codigo_movimiento)}" title="Anular">${renderIcon('anular')}</button>`);
+                btns.push(`<button type="button" class="btn btn-sm btn-outline-danger btn-anular-mov" data-id="${Number(m.id)}" data-codigo="${escapeHtml(m.codigo_movimiento)}" title="Anular">${renderIcon('anular')}</button>`);
             }
 
-            tr.innerHTML = `
-                <td class="erp-mono fw-semibold">${escapeHtml(m.codigo_movimiento)}</td>
-                <td class="small">${escapeHtml(formatDateUi(m.fecha_movimiento))}</td>
-                <td>${tipoBadge}</td>
-                <td class="small">${cuentaTxt}</td>
-                <td class="small">
-                    <div class="fw-semibold">${escapeHtml(m.concepto_nombre || '')}</div>
-                    <div class="text-secondary">${escapeHtml(m.tercero_nombre || '—')}</div>
-                </td>
-                <td class="small">
-                    <span>${escapeHtml(m.metodo_pago)}</span>
-                    ${m.numero_operacion ? `<div class="erp-mono text-secondary">${escapeHtml(m.numero_operacion)}</div>` : ''}
-                </td>
-                <td class="text-end erp-mono fw-bold ${esAnulado ? 'text-decoration-line-through text-muted' : montoCls}">
-                    ${signo}${formatCurrency(m.monto, m.moneda)}
-                </td>
-                <td class="text-center">${estadoBadge}</td>
-                <td class="text-end"><div class="btn-group btn-group-sm">${btns.join('')}</div></td>
+            const terRaw = String(m.tercero_nombre || '').trim();
+            const terVis = abreviarRazonSocial(terRaw) || '—';
+            const terTitleAttr = terRaw !== '' && terRaw !== terVis
+                ? ` title="${escapeHtml(terRaw)}"`
+                : '';
+
+            return `
+                <tr>
+                    <td class="erp-mono fw-semibold">${escapeHtml(m.codigo_movimiento)}</td>
+                    <td class="small">${escapeHtml(formatDateUi(m.fecha_movimiento))}</td>
+                    <td>${tipoBadge}</td>
+                    <td class="small">${cuentaTxt}</td>
+                    <td class="small">
+                        <div class="fw-semibold">${escapeHtml(m.concepto_nombre || '')}</div>
+                        <div class="text-secondary"${terTitleAttr}>${escapeHtml(terVis)}</div>
+                    </td>
+                    <td class="small">
+                        <span>${escapeHtml(m.metodo_pago)}</span>
+                        ${m.numero_operacion ? `<div class="erp-mono text-secondary">${escapeHtml(m.numero_operacion)}</div>` : ''}
+                    </td>
+                    <td class="text-end erp-mono fw-bold ${esAnulado ? 'text-decoration-line-through text-muted' : montoCls}">
+                        ${signo}${formatCurrency(m.monto, m.moneda)}
+                    </td>
+                    <td class="text-center">${estadoBadge}</td>
+                    <td class="text-end"><div class="btn-group btn-group-sm">${btns.join('')}</div></td>
+                </tr>
             `;
-            return tr;
         },
     });
 
@@ -141,6 +240,7 @@ if (rootEl) {
         form?.querySelectorAll('.is-invalid').forEach((el) => el.classList.remove('is-invalid'));
         terceroSelectCtrl?.clear(true);
         poblarConceptos();
+        if (inputFecha) inputFecha.value = ahoraLocalDatetime();
         modal?.show();
     });
 
@@ -161,14 +261,14 @@ if (rootEl) {
                         if (fb) fb.textContent = String(msg);
                     }
                 });
-                mostrarToast('error', res.message || 'No se pudo registrar el movimiento.');
+                mostrarToast({ mensaje: res.message || 'No se pudo registrar el movimiento.', tipo: 'error' });
                 return;
             }
             modal?.hide();
-            mostrarToast('success', res.message);
+            mostrarToast({ mensaje: res.message || 'Movimiento registrado.', tipo: 'exito' });
             tableCtrl.reload();
         } catch (err) {
-            mostrarAlerta('error', 'Error', err.message || '');
+            await mostrarAlerta({ titulo: 'Error', texto: err.message || '', icono: 'error' });
         } finally {
             if (btnGuardar) btnGuardar.disabled = false;
         }
@@ -189,13 +289,14 @@ if (rootEl) {
     async function verDetalle(id) {
         const res = await apiFetch(`${baseUrl}/tesoreria/movimientos/detalle?id=${id}`);
         if (!res.success || !res.data?.movimiento) {
-            mostrarAlerta('error', 'Error', res.message || 'No se pudo cargar el detalle.');
+            await mostrarAlerta({ titulo: 'Error', texto: res.message || 'No se pudo cargar el detalle.', icono: 'error' });
             return;
         }
         const m = res.data.movimiento;
         const apls = res.data.aplicaciones || [];
         const aplHtml = apls.length
             ? `<h6 class="fw-bold mt-3 mb-2">Documentos Aplicados</h6>
+               <div class="table-responsive">
                <table class="table table-sm border mb-0">
                  <thead><tr><th>Tipo</th><th>Código</th><th>Comprobante</th><th class="text-end">Monto Aplicado</th></tr></thead>
                  <tbody>${apls.map((a) => `
@@ -206,7 +307,8 @@ if (rootEl) {
                       <td class="text-end erp-mono fw-semibold">${formatCurrency(a.monto_aplicado, m.moneda)}</td>
                     </tr>`).join('')}
                  </tbody>
-               </table>`
+               </table>
+               </div>`
             : '';
 
         detBody.innerHTML = `
@@ -217,7 +319,7 @@ if (rootEl) {
                 <div class="col-md-6"><strong>Cuenta:</strong> ${escapeHtml(m.cuenta_nombre)}</div>
                 <div class="col-md-6"><strong>Monto:</strong> <span class="erp-mono fw-bold">${formatCurrency(m.monto, m.moneda)}</span></div>
                 <div class="col-md-6"><strong>Concepto:</strong> ${escapeHtml(m.concepto_nombre || '—')}</div>
-                <div class="col-md-6"><strong>Tercero:</strong> ${escapeHtml(m.tercero_nombre || '—')}</div>
+                <div class="col-md-6"><strong>Tercero:</strong> <span title="${escapeHtml(m.tercero_nombre || '')}">${escapeHtml(abreviarRazonSocial(m.tercero_nombre) || '—')}</span></div>
                 <div class="col-md-6"><strong>Método:</strong> ${escapeHtml(m.metodo_pago)} ${m.numero_operacion ? `(${escapeHtml(m.numero_operacion)})` : ''}</div>
                 <div class="col-md-6"><strong>Origen / Usuario:</strong> ${escapeHtml(m.origen)} · ${escapeHtml(m.creado_por_usuario || '')}</div>
                 <div class="col-12"><strong>Observaciones:</strong> ${escapeHtml(m.observaciones || '—')}</div>
@@ -239,7 +341,17 @@ if (rootEl) {
             showCancelButton: true,
             confirmButtonText: 'Sí, anular',
             cancelButtonText: 'Cancelar',
-            confirmButtonColor: '#b91c1c',
+            reverseButtons: true,
+            focusCancel: true,
+            buttonsStyling: false,
+            customClass: {
+                popup: 'erp-swal-popup',
+                title: 'erp-swal-title',
+                htmlContainer: 'erp-swal-html',
+                actions: 'erp-swal-actions',
+                confirmButton: 'btn btn-danger px-4',
+                cancelButton: 'btn btn-outline-secondary px-4',
+            },
             inputValidator: (val) => (!val || val.trim().length < 5 ? 'Ingresa al menos 5 caracteres.' : null),
         });
         if (!result.isConfirmed) return;
@@ -250,14 +362,20 @@ if (rootEl) {
 
         const res = await apiFetch(`${baseUrl}/tesoreria/movimientos/anular`, { method: 'POST', body: fd });
         if (res.success) {
-            mostrarToast('success', res.message);
+            mostrarToast({ mensaje: res.message || 'Movimiento anulado.', tipo: 'exito' });
             tableCtrl.reload();
         } else {
-            mostrarAlerta('error', 'No se pudo anular', res.message || '');
+            await mostrarAlerta({ titulo: 'No se pudo anular', texto: res.message || '', icono: 'error' });
         }
     }
 
     tableCtrl.reload();
+}
+
+function ahoraLocalDatetime() {
+    const d = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 function formatCurrency(val, moneda = 'PEN') {

@@ -191,7 +191,8 @@ class VentaController
                 $val['data']['tercero_id'],
                 $val['data']['modo_precio'],
                 $val['data']['fecha_despacho'],
-                $val['data']['lineas_almacen']
+                $val['data']['lineas_almacen'],
+                $val['data']['cobro_inmediato']
             );
             if (!$res['ok']) {
                 Response::json(false, $res['message'], $res['data'], [], null, 422);

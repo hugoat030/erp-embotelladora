@@ -3,7 +3,7 @@
  */
 import { apiFetch } from '../core/api.js';
 import { cargarAdjuntosEntidad, createAdjuntosController, renderListaAdjuntosHtml } from '../core/adjuntos.js';
-import { formatDateUi, formatMoneyPen, formatQty } from '../core/formatters.js';
+import { abreviarRazonSocial, formatDateUi, formatMoneyPen, formatQty } from '../core/formatters.js';
 import { renderIcon } from '../core/icons.js';
 import { createRemoteSelect, refreshRemoteSelectExcluded } from '../core/select.js';
 import { createServerTable, escapeHtml } from '../core/table.js';
@@ -208,6 +208,12 @@ if (rootEl) {
     const confFechaEmision = document.getElementById('confVentaFechaEmision');
     const confTotal = document.getElementById('confVentaTotal');
     const confFechaDespacho = document.getElementById('conf_fecha_despacho');
+    const confCobroSwitchWrap = document.getElementById('confCobroSwitchWrap');
+    const confRegistrarCobro = document.getElementById('conf_registrar_cobro');
+    const confCobroFieldsWrap = document.getElementById('confCobroFieldsWrap');
+    const confCuentaId = document.getElementById('conf_cuenta_id');
+    const confMetodoPago = document.getElementById('conf_metodo_pago');
+    const confNumeroOperacion = document.getElementById('conf_numero_operacion');
     const confStockAlert = document.getElementById('confStockAlert');
     const confStockAlertText = document.getElementById('confStockAlertText');
     const confLineasBody = document.getElementById('confLineasBody');
@@ -216,6 +222,9 @@ if (rootEl) {
     const confState = {
         ventaId: 0,
         fechaEmision: '',
+        condicionPago: 'CONTADO',
+        moneda: 'PEN',
+        cuentasTesoreria: [],
         terceroIdOverride: null,
         modoPrecio: 'MANTENER',
         lineas: [],
@@ -224,6 +233,73 @@ if (rootEl) {
         asignaciones: [],
         splitSeq: 0,
     };
+
+    const METODO_PAGO_LABELS = Object.freeze({
+        EFECTIVO: 'EFECTIVO',
+        YAPE_PLIN: 'YAPE / PLIN',
+        TRANSFERENCIA: 'TRANSFERENCIA',
+        DEPOSITO: 'DEPÓSITO',
+        TARJETA: 'TARJETA',
+        CHEQUE: 'CHEQUE',
+    });
+
+    const METODOS_CUENTA_FALLBACK = Object.freeze({
+        CAJA_EFECTIVO: ['EFECTIVO'],
+        BILLETERA_DIGITAL: ['YAPE_PLIN'],
+        CUENTA_BANCARIA: ['TRANSFERENCIA', 'DEPOSITO', 'YAPE_PLIN', 'CHEQUE'],
+        POS_TARJETA: ['TARJETA'],
+    });
+
+    function resolverMetodosCuentaConfirmacion(cta) {
+        if (!cta) return [];
+        const raw = Array.isArray(cta.metodos_pago_permitidos) ? cta.metodos_pago_permitidos : [];
+        const validos = raw
+            .map((m) => String(m || '').toUpperCase())
+            .filter((m, idx, arr) => Boolean(METODO_PAGO_LABELS[m]) && arr.indexOf(m) === idx);
+        if (validos.length > 0) return validos;
+        return METODOS_CUENTA_FALLBACK[String(cta.tipo || '').toUpperCase()] || ['EFECTIVO'];
+    }
+
+    function sincronizarMetodosCobroConfirmacion() {
+        if (!confMetodoPago) return;
+        const ctaId = Number(confCuentaId?.value || 0);
+        const cta = confState.cuentasTesoreria.find((c) => Number(c.id) === ctaId) || null;
+        if (!cta) {
+            confMetodoPago.innerHTML = '<option value="">Selecciona primero una cuenta...</option>';
+            confMetodoPago.disabled = true;
+            return;
+        }
+        const permitidos = resolverMetodosCuentaConfirmacion(cta);
+        confMetodoPago.innerHTML = permitidos
+            .map((cod) => `<option value="${cod}">${escapeHtml(METODO_PAGO_LABELS[cod] || cod)}</option>`)
+            .join('');
+        confMetodoPago.disabled = false;
+        confMetodoPago.value = permitidos[0] || '';
+    }
+
+    function limpiarErroresCobroConfirmacion() {
+        [confCuentaId, confMetodoPago, confNumeroOperacion].forEach((ctrl) => ctrl?.classList.remove('is-invalid'));
+        ['cuenta_id', 'metodo_pago', 'numero_operacion'].forEach((field) => {
+            const fb = formConf?.querySelector(`[data-error-for="${field}"]`);
+            if (fb) fb.textContent = '';
+        });
+    }
+
+    confRegistrarCobro?.addEventListener('change', () => {
+        const activo = Boolean(confRegistrarCobro.checked);
+        confCobroFieldsWrap?.classList.toggle('d-none', !activo);
+        if (activo) {
+            sincronizarMetodosCobroConfirmacion();
+        }
+        limpiarErroresCobroConfirmacion();
+    });
+
+    confCuentaId?.addEventListener('change', () => {
+        confCuentaId.classList.remove('is-invalid');
+        const fb = formConf?.querySelector('[data-error-for="cuenta_id"]');
+        if (fb) fb.textContent = '';
+        sincronizarMetodosCobroConfirmacion();
+    });
 
     const adjuntosCtrl = createAdjuntosController({
         baseUrl,
@@ -1012,6 +1088,7 @@ if (rootEl) {
         confFechaDespacho?.classList.remove('is-invalid');
         const fbFecha = formConf.querySelector('[data-error-for="fecha_despacho"]');
         if (fbFecha) fbFecha.textContent = '';
+        limpiarErroresCobroConfirmacion();
 
         const fechaDespacho = (confFechaDespacho?.value || '').trim();
         if (!fechaDespacho) {
@@ -1023,6 +1100,25 @@ if (rootEl) {
             confFechaDespacho?.classList.add('is-invalid');
             if (fbFecha) fbFecha.textContent = 'La fecha de despacho no puede ser anterior a la fecha de emisión.';
             return;
+        }
+
+        const registrarCobro = confState.condicionPago === 'CONTADO' && Boolean(confRegistrarCobro?.checked);
+        let cuentaIdCobro = null;
+        let metodoPagoCobro = null;
+        let numeroOperacionCobro = null;
+
+        if (registrarCobro) {
+            const ctaVal = Number(confCuentaId?.value || 0);
+            if (ctaVal <= 0) {
+                confCuentaId?.classList.add('is-invalid');
+                const fbCuenta = formConf.querySelector('[data-error-for="cuenta_id"]');
+                if (fbCuenta) fbCuenta.textContent = 'Selecciona la cuenta destino para el cobro.';
+                confCuentaId?.focus();
+                return;
+            }
+            cuentaIdCobro = ctaVal;
+            metodoPagoCobro = (confMetodoPago?.value || 'EFECTIVO').trim();
+            numeroOperacionCobro = (confNumeroOperacion?.value || '').trim();
         }
 
         const lineasAlmacen = [];
@@ -1065,6 +1161,10 @@ if (rootEl) {
                     lineas_almacen: lineasAlmacen,
                     tercero_id: confState.terceroIdOverride,
                     modo_precio: confState.modoPrecio,
+                    registrar_cobro: registrarCobro,
+                    cuenta_id: cuentaIdCobro,
+                    metodo_pago: metodoPagoCobro,
+                    numero_operacion: numeroOperacionCobro,
                 },
             });
             if (!res.success) {
@@ -1118,6 +1218,9 @@ if (rootEl) {
         }
 
         confState.ventaId = Number(item.id);
+        confState.condicionPago = String(item.condicion_pago || 'CONTADO').toUpperCase();
+        confState.moneda = String(item.moneda || 'PEN').toUpperCase();
+        confState.cuentasTesoreria = [];
         confState.terceroIdOverride = terceroIdOverride;
         confState.modoPrecio = modoPrecio;
         confState.lineas = [];
@@ -1125,8 +1228,16 @@ if (rootEl) {
         confState.asignaciones = [];
         confState.splitSeq = 0;
 
+        if (confRegistrarCobro) confRegistrarCobro.checked = false;
+        confCobroSwitchWrap?.classList.add('d-none');
+        confCobroFieldsWrap?.classList.add('d-none');
+        if (confCuentaId) confCuentaId.innerHTML = '<option value="">Selecciona cuenta...</option>';
+        sincronizarMetodosCobroConfirmacion();
+        if (confNumeroOperacion) confNumeroOperacion.value = '';
+        limpiarErroresCobroConfirmacion();
+
         if (confTitleText) confTitleText.textContent = `Confirmar ${item.codigo_venta}`;
-        if (confCliente) confCliente.textContent = item.cliente_nombre || '—';
+        if (confCliente) confCliente.textContent = abreviarRazonSocial(item.cliente_nombre || '') || '—';
         if (confFechaEmision) confFechaEmision.textContent = formatDateUi(item.fecha_emision || '');
         if (confTotal) confTotal.textContent = formatMontoMoneda(item.total || 0, item.moneda || 'PEN');
         confStockAlert?.classList.add('d-none');
@@ -1146,12 +1257,40 @@ if (rootEl) {
 
             const v = ctxRes.data.venta;
             const almacenes = Array.isArray(ctxRes.data.almacenes) ? ctxRes.data.almacenes : [];
+            const cuentasTes = Array.isArray(ctxRes.data.cuentas_tesoreria) ? ctxRes.data.cuentas_tesoreria : [];
             const lineas = Array.isArray(ctxRes.data.lineas) ? ctxRes.data.lineas : [];
 
             confState.fechaEmision = v.fecha_emision || '';
+            confState.condicionPago = String(v.condicion_pago || item.condicion_pago || 'CONTADO').toUpperCase();
+            confState.moneda = String(v.moneda || item.moneda || 'PEN').toUpperCase();
+            confState.cuentasTesoreria = cuentasTes;
             confState.almacenes = almacenes;
             confState.lineas = lineas;
             confState.asignaciones = [];
+
+            if (confTotal) {
+                confTotal.textContent = formatMontoMoneda(v.total ?? item.total ?? 0, confState.moneda);
+            }
+
+            if (confCuentaId) {
+                if (cuentasTes.length === 0) {
+                    confCuentaId.innerHTML = `<option value="">Sin cuentas activas en ${escapeHtml(confState.moneda)}</option>`;
+                } else {
+                    const optsCta = cuentasTes.map((c) => {
+                        const saldoTxt = Number(c.saldo_actual || 0).toLocaleString('es-PE', {
+                            minimumFractionDigits: 2,
+                            maximumFractionDigits: 2,
+                        });
+                        const tagPrinc = Number(c.es_principal) === 1 ? ' ★' : '';
+                        return `<option value="${Number(c.id)}">${escapeHtml(c.nombre)}${tagPrinc} (${escapeHtml(c.moneda)} ${saldoTxt})</option>`;
+                    }).join('');
+                    confCuentaId.innerHTML = `<option value="">Selecciona cuenta...</option>${optsCta}`;
+                    const cuentaPrincipal = cuentasTes.find((c) => Number(c.es_principal) === 1);
+                    confCuentaId.value = cuentaPrincipal ? String(cuentaPrincipal.id) : '';
+                }
+                sincronizarMetodosCobroConfirmacion();
+            }
+            confCobroSwitchWrap?.classList.toggle('d-none', confState.condicionPago !== 'CONTADO');
 
             lineas.forEach((ln) => {
                 if (!ln.requiere_almacen) return;
@@ -1751,6 +1890,20 @@ if (rootEl) {
             almTxt = `<div class="small fw-semibold erp-mono">${escapeHtml(v.almacen_codigo)}</div><div class="small text-secondary erp-mono">${escapeHtml(kxTxt)}</div>`;
         }
 
+        const clienteRaw = String(v.cliente_nombre || '').trim();
+        const clienteVis = abreviarRazonSocial(clienteRaw) || '—';
+        const clienteTitleAttr = clienteRaw !== '' && clienteRaw !== clienteVis
+            ? ` title="${escapeHtml(clienteRaw)}"`
+            : '';
+        const sinDocBadge = v.cliente_sin_doc
+            ? '<span class="badge erp-badge-warning ms-1">Sin RUC/DNI</span>'
+            : '';
+        const obsRaw = String(v.observaciones || '').trim();
+        const obsLinea = obsRaw.replace(/\s+/g, ' ');
+        const obsSubtituloHtml = obsRaw !== ''
+            ? `<div class="small text-secondary text-truncate mt-1" style="max-width: 260px;" title="${escapeHtml(obsRaw)}">${escapeHtml(obsLinea)}</div>`
+            : '';
+
         return `
             <tr>
                 <td>
@@ -1759,11 +1912,8 @@ if (rootEl) {
                 </td>
                 <td class="erp-mono small">${escapeHtml(formatDateUi(v.fecha_emision))}</td>
                 <td>
-                    <div class="fw-semibold">${escapeHtml(v.cliente_nombre)}</div>
-                    ${v.cliente_sin_doc
-                        ? `<div class="small mt-1"><span class="badge erp-badge-warning me-1">Sin RUC/DNI</span>${v.cliente_codigo_interno ? `<span class="erp-mono text-secondary me-1">${escapeHtml(v.cliente_codigo_interno)}</span>` : ''}${(v.cliente_telefono || v.cliente_direccion) ? `<span class="text-muted">${escapeHtml([v.cliente_telefono, v.cliente_direccion].filter(Boolean).join(' · '))}</span>` : ''}</div>`
-                        : ''}
-                    ${v.observaciones ? `<div class="small text-muted text-truncate" style="max-width: 240px;" title="${escapeHtml(v.observaciones)}">${escapeHtml(v.observaciones)}</div>` : ''}
+                    <div class="fw-semibold"${clienteTitleAttr}>${escapeHtml(clienteVis)}${sinDocBadge}</div>
+                    ${obsSubtituloHtml}
                 </td>
                 <td>
                     ${(v.estado === 'BORRADOR' || v.estado === 'PROFORMA')
@@ -2005,7 +2155,7 @@ if (rootEl) {
 
             detBody.innerHTML = `
                 <div class="row g-2 mb-3 small">
-                    <div class="col-md-6"><strong>Cliente:</strong> ${escapeHtml(v.cliente_nombre)} (${escapeHtml(v.cliente_documento || '—')})</div>
+                    <div class="col-md-6"><strong>Cliente:</strong> <span title="${escapeHtml(v.cliente_nombre || '')}">${escapeHtml(abreviarRazonSocial(v.cliente_nombre) || '—')}</span> (${escapeHtml(v.cliente_documento || '—')})</div>
                     <div class="col-md-6"><strong>Comprobante:</strong> ${escapeHtml(v.tipo_etiqueta)} · <span class="erp-mono">${escapeHtml(comp)}</span></div>
                     <div class="col-md-6"><strong>Almacén origen:</strong> ${Number(v.almacenes_count || 0) > 1 ? `Varios almacenes (${Number(v.almacenes_count)})` : (v.almacen_nombre ? escapeHtml(`${v.almacen_codigo} — ${v.almacen_nombre}`) : 'Solo servicios')}</div>
                     <div class="col-md-6"><strong>Fecha emisión:</strong> <span class="erp-mono">${escapeHtml(formatDateUi(v.fecha_emision))}</span>${v.fecha_despacho ? ` · <strong>Despacho:</strong> <span class="erp-mono">${escapeHtml(formatDateUi(v.fecha_despacho))}</span>` : ''}${v.fecha_vencimiento ? ` · <strong>Vigencia/Venc.:</strong> <span class="erp-mono">${escapeHtml(formatDateUi(v.fecha_vencimiento))}</span>` : ''} · <strong>Condición:</strong> ${escapeHtml(v.condicion_pago)} (${escapeHtml(v.estado_pago || 'PENDIENTE')}) · <strong>Moneda:</strong> ${escapeHtml(v.moneda)}</div>

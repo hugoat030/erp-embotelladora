@@ -153,7 +153,7 @@ $permisosUi = [
 
 <!-- Modal Nuevo Movimiento Manual -->
 <div class="modal fade" id="modalMovimiento" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-lg">
+    <div class="modal-dialog modal-lg modal-fullscreen-sm-down">
         <form class="modal-content" id="formMovimiento" novalidate>
             <div class="modal-header">
                 <h5 class="modal-title d-flex align-items-center gap-2">
@@ -213,6 +213,7 @@ $permisosUi = [
                             <option value="TARJETA">TARJETA</option>
                             <option value="CHEQUE">CHEQUE</option>
                         </select>
+                        <div class="invalid-feedback"></div>
                     </div>
                     <div class="col-md-4">
                         <label class="form-label small fw-semibold" for="mov_monto">Monto *</label>
@@ -238,8 +239,8 @@ $permisosUi = [
                 </div>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
-                <button type="submit" class="btn btn-primary d-inline-flex align-items-center gap-2" id="btnGuardarMovimiento">
+                <button type="button" class="btn btn-outline-secondary flex-fill flex-sm-grow-0" data-bs-dismiss="modal">Cancelar</button>
+                <button type="submit" class="btn btn-primary d-inline-flex align-items-center justify-content-center gap-2 flex-fill flex-sm-grow-0" id="btnGuardarMovimiento">
                     <i class="<?= htmlspecialchars($icons['guardar'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
                     <span>Registrar movimiento</span>
                 </button>

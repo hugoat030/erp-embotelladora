@@ -29,7 +29,7 @@ $permisosUi = ['cobrar' => $puedeCobrar];
         </div>
         <div class="erp-alm-header-actions">
             <?php if ($puedeCobrar): ?>
-                <button type="button" class="btn btn-success d-none d-inline-flex align-items-center gap-2" id="btnCobrarSeleccionados">
+                <button type="button" class="btn btn-success d-none align-items-center gap-2" id="btnCobrarSeleccionados">
                     <i class="<?= htmlspecialchars($icons['moneda'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
                     <span>Cobrar seleccionados (<span id="cxcSelCount">0</span>)</span>
                 </button>
@@ -41,16 +41,16 @@ $permisosUi = ['cobrar' => $puedeCobrar];
         <div class="col-12 col-md-4">
             <div class="card border-0 shadow-sm h-100">
                 <div class="card-body py-3">
-                    <div class="small text-secondary">Por Cobrar Soles (PEN)</div>
-                    <div class="h4 fw-bold erp-mono text-primary mb-0" id="kpiCxcPen">S/ 0.00</div>
+                    <div class="small text-secondary">Cobranza Contado (PEN)</div>
+                    <div class="h4 fw-bold erp-mono text-primary mb-0" id="kpiCxcContadoPen">S/ 0.00</div>
                 </div>
             </div>
         </div>
         <div class="col-12 col-md-4">
             <div class="card border-0 shadow-sm h-100">
                 <div class="card-body py-3">
-                    <div class="small text-secondary">Por Cobrar Dólares (USD)</div>
-                    <div class="h4 fw-bold erp-mono text-info mb-0" id="kpiCxcUsd">US$ 0.00</div>
+                    <div class="small text-secondary">Cartera Crédito (PEN)</div>
+                    <div class="h4 fw-bold erp-mono text-info mb-0" id="kpiCxcCreditoPen">S/ 0.00</div>
                 </div>
             </div>
         </div>
@@ -67,17 +67,24 @@ $permisosUi = ['cobrar' => $puedeCobrar];
     <div class="erp-table-card">
         <div class="erp-table-toolbar">
             <div class="row g-2 align-items-center w-100">
-                <div class="col-12 col-md-4">
+                <div class="col-12 col-lg-3">
                     <div class="input-group input-group-sm">
                         <span class="input-group-text"><i class="<?= htmlspecialchars($icons['buscar'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i></span>
                         <input type="search" class="form-control" id="cxcSearch" placeholder="Código venta, comprobante o cliente...">
                     </div>
                 </div>
-                <div class="col-6 col-md-3">
-                    <select class="form-select form-select-sm" id="cxcFilterCliente"></select>
+                <div class="col-12 col-sm-6 col-lg-3">
+                    <select class="form-select form-select-sm" id="cxcFilterCliente" aria-label="Filtrar por cliente"></select>
                 </div>
-                <div class="col-6 col-md-3">
-                    <select class="form-select form-select-sm" id="cxcFilterEstado">
+                <div class="col-6 col-sm-3 col-lg-2">
+                    <select class="form-select form-select-sm" id="cxcFilterCondicion" aria-label="Filtrar por condición de pago">
+                        <option value="">Todas las condiciones</option>
+                        <option value="CONTADO">Contado</option>
+                        <option value="CREDITO">Crédito</option>
+                    </select>
+                </div>
+                <div class="col-6 col-sm-3 col-lg-2">
+                    <select class="form-select form-select-sm" id="cxcFilterEstado" aria-label="Filtrar por estado de pago">
                         <option value="PENDIENTES" selected>Pendientes y Parciales</option>
                         <option value="PENDIENTE">Solo PENDIENTE</option>
                         <option value="PARCIAL">Solo PARCIAL</option>
@@ -85,7 +92,7 @@ $permisosUi = ['cobrar' => $puedeCobrar];
                         <option value="TODOS">Todos</option>
                     </select>
                 </div>
-                <div class="col-12 col-md-2 text-end">
+                <div class="col-12 col-lg-2 text-end">
                     <button type="button" class="btn btn-sm btn-outline-secondary" id="btnLimpiarCxc">
                         <i class="<?= htmlspecialchars($icons['limpiar'] ?? '', ENT_QUOTES, 'UTF-8') ?> me-1" aria-hidden="true"></i>Limpiar
                     </button>
@@ -101,6 +108,7 @@ $permisosUi = ['cobrar' => $puedeCobrar];
                         <th style="width: 36px;"><input type="checkbox" class="form-check-input" id="cxcCheckAll" aria-label="Seleccionar todos"></th>
                         <th>Venta / Comprobante</th>
                         <th>Cliente</th>
+                        <th class="text-center">Condición</th>
                         <th>Emisión / Venc.</th>
                         <th class="text-end">Total</th>
                         <th class="text-end">Pagado</th>
@@ -132,7 +140,7 @@ $permisosUi = ['cobrar' => $puedeCobrar];
 
 <!-- Modal Registrar Cobro -->
 <div class="modal fade" id="modalCobroCxc" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-lg">
+    <div class="modal-dialog modal-lg modal-fullscreen-sm-down">
         <form class="modal-content" id="formCobroCxc" novalidate>
             <div class="modal-header">
                 <h5 class="modal-title d-flex align-items-center gap-2">
@@ -194,8 +202,8 @@ $permisosUi = ['cobrar' => $puedeCobrar];
                 </div>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
-                <button type="submit" class="btn btn-success d-inline-flex align-items-center gap-2" id="btnConfirmarCobro">
+                <button type="button" class="btn btn-outline-secondary flex-fill flex-sm-grow-0" data-bs-dismiss="modal">Cancelar</button>
+                <button type="submit" class="btn btn-success d-inline-flex align-items-center justify-content-center gap-2 flex-fill flex-sm-grow-0" id="btnConfirmarCobro">
                     <i class="<?= htmlspecialchars($icons['confirmar'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
                     <span>Confirmar cobro</span>
                 </button>

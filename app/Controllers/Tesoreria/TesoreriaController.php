@@ -265,9 +265,10 @@ class TesoreriaController
         $page = max(1, (int) ($_GET['page'] ?? 1));
         $perPage = max(1, min(100, (int) ($_GET['per_page'] ?? 25)));
         $filtros = [
-            'q'           => (string) ($_GET['q'] ?? ''),
-            'estado_pago' => (string) ($_GET['estado_pago'] ?? 'PENDIENTES'),
-            'tercero_id'  => (int) ($_GET['tercero_id'] ?? 0),
+            'q'              => (string) ($_GET['q'] ?? ''),
+            'estado_pago'    => (string) ($_GET['estado_pago'] ?? 'PENDIENTES'),
+            'condicion_pago' => (string) ($_GET['condicion_pago'] ?? ''),
+            'tercero_id'     => (int) ($_GET['tercero_id'] ?? 0),
         ];
 
         try {
@@ -325,9 +326,10 @@ class TesoreriaController
         $page = max(1, (int) ($_GET['page'] ?? 1));
         $perPage = max(1, min(100, (int) ($_GET['per_page'] ?? 25)));
         $filtros = [
-            'q'           => (string) ($_GET['q'] ?? ''),
-            'estado_pago' => (string) ($_GET['estado_pago'] ?? 'PENDIENTES'),
-            'tercero_id'  => (int) ($_GET['tercero_id'] ?? 0),
+            'q'              => (string) ($_GET['q'] ?? ''),
+            'estado_pago'    => (string) ($_GET['estado_pago'] ?? 'PENDIENTES'),
+            'condicion_pago' => (string) ($_GET['condicion_pago'] ?? ''),
+            'tercero_id'     => (int) ($_GET['tercero_id'] ?? 0),
         ];
 
         try {

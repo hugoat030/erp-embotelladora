@@ -4,6 +4,7 @@
  * nunca en listas cortas fijas (2-5 opciones como estados o paginación).
  */
 import { apiFetch } from './api.js';
+import { abreviarRazonSocial } from './formatters.js';
 import { escapeHtml } from './table.js';
 
 /**
@@ -260,15 +261,16 @@ export function createRemoteSelect(selectEl, options) {
                         sub = `<div class="erp-ts-option-sub">${escapeHtml(subStr)}</div>`;
                     }
                 }
+                const labelVis = abreviarRazonSocial(resolveLabel(item));
                 return `
                     <div>
-                        <div class="erp-ts-option-title">${escapeHtml(resolveLabel(item))}</div>
+                        <div class="erp-ts-option-title">${escapeHtml(labelVis)}</div>
                         ${sub}
                     </div>
                 `;
             },
             item(item) {
-                return `<div>${escapeHtml(resolveLabel(item))}</div>`;
+                return `<div>${escapeHtml(abreviarRazonSocial(resolveLabel(item)))}</div>`;
             },
             no_results(data) {
                 const q = String(data.input ?? '').trim();

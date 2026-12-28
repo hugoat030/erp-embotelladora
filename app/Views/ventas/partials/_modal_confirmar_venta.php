@@ -25,7 +25,7 @@ $icons = isset($icons) && is_array($icons) ? $icons : require dirname(__DIR__, 4
                     <div class="fw-bold erp-mono text-primary" id="confVentaTotal">S/ 0.00</div>
                 </div>
 
-                <div class="row g-3 mb-3">
+                <div class="row g-3 mb-3 align-items-end">
                     <div class="col-12 col-sm-5 col-md-4">
                         <label for="conf_fecha_despacho" class="form-label small fw-semibold mb-1">
                             Fecha de despacho <span class="text-danger">*</span>
@@ -38,6 +38,62 @@ $icons = isset($icons) && is_array($icons) ? $icons : require dirname(__DIR__, 4
                             required
                         >
                         <div class="invalid-feedback" data-error-for="fecha_despacho"></div>
+                    </div>
+                    <div class="col-12 col-sm-7 col-md-8 d-none" id="confCobroSwitchWrap">
+                        <div class="form-check form-switch mb-1">
+                            <input
+                                class="form-check-input"
+                                type="checkbox"
+                                role="switch"
+                                id="conf_registrar_cobro"
+                                name="registrar_cobro"
+                                value="1"
+                            >
+                            <label class="form-check-label small fw-semibold" for="conf_registrar_cobro">
+                                ¿Registrar cobro ahora mismo?
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="row g-2 mb-3 p-2 rounded border bg-light-subtle d-none" id="confCobroFieldsWrap">
+                    <div class="col-12 col-md-5">
+                        <label for="conf_cuenta_id" class="form-label small fw-semibold mb-1">
+                            Cuenta destino <span class="text-danger">*</span>
+                        </label>
+                        <select class="form-select form-select-sm" id="conf_cuenta_id" name="cuenta_id">
+                            <option value="">Selecciona cuenta...</option>
+                        </select>
+                        <div class="invalid-feedback" data-error-for="cuenta_id"></div>
+                    </div>
+                    <div class="col-12 col-sm-6 col-md-3">
+                        <label for="conf_metodo_pago" class="form-label small fw-semibold mb-1">
+                            Método de pago <span class="text-danger">*</span>
+                        </label>
+                        <select class="form-select form-select-sm" id="conf_metodo_pago" name="metodo_pago">
+                            <option value="EFECTIVO">EFECTIVO</option>
+                            <option value="YAPE_PLIN">YAPE / PLIN</option>
+                            <option value="TRANSFERENCIA">TRANSFERENCIA</option>
+                            <option value="DEPOSITO">DEPÓSITO</option>
+                            <option value="TARJETA">TARJETA</option>
+                            <option value="CHEQUE">CHEQUE</option>
+                        </select>
+                        <div class="invalid-feedback" data-error-for="metodo_pago"></div>
+                    </div>
+                    <div class="col-12 col-sm-6 col-md-4">
+                        <label for="conf_numero_operacion" class="form-label small fw-semibold mb-1">
+                            N° de operación
+                        </label>
+                        <input
+                            type="text"
+                            class="form-control form-control-sm erp-mono text-uppercase"
+                            id="conf_numero_operacion"
+                            name="numero_operacion"
+                            maxlength="60"
+                            placeholder="Opcional"
+                            autocomplete="off"
+                        >
+                        <div class="invalid-feedback" data-error-for="numero_operacion"></div>
                     </div>
                 </div>
 

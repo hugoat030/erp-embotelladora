@@ -21,7 +21,7 @@ class MovimientoRepository extends BaseRepository
 
         $q = trim((string) ($filtros['q'] ?? ''));
         if ($q !== '') {
-            $where[] = '(m.codigo_movimiento LIKE :q OR m.numero_operacion LIKE :q OR m.observaciones LIKE :q OR t.razon_social LIKE :q OR t.numero_documento LIKE :q)';
+            $where[] = "(m.codigo_movimiento LIKE :q OR m.numero_operacion LIKE :q OR m.observaciones LIKE :q OR COALESCE(t.nombre_completo, t.razon_social, '') LIKE :q OR COALESCE(t.numero_documento, '') LIKE :q)";
             $params[':q'] = '%' . $q . '%';
         }
 
@@ -82,7 +82,7 @@ class MovimientoRepository extends BaseRepository
                     cd.nombre AS cuenta_destino_nombre,
                     con.codigo AS concepto_codigo,
                     con.nombre AS concepto_nombre,
-                    t.razon_social AS tercero_nombre,
+                    COALESCE(NULLIF(t.nombre_completo, ''), t.razon_social) AS tercero_nombre,
                     t.numero_documento AS tercero_documento,
                     u.usuario AS creado_por_usuario,
                     (SELECT COUNT(*) FROM tesoreria_movimiento_aplicaciones a
@@ -138,7 +138,7 @@ class MovimientoRepository extends BaseRepository
                     cd.nombre AS cuenta_destino_nombre,
                     con.codigo AS concepto_codigo,
                     con.nombre AS concepto_nombre,
-                    t.razon_social AS tercero_nombre,
+                    COALESCE(NULLIF(t.nombre_completo, ''), t.razon_social) AS tercero_nombre,
                     t.numero_documento AS tercero_documento,
                     uc.usuario AS creado_por_usuario,
                     ua.usuario AS anulado_por_usuario
@@ -343,6 +343,12 @@ class MovimientoRepository extends BaseRepository
             $where[] = "v.estado_pago IN ('PENDIENTE', 'PARCIAL')";
         }
 
+        $condicionPago = strtoupper(trim((string) ($filtros['condicion_pago'] ?? '')));
+        if (in_array($condicionPago, ['CONTADO', 'CREDITO'], true)) {
+            $where[] = 'v.condicion_pago = :condicion_pago';
+            $params[':condicion_pago'] = $condicionPago;
+        }
+
         $terceroId = (int) ($filtros['tercero_id'] ?? 0);
         if ($terceroId > 0) {
             $where[] = 'v.tercero_id = :tercero_id';
@@ -420,6 +426,8 @@ class MovimientoRepository extends BaseRepository
             "SELECT
                 COALESCE(SUM(CASE WHEN moneda = 'PEN' THEN (total - monto_pagado) ELSE 0 END), 0) AS por_cobrar_pen,
                 COALESCE(SUM(CASE WHEN moneda = 'USD' THEN (total - monto_pagado) ELSE 0 END), 0) AS por_cobrar_usd,
+                COALESCE(SUM(CASE WHEN moneda = 'PEN' AND condicion_pago = 'CONTADO' THEN (total - monto_pagado) ELSE 0 END), 0) AS cobranza_contado_pen,
+                COALESCE(SUM(CASE WHEN moneda = 'PEN' AND condicion_pago = 'CREDITO' THEN (total - monto_pagado) ELSE 0 END), 0) AS cartera_credito_pen,
                 COALESCE(SUM(CASE WHEN moneda = 'PEN' AND fecha_vencimiento IS NOT NULL AND fecha_vencimiento < CURDATE() THEN (total - monto_pagado) ELSE 0 END), 0) AS vencido_pen
              FROM ventas
              WHERE empresa_id = :empresa_id
@@ -434,9 +442,11 @@ class MovimientoRepository extends BaseRepository
             'rows' => $rows,
             'meta' => $meta,
             'kpis' => [
-                'por_cobrar_pen' => (float) ($kpi['por_cobrar_pen'] ?? 0),
-                'por_cobrar_usd' => (float) ($kpi['por_cobrar_usd'] ?? 0),
-                'vencido_pen'    => (float) ($kpi['vencido_pen'] ?? 0),
+                'por_cobrar_pen'       => (float) ($kpi['por_cobrar_pen'] ?? 0),
+                'por_cobrar_usd'       => (float) ($kpi['por_cobrar_usd'] ?? 0),
+                'cobranza_contado_pen' => (float) ($kpi['cobranza_contado_pen'] ?? 0),
+                'cartera_credito_pen'  => (float) ($kpi['cartera_credito_pen'] ?? 0),
+                'vencido_pen'          => (float) ($kpi['vencido_pen'] ?? 0),
             ],
         ];
     }

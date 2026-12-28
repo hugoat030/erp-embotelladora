@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Validators\Tesoreria;
 
 use App\Core\TextNormalizer;
+use App\Services\Tesoreria\CuentaService;
 
 class CuentaValidator
 {
@@ -77,21 +78,50 @@ class CuentaValidator
             $errors['saldo_inicial'] = 'El saldo inicial no puede ser negativo.';
         }
 
+        $rawMetodos = $input['metodos_pago_permitidos'] ?? [];
+        if (is_string($rawMetodos)) {
+            $trimmed = trim($rawMetodos);
+            if ($trimmed === '') {
+                $rawMetodos = [];
+            } else {
+                $decoded = json_decode($trimmed, true);
+                $rawMetodos = is_array($decoded) ? $decoded : [$trimmed];
+            }
+        }
+
+        $validos = array_keys(CuentaService::METODOS_PAGO_META);
+        $metodosSeleccionados = [];
+        if (is_array($rawMetodos)) {
+            foreach ($rawMetodos as $m) {
+                $cod = TextNormalizer::upper($m);
+                if (in_array($cod, $validos, true) && !in_array($cod, $metodosSeleccionados, true)) {
+                    $metodosSeleccionados[] = $cod;
+                }
+            }
+        }
+
+        if (empty($metodosSeleccionados)) {
+            $errors['metodos_pago_permitidos'] = 'Selecciona al menos un método de pago permitido.';
+        } else {
+            $metodosSeleccionados = CuentaService::resolverMetodosPermitidos($tipo, $metodosSeleccionados);
+        }
+
         return [
             'ok'     => empty($errors),
             'errors' => $errors,
             'data'   => [
-                'id'            => $id,
-                'codigo'        => $codigo,
-                'nombre'        => $nombre,
-                'tipo'          => $tipo,
-                'moneda'        => $moneda,
-                'sucursal_id'   => $sucursalId,
-                'banco_nombre'  => $bancoNombre !== '' ? $bancoNombre : null,
-                'numero_cuenta' => $numeroCuenta !== '' ? $numeroCuenta : null,
-                'cci'           => $cci !== '' ? $cci : null,
-                'saldo_actual'  => number_format(max(0, $saldoInicial), 2, '.', ''),
-                'es_principal'  => !empty($input['es_principal']) && (string) $input['es_principal'] !== '0',
+                'id'                      => $id,
+                'codigo'                  => $codigo,
+                'nombre'                  => $nombre,
+                'tipo'                    => $tipo,
+                'moneda'                  => $moneda,
+                'sucursal_id'             => $sucursalId,
+                'banco_nombre'            => $bancoNombre !== '' ? $bancoNombre : null,
+                'numero_cuenta'           => $numeroCuenta !== '' ? $numeroCuenta : null,
+                'cci'                     => $cci !== '' ? $cci : null,
+                'metodos_pago_permitidos' => $metodosSeleccionados,
+                'saldo_actual'            => number_format(max(0, $saldoInicial), 2, '.', ''),
+                'es_principal'            => !empty($input['es_principal']) && (string) $input['es_principal'] !== '0',
             ],
         ];
     }

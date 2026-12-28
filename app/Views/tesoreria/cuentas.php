@@ -153,7 +153,7 @@ $permisosUi = [
 </div>
 
 <div class="modal fade" id="modalCuenta" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-lg">
+    <div class="modal-dialog modal-lg modal-fullscreen-sm-down">
         <form class="modal-content" id="formCuenta" novalidate>
             <div class="modal-header">
                 <h5 class="modal-title d-flex align-items-center gap-2">
@@ -219,6 +219,50 @@ $permisosUi = [
                         <input type="text" class="form-control erp-mono text-uppercase" id="cta_cci" name="cci" maxlength="30">
                         <div class="invalid-feedback"></div>
                     </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-semibold mb-1">Métodos de pago permitidos *</label>
+                        <div class="p-2 rounded border bg-light-subtle" id="ctaMetodosWrap">
+                            <div class="row g-2">
+                                <div class="col-6 col-sm-4">
+                                    <div class="form-check mb-0">
+                                        <input class="form-check-input cta-metodo-chk" type="checkbox" name="metodos_pago_permitidos[]" id="cta_met_efectivo" value="EFECTIVO">
+                                        <label class="form-check-label small" for="cta_met_efectivo">Efectivo</label>
+                                    </div>
+                                </div>
+                                <div class="col-6 col-sm-4">
+                                    <div class="form-check mb-0">
+                                        <input class="form-check-input cta-metodo-chk" type="checkbox" name="metodos_pago_permitidos[]" id="cta_met_yape_plin" value="YAPE_PLIN">
+                                        <label class="form-check-label small" for="cta_met_yape_plin">Yape / Plin</label>
+                                    </div>
+                                </div>
+                                <div class="col-6 col-sm-4">
+                                    <div class="form-check mb-0">
+                                        <input class="form-check-input cta-metodo-chk" type="checkbox" name="metodos_pago_permitidos[]" id="cta_met_transferencia" value="TRANSFERENCIA">
+                                        <label class="form-check-label small" for="cta_met_transferencia">Transferencia</label>
+                                    </div>
+                                </div>
+                                <div class="col-6 col-sm-4">
+                                    <div class="form-check mb-0">
+                                        <input class="form-check-input cta-metodo-chk" type="checkbox" name="metodos_pago_permitidos[]" id="cta_met_deposito" value="DEPOSITO">
+                                        <label class="form-check-label small" for="cta_met_deposito">Depósito</label>
+                                    </div>
+                                </div>
+                                <div class="col-6 col-sm-4">
+                                    <div class="form-check mb-0">
+                                        <input class="form-check-input cta-metodo-chk" type="checkbox" name="metodos_pago_permitidos[]" id="cta_met_tarjeta" value="TARJETA">
+                                        <label class="form-check-label small" for="cta_met_tarjeta">Tarjeta</label>
+                                    </div>
+                                </div>
+                                <div class="col-6 col-sm-4">
+                                    <div class="form-check mb-0">
+                                        <input class="form-check-input cta-metodo-chk" type="checkbox" name="metodos_pago_permitidos[]" id="cta_met_cheque" value="CHEQUE">
+                                        <label class="form-check-label small" for="cta_met_cheque">Cheque</label>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="text-danger small mt-1 d-none" id="ctaMetodosError"></div>
+                    </div>
                     <div class="col-md-4" id="ctaSaldoInicialGroup">
                         <label class="form-label small fw-semibold" for="cta_saldo_inicial">Saldo Inicial</label>
                         <input type="number" step="0.01" min="0" class="form-control erp-mono text-end" id="cta_saldo_inicial" name="saldo_inicial" value="0.00">
@@ -235,8 +279,8 @@ $permisosUi = [
                 </div>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
-                <button type="submit" class="btn btn-primary d-inline-flex align-items-center gap-2" id="btnGuardarCuenta">
+                <button type="button" class="btn btn-outline-secondary flex-fill flex-sm-grow-0" data-bs-dismiss="modal">Cancelar</button>
+                <button type="submit" class="btn btn-primary d-inline-flex align-items-center justify-content-center gap-2 flex-fill flex-sm-grow-0" id="btnGuardarCuenta">
                     <i class="<?= htmlspecialchars($icons['guardar'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
                     <span>Guardar cuenta</span>
                 </button>
