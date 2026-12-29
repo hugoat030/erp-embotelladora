@@ -134,6 +134,7 @@ $permisosUi = ['pagar' => $puedePagar];
 <div class="modal fade" id="modalPagoCxp" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg">
         <form class="modal-content" id="formPagoCxp" novalidate>
+            <input type="hidden" name="idempotency_key" id="cxp_idempotency_key" value="">
             <div class="modal-header">
                 <h5 class="modal-title d-flex align-items-center gap-2">
                     <i class="<?= htmlspecialchars($icons['cxp'] ?? '', ENT_QUOTES, 'UTF-8') ?> text-danger" aria-hidden="true"></i>
@@ -168,6 +169,13 @@ $permisosUi = ['pagar' => $puedePagar];
                         <input type="text" class="form-control erp-mono text-uppercase" id="cxp_num_op" name="numero_operacion" maxlength="60">
                     </div>
                     <div class="col-md-8">
+                        <label class="form-label small fw-semibold" for="cxp_voucher">
+                            Voucher / Comprobante <span id="cxp_voucher_req" class="text-danger fw-normal">(obligatorio *)</span>
+                        </label>
+                        <input type="file" class="form-control" id="cxp_voucher" name="voucher" accept=".jpg,.jpeg,.png,.webp,.pdf">
+                        <div class="invalid-feedback"></div>
+                    </div>
+                    <div class="col-12">
                         <label class="form-label small fw-semibold" for="cxp_obs">Observaciones</label>
                         <input type="text" class="form-control" id="cxp_obs" name="observaciones">
                     </div>

@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Services\Tesoreria;
 
 use App\Core\Database;
+use App\Repositories\Tesoreria\ConceptoRepository;
 use App\Repositories\Tesoreria\CuentaRepository;
+use App\Repositories\Tesoreria\MovimientoRepository;
 use App\Services\Seguridad\AuditLogger;
 use DomainException;
 use PDO;
@@ -194,13 +196,62 @@ class CuentaService
                 throw new DomainException('Ya existe una cuenta con el código ' . (string) $data['codigo'] . '.');
             }
 
+            $saldoInicial = round((float) ($data['saldo_actual'] ?? 0), 2);
+            if ($saldoInicial < 0) {
+                throw new DomainException('El saldo inicial no puede ser negativo.');
+            }
+
+            // Crear siempre en 0.00 para que todo saldo quede respaldado por un movimiento trazable
             $nuevoId = $this->repository->crear(array_merge($data, [
-                'empresa_id' => $empresaId,
-                'created_by' => $usuarioId,
+                'empresa_id'   => $empresaId,
+                'saldo_actual' => '0.00',
+                'created_by'   => $usuarioId,
             ]));
 
             if (!empty($data['es_principal'])) {
                 $this->repository->desmarcarPrincipales($empresaId, (string) $data['moneda'], $nuevoId);
+            }
+
+            $movAperturaCodigo = null;
+            if ($saldoInicial > 0) {
+                $conceptoRepo = new ConceptoRepository($this->pdo);
+                $movRepo = new MovimientoRepository($this->pdo);
+                $concepto = $conceptoRepo->buscarPorCodigo($empresaId, 'OTRO_INGRESO');
+                if ($concepto === null) {
+                    throw new DomainException('No existe el concepto de sistema OTRO_INGRESO para registrar el saldo inicial.');
+                }
+
+                $sucursalMovId = !empty($data['sucursal_id']) ? (int) $data['sucursal_id'] : 0;
+                if ($sucursalMovId <= 0) {
+                    $sucursales = $this->repository->listarSucursalesActivas($empresaId);
+                    $sucursalMovId = !empty($sucursales) ? (int) $sucursales[0]['id'] : 1;
+                }
+
+                $metodoApertura = $data['metodos_pago_permitidos'][0] ?? 'EFECTIVO';
+                $montoFmt = number_format($saldoInicial, 2, '.', '');
+                $movAperturaCodigo = $movRepo->generarSiguienteCodigo($empresaId, date('Y'));
+
+                $movRepo->crearMovimiento([
+                    'empresa_id'        => $empresaId,
+                    'sucursal_id'       => $sucursalMovId,
+                    'codigo_movimiento' => $movAperturaCodigo,
+                    'cuenta_id'         => $nuevoId,
+                    'cuenta_destino_id' => null,
+                    'concepto_id'       => (int) $concepto['id'],
+                    'tercero_id'        => null,
+                    'tipo_movimiento'   => 'INGRESO',
+                    'metodo_pago'       => $metodoApertura,
+                    'moneda'            => (string) $data['moneda'],
+                    'monto'             => $montoFmt,
+                    'fecha_movimiento'  => date('Y-m-d H:i:s'),
+                    'numero_operacion'  => null,
+                    'observaciones'     => 'Saldo inicial de apertura de cuenta',
+                    'origen'            => 'SISTEMA',
+                    'estado'            => 'CONFIRMADO',
+                    'created_by'        => $usuarioId,
+                ]);
+
+                $this->repository->actualizarSaldo($nuevoId, $empresaId, $montoFmt, $usuarioId);
             }
 
             $this->pdo->commit();
@@ -215,7 +266,8 @@ class CuentaService
                     'nombre'                  => $data['nombre'],
                     'tipo'                    => $data['tipo'],
                     'moneda'                  => $data['moneda'],
-                    'saldo_actual'            => (float) $data['saldo_actual'],
+                    'saldo_actual'            => $saldoInicial,
+                    'movimiento_apertura'     => $movAperturaCodigo,
                     'metodos_pago_permitidos' => $data['metodos_pago_permitidos'],
                 ],
                 $usuarioId,

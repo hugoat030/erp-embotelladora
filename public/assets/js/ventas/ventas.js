@@ -214,6 +214,25 @@ if (rootEl) {
     const confCuentaId = document.getElementById('conf_cuenta_id');
     const confMetodoPago = document.getElementById('conf_metodo_pago');
     const confNumeroOperacion = document.getElementById('conf_numero_operacion');
+    const confVoucher = document.getElementById('conf_voucher');
+    const confVoucherReq = document.getElementById('conf_voucher_req');
+    function sincronizarVoucherConfVenta() {
+        const obligatorio = Boolean(confRegistrarCobro?.checked) && String(confMetodoPago?.value || 'EFECTIVO').toUpperCase() !== 'EFECTIVO';
+        if (confVoucher) confVoucher.required = obligatorio;
+        if (confVoucherReq) {
+            confVoucherReq.textContent = obligatorio ? '(obligatorio *)' : '(opcional)';
+            confVoucherReq.className = obligatorio ? 'text-danger fw-semibold' : 'text-secondary fw-normal';
+        }
+    }
+    confMetodoPago?.addEventListener('change', sincronizarVoucherConfVenta);
+    confCuentaId?.addEventListener('change', () => setTimeout(sincronizarVoucherConfVenta, 0));
+    confRegistrarCobro?.addEventListener('change', () => {
+        if (confVoucher && !confRegistrarCobro.checked) {
+            confVoucher.value = '';
+            confVoucher.classList.remove('is-invalid');
+        }
+        sincronizarVoucherConfVenta();
+    });
     const confStockAlert = document.getElementById('confStockAlert');
     const confStockAlertText = document.getElementById('confStockAlertText');
     const confLineasBody = document.getElementById('confLineasBody');
@@ -1146,6 +1165,22 @@ if (rootEl) {
             return;
         }
 
+        const confVoucherInput = document.getElementById('conf_voucher');
+        confVoucherInput?.classList.remove('is-invalid');
+        const fileVoucher = confVoucherInput?.files?.[0] || null;
+        if (registrarCobro && String(metodoPagoCobro || 'EFECTIVO').toUpperCase() !== 'EFECTIVO' && !fileVoucher) {
+            confVoucherInput?.classList.add('is-invalid');
+            const fbV = formConf?.querySelector('[data-error-for="voucher"]');
+            if (fbV) fbV.textContent = 'Debes adjuntar el voucher o comprobante de pago para este método.';
+            return;
+        }
+        if (fileVoucher && fileVoucher.size > 4 * 1024 * 1024) {
+            confVoucherInput?.classList.add('is-invalid');
+            const fbV = formConf?.querySelector('[data-error-for="voucher"]');
+            if (fbV) fbV.textContent = 'El voucher supera el tamaño máximo de 4 MB.';
+            return;
+        }
+
         const originalHtml = btnEjecutarConfirmar?.innerHTML || '';
         if (btnEjecutarConfirmar) {
             btnEjecutarConfirmar.disabled = true;
@@ -1153,19 +1188,21 @@ if (rootEl) {
         }
 
         try {
+            const fd = new FormData();
+            fd.append('id', String(confState.ventaId));
+            fd.append('fecha_despacho', fechaDespacho);
+            fd.append('lineas_almacen', JSON.stringify(lineasAlmacen));
+            if (confState.terceroIdOverride) fd.append('tercero_id', String(confState.terceroIdOverride));
+            if (confState.modoPrecio) fd.append('modo_precio', String(confState.modoPrecio));
+            fd.append('registrar_cobro', registrarCobro ? '1' : '0');
+            if (cuentaIdCobro) fd.append('cuenta_id', String(cuentaIdCobro));
+            fd.append('metodo_pago', String(metodoPagoCobro || 'EFECTIVO'));
+            fd.append('numero_operacion', String(numeroOperacionCobro || ''));
+            if (registrarCobro && fileVoucher) fd.append('voucher', fileVoucher);
+
             const res = await apiFetch(`${baseUrl}/ventas/confirmar`, {
                 method: 'POST',
-                bodyJson: {
-                    id: confState.ventaId,
-                    fecha_despacho: fechaDespacho,
-                    lineas_almacen: lineasAlmacen,
-                    tercero_id: confState.terceroIdOverride,
-                    modo_precio: confState.modoPrecio,
-                    registrar_cobro: registrarCobro,
-                    cuenta_id: cuentaIdCobro,
-                    metodo_pago: metodoPagoCobro,
-                    numero_operacion: numeroOperacionCobro,
-                },
+                body: fd,
             });
             if (!res.success) {
                 await mostrarAlerta({ titulo: 'No se pudo confirmar', texto: res.message || 'Verifica el stock disponible en el almacén.', icono: 'warning' });

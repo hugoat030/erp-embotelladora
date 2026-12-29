@@ -12,9 +12,10 @@ class MovimientoValidator
 
     /**
      * @param array<string, mixed> $input
+     * @param array<string, mixed> $voucherFile
      * @return array{ok: bool, errors: array<string, string>, data: array<string, mixed>}
      */
-    public function validarManual(array $input): array
+    public function validarManual(array $input, array $voucherFile = []): array
     {
         $errors = [];
 
@@ -47,6 +48,11 @@ class MovimientoValidator
         $metodo = TextNormalizer::upper($input['metodo_pago'] ?? 'EFECTIVO');
         if (!in_array($metodo, self::METODOS, true)) {
             $errors['metodo_pago'] = 'Método de pago inválido.';
+        } elseif ($metodo !== 'EFECTIVO') {
+            $errUpload = (int) ($voucherFile['error'] ?? UPLOAD_ERR_NO_FILE);
+            if ($errUpload === UPLOAD_ERR_NO_FILE) {
+                $errors['voucher'] = 'Debes adjuntar el voucher o comprobante de pago para este método.';
+            }
         }
 
         $monto = round((float) ($input['monto'] ?? 0), 2);
@@ -77,6 +83,11 @@ class MovimientoValidator
 
         $obs = trim((string) ($input['observaciones'] ?? ''));
 
+        $idempotencyKey = trim((string) ($input['idempotency_key'] ?? ''));
+        if ($idempotencyKey !== '' && (mb_strlen($idempotencyKey) > 64 || !preg_match('/^[A-Za-z0-9\-_]+$/', $idempotencyKey))) {
+            $errors['idempotency_key'] = 'Clave de idempotencia inválida.';
+        }
+
         return [
             'ok'     => empty($errors),
             'errors' => $errors,
@@ -91,6 +102,7 @@ class MovimientoValidator
                 'fecha_movimiento'  => $fecha,
                 'numero_operacion'  => $numOp !== '' ? $numOp : null,
                 'observaciones'     => $obs !== '' ? $obs : null,
+                'idempotency_key'   => $idempotencyKey !== '' ? $idempotencyKey : null,
             ],
         ];
     }
@@ -99,9 +111,10 @@ class MovimientoValidator
      * Valida el registro de cobro (CxC Ventas) o pago (CxP Compras) sobre uno o varios documentos.
      *
      * @param array<string, mixed> $input
+     * @param array<string, mixed> $voucherFile
      * @return array{ok: bool, errors: array<string, string>, data: array<string, mixed>}
      */
-    public function validarAplicacionDocumentos(array $input): array
+    public function validarAplicacionDocumentos(array $input, array $voucherFile = []): array
     {
         $errors = [];
 
@@ -113,6 +126,11 @@ class MovimientoValidator
         $metodo = TextNormalizer::upper($input['metodo_pago'] ?? 'EFECTIVO');
         if (!in_array($metodo, self::METODOS, true)) {
             $errors['metodo_pago'] = 'Método de pago inválido.';
+        } elseif ($metodo !== 'EFECTIVO') {
+            $errUpload = (int) ($voucherFile['error'] ?? UPLOAD_ERR_NO_FILE);
+            if ($errUpload === UPLOAD_ERR_NO_FILE) {
+                $errors['voucher'] = 'Debes adjuntar el voucher o comprobante de pago para este método.';
+            }
         }
 
         $fecha = trim((string) ($input['fecha_movimiento'] ?? ''));
@@ -140,6 +158,7 @@ class MovimientoValidator
         }
 
         $aplicaciones = [];
+        $docIdsVistos = [];
         if (!is_array($itemsRaw) || empty($itemsRaw)) {
             $errors['aplicaciones'] = 'Debes incluir al menos un documento con monto a aplicar.';
         } else {
@@ -153,6 +172,11 @@ class MovimientoValidator
                     $errors['aplicaciones'] = 'Todos los documentos seleccionados deben tener un monto mayor a 0.00.';
                     break;
                 }
+                if (isset($docIdsVistos[$docId])) {
+                    $errors['aplicaciones'] = 'No se permite incluir el mismo documento más de una vez en el mismo cobro o pago.';
+                    break;
+                }
+                $docIdsVistos[$docId] = true;
                 $aplicaciones[] = [
                     'documento_id' => $docId,
                     'monto'        => $monto,
@@ -165,6 +189,11 @@ class MovimientoValidator
 
         $obs = trim((string) ($input['observaciones'] ?? ''));
 
+        $idempotencyKey = trim((string) ($input['idempotency_key'] ?? ''));
+        if ($idempotencyKey !== '' && (mb_strlen($idempotencyKey) > 64 || !preg_match('/^[A-Za-z0-9\-_]+$/', $idempotencyKey))) {
+            $errors['idempotency_key'] = 'Clave de idempotencia inválida.';
+        }
+
         return [
             'ok'     => empty($errors),
             'errors' => $errors,
@@ -175,6 +204,7 @@ class MovimientoValidator
                 'numero_operacion' => $numOp !== '' ? $numOp : null,
                 'observaciones'    => $obs !== '' ? $obs : null,
                 'aplicaciones'     => $aplicaciones,
+                'idempotency_key'  => $idempotencyKey !== '' ? $idempotencyKey : null,
             ],
         ];
     }

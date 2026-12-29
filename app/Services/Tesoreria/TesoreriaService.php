@@ -5,16 +5,26 @@ declare(strict_types=1);
 namespace App\Services\Tesoreria;
 
 use App\Core\Database;
+use App\Core\FileUploader;
 use App\Repositories\Tesoreria\ConceptoRepository;
 use App\Repositories\Tesoreria\CuentaRepository;
 use App\Repositories\Tesoreria\MovimientoRepository;
 use App\Services\Seguridad\AuditLogger;
 use DomainException;
 use PDO;
+use PDOException;
 use Throwable;
 
 class TesoreriaService
 {
+    public const VOUCHER_MAX_BYTES = 4194304; // 4 MB
+    public const VOUCHER_ALLOWED_MIMES = [
+        'image/jpeg'      => 'jpg',
+        'image/png'       => 'png',
+        'image/webp'      => 'webp',
+        'application/pdf' => 'pdf',
+    ];
+
     private PDO $pdo;
     private CuentaRepository $cuentaRepo;
     private ConceptoRepository $conceptoRepo;
@@ -43,8 +53,23 @@ class TesoreriaService
      */
     public function registrarMovimientoManual(int $empresaId, int $sucursalId, int $usuarioId, array $data): array
     {
+        $idempotencyKey = !empty($data['idempotency_key']) ? (string) $data['idempotency_key'] : null;
+
         $this->pdo->beginTransaction();
         try {
+            if ($idempotencyKey !== null) {
+                $existente = $this->movimientoRepo->buscarPorIdempotencyKey($empresaId, $idempotencyKey);
+                if ($existente !== null) {
+                    $this->pdo->commit();
+                    return [
+                        'ok'      => true,
+                        'message' => sprintf('Movimiento %s ya fue registrado previamente.', (string) $existente['codigo_movimiento']),
+                        'errors'  => [],
+                        'data'    => ['id' => (int) $existente['id'], 'codigo_movimiento' => (string) $existente['codigo_movimiento'], 'duplicado' => true],
+                    ];
+                }
+            }
+
             $tipo = (string) $data['tipo_movimiento'];
             $monto = round((float) $data['monto'], 2);
 
@@ -88,6 +113,11 @@ class TesoreriaService
 
             $this->validarMetodoPagoEnCuenta((string) $data['metodo_pago'], $cuentaOrigen, $cuentaDestino);
 
+            $voucherPath = !empty($data['voucher_path']) ? (string) $data['voucher_path'] : null;
+            if (self::voucherEsObligatorio((string) $data['metodo_pago']) && $voucherPath === null) {
+                throw new DomainException('Debes adjuntar el voucher o comprobante de pago para este método.');
+            }
+
             $saldoOrigen = (float) $cuentaOrigen['saldo_actual'];
             if (in_array($tipo, ['EGRESO', 'TRANSFERENCIA_INTERNA'], true)) {
                 if ((string) $cuentaOrigen['tipo'] === 'CAJA_EFECTIVO' && $saldoOrigen < $monto) {
@@ -114,6 +144,7 @@ class TesoreriaService
                 'empresa_id'        => $empresaId,
                 'sucursal_id'       => $sucursalId,
                 'codigo_movimiento' => $codigoMov,
+                'idempotency_key'   => $idempotencyKey,
                 'cuenta_id'         => (int) $cuentaOrigen['id'],
                 'cuenta_destino_id' => $cuentaDestino !== null ? (int) $cuentaDestino['id'] : null,
                 'concepto_id'       => $conceptoId,
@@ -124,6 +155,7 @@ class TesoreriaService
                 'monto'             => number_format($monto, 2, '.', ''),
                 'fecha_movimiento'  => $data['fecha_movimiento'],
                 'numero_operacion'  => $data['numero_operacion'] ?? null,
+                'voucher_path'      => $voucherPath,
                 'observaciones'     => $data['observaciones'] ?? null,
                 'origen'            => $data['origen'] ?? 'MANUAL',
                 'estado'            => 'CONFIRMADO',
@@ -168,6 +200,22 @@ class TesoreriaService
                 'errors'  => [$campoError => $e->getMessage()],
                 'data'    => [],
             ];
+        } catch (PDOException $e) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            if ($idempotencyKey !== null && $e->getCode() === '23000') {
+                $existente = $this->movimientoRepo->buscarPorIdempotencyKey($empresaId, $idempotencyKey);
+                if ($existente !== null) {
+                    return [
+                        'ok'      => true,
+                        'message' => sprintf('Movimiento %s ya fue registrado previamente.', (string) $existente['codigo_movimiento']),
+                        'errors'  => [],
+                        'data'    => ['id' => (int) $existente['id'], 'codigo_movimiento' => (string) $existente['codigo_movimiento'], 'duplicado' => true],
+                    ];
+                }
+            }
+            throw $e;
         } catch (Throwable $e) {
             if ($this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
@@ -216,7 +264,8 @@ class TesoreriaService
         string $codigoDoc,
         ?int $cuentaId = null,
         string $metodoPago = 'EFECTIVO',
-        ?string $numeroOperacion = null
+        ?string $numeroOperacion = null,
+        ?string $voucherPath = null
     ): ?array {
         $monto = round($monto, 2);
         if ($monto <= 0) {
@@ -274,6 +323,11 @@ class TesoreriaService
 
         $this->validarMetodoPagoEnCuenta($metodoNorm, $cuentaLock);
 
+        $voucherPathClean = ($voucherPath !== null && trim($voucherPath) !== '') ? trim($voucherPath) : null;
+        if (self::voucherEsObligatorio($metodoNorm) && $voucherPathClean === null) {
+            throw new DomainException('Debes adjuntar el voucher o comprobante de pago para este método.');
+        }
+
         $esIngreso = $documentoTipo === 'VENTA';
         $tipoMov = $esIngreso ? 'INGRESO' : 'EGRESO';
         $conceptoCodigo = $esIngreso ? 'COBRO_VENTA' : 'PAGO_COMPRA';
@@ -308,6 +362,7 @@ class TesoreriaService
             'monto'             => number_format($monto, 2, '.', ''),
             'fecha_movimiento'  => $fecha,
             'numero_operacion'  => $numOpFinal,
+            'voucher_path'      => $voucherPathClean,
             'observaciones'     => sprintf('%s inmediato al confirmar %s', $esIngreso ? 'Cobro' : 'Pago', $codigoDoc),
             'origen'            => 'SISTEMA',
             'estado'            => 'CONFIRMADO',
@@ -438,9 +493,23 @@ class TesoreriaService
         $esVenta = $documentoTipo === 'VENTA';
         $tipoMov = $esVenta ? 'INGRESO' : 'EGRESO';
         $conceptoCodigo = $esVenta ? 'COBRO_VENTA' : 'PAGO_COMPRA';
+        $idempotencyKey = !empty($data['idempotency_key']) ? (string) $data['idempotency_key'] : null;
 
         $this->pdo->beginTransaction();
         try {
+            if ($idempotencyKey !== null) {
+                $existente = $this->movimientoRepo->buscarPorIdempotencyKey($empresaId, $idempotencyKey);
+                if ($existente !== null) {
+                    $this->pdo->commit();
+                    return [
+                        'ok'      => true,
+                        'message' => sprintf('%s %s ya fue registrado previamente.', $esVenta ? 'Cobro' : 'Pago', (string) $existente['codigo_movimiento']),
+                        'errors'  => [],
+                        'data'    => ['id' => (int) $existente['id'], 'codigo_movimiento' => (string) $existente['codigo_movimiento'], 'duplicado' => true],
+                    ];
+                }
+            }
+
             $cuenta = $this->cuentaRepo->buscarPorId((int) $data['cuenta_id'], $empresaId, true);
             if ($cuenta === null || (string) $cuenta['estado'] !== 'ACTIVO') {
                 throw new DomainException('La caja o cuenta seleccionada no existe o está inactiva.');
@@ -460,13 +529,23 @@ class TesoreriaService
 
             $this->validarMetodoPagoEnCuenta((string) $data['metodo_pago'], $cuenta);
 
+            $voucherPath = !empty($data['voucher_path']) ? (string) $data['voucher_path'] : null;
+            if (self::voucherEsObligatorio((string) $data['metodo_pago']) && $voucherPath === null) {
+                throw new DomainException('Debes adjuntar el voucher o comprobante de pago para este método.');
+            }
+
             $totalMovimiento = 0.0;
             $terceroIdComun = null;
             $primerDoc = true;
             $aplicacionesValidadas = [];
+            $docIdsVistos = [];
 
             foreach ($data['aplicaciones'] as $item) {
                 $docId = (int) $item['documento_id'];
+                if (isset($docIdsVistos[$docId])) {
+                    throw new DomainException('No se permite incluir el mismo documento más de una vez en el mismo cobro o pago.');
+                }
+                $docIdsVistos[$docId] = true;
                 $montoAplicar = round((float) $item['monto'], 2);
 
                 $doc = $esVenta
@@ -531,6 +610,7 @@ class TesoreriaService
                 'empresa_id'        => $empresaId,
                 'sucursal_id'       => $sucursalId,
                 'codigo_movimiento' => $codigoMov,
+                'idempotency_key'   => $idempotencyKey,
                 'cuenta_id'         => (int) $cuenta['id'],
                 'cuenta_destino_id' => null,
                 'concepto_id'       => (int) $concepto['id'],
@@ -541,6 +621,7 @@ class TesoreriaService
                 'monto'             => number_format($totalMovimiento, 2, '.', ''),
                 'fecha_movimiento'  => $data['fecha_movimiento'],
                 'numero_operacion'  => $data['numero_operacion'] ?? null,
+                'voucher_path'      => $voucherPath,
                 'observaciones'     => $data['observaciones'] ?? null,
                 'origen'            => $data['origen'] ?? 'MANUAL',
                 'estado'            => 'CONFIRMADO',
@@ -560,15 +641,8 @@ class TesoreriaService
                     number_format($montoAp, 2, '.', '')
                 );
 
-                $nuevoPagado = round((float) $doc['monto_pagado'] + $montoAp, 2);
-                $totalDoc = round((float) $doc['total'], 2);
-                $nuevoEstadoPago = $nuevoPagado >= $totalDoc ? 'PAGADO' : ($nuevoPagado > 0 ? 'PARCIAL' : 'PENDIENTE');
-
-                if ($esVenta) {
-                    $this->movimientoRepo->actualizarPagoVenta($docId, $empresaId, number_format($nuevoPagado, 2, '.', ''), $nuevoEstadoPago, $usuarioId);
-                } else {
-                    $this->movimientoRepo->actualizarPagoCompra($docId, $empresaId, number_format($nuevoPagado, 2, '.', ''), $nuevoEstadoPago, $usuarioId);
-                }
+                // Recalcular desde las aplicaciones activas en BD para evitar descalces
+                $this->recalcularDocumento($empresaId, $documentoTipo, $docId, $usuarioId);
             }
 
             $this->pdo->commit();
@@ -605,12 +679,75 @@ class TesoreriaService
                 'errors'  => ['aplicaciones' => $e->getMessage()],
                 'data'    => [],
             ];
+        } catch (PDOException $e) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            if ($idempotencyKey !== null && $e->getCode() === '23000') {
+                $existente = $this->movimientoRepo->buscarPorIdempotencyKey($empresaId, $idempotencyKey);
+                if ($existente !== null) {
+                    return [
+                        'ok'      => true,
+                        'message' => sprintf('%s %s ya fue registrado previamente.', $esVenta ? 'Cobro' : 'Pago', (string) $existente['codigo_movimiento']),
+                        'errors'  => [],
+                        'data'    => ['id' => (int) $existente['id'], 'codigo_movimiento' => (string) $existente['codigo_movimiento'], 'duplicado' => true],
+                    ];
+                }
+            }
+            throw $e;
         } catch (Throwable $e) {
             if ($this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
             }
             throw $e;
         }
+    }
+
+    public static function voucherEsObligatorio(string $metodoPago): bool
+    {
+        return strtoupper(trim($metodoPago)) !== 'EFECTIVO';
+    }
+
+    public static function voucherDir(): string
+    {
+        return dirname(__DIR__, 3) . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . 'uploads' . DIRECTORY_SEPARATOR . 'tesoreria';
+    }
+
+    /**
+     * Valida y guarda un voucher (JPG/PNG/WEBP/PDF, máx. 4 MB) fuera de public/.
+     * Si no se envió archivo (UPLOAD_ERR_NO_FILE), devuelve ok: true y filename: null.
+     *
+     * @param array<string, mixed> $file
+     * @return array{ok: bool, filename: ?string, error: ?string}
+     */
+    public static function subirVoucher(array $file, string $prefix = 'voucher'): array
+    {
+        $errorCode = (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE);
+        if ($errorCode === UPLOAD_ERR_NO_FILE) {
+            return ['ok' => true, 'filename' => null, 'error' => null];
+        }
+
+        $res = (new FileUploader())->subirDocumento(
+            $file,
+            self::voucherDir(),
+            $prefix,
+            self::VOUCHER_ALLOWED_MIMES,
+            self::VOUCHER_MAX_BYTES
+        );
+
+        return [
+            'ok'       => (bool) $res['ok'],
+            'filename' => $res['filename'],
+            'error'    => $res['error'],
+        ];
+    }
+
+    public static function eliminarVoucher(?string $filename): void
+    {
+        if ($filename === null || trim($filename) === '') {
+            return;
+        }
+        (new FileUploader())->eliminar(self::voucherDir(), $filename);
     }
 
     /**

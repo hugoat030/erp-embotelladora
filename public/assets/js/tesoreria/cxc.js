@@ -60,6 +60,17 @@ if (rootEl) {
         return METODOS_POR_TIPO[String(cta.tipo || '').toUpperCase()] || ['EFECTIVO'];
     }
 
+    function sincronizarVoucherCxc() {
+        const voucherEl = document.getElementById('cxc_voucher');
+        const reqEl = document.getElementById('cxc_voucher_req');
+        const obligatorio = String(selectMetodo?.value || 'EFECTIVO').toUpperCase() !== 'EFECTIVO';
+        if (voucherEl) voucherEl.required = obligatorio;
+        if (reqEl) {
+            reqEl.textContent = obligatorio ? '(obligatorio *)' : '(opcional)';
+            reqEl.className = obligatorio ? 'text-danger fw-semibold' : 'text-secondary fw-normal';
+        }
+    }
+
     function sincronizarMetodosCuentaCxc() {
         if (!selectMetodo) return;
         const cta = cuentas.find((c) => String(c.id) === String(selectCuenta?.value || '')) || null;
@@ -68,9 +79,11 @@ if (rootEl) {
             .map((cod) => `<option value="${cod}">${escapeHtml(METODO_PAGO_LABELS[cod] || cod)}</option>`)
             .join('');
         selectMetodo.value = permitidos[0] || '';
+        sincronizarVoucherCxc();
     }
 
     selectCuenta?.addEventListener('change', sincronizarMetodosCuentaCxc);
+    selectMetodo?.addEventListener('change', sincronizarVoucherCxc);
     const inputNumOp = document.getElementById('cxc_num_op');
     const inputObs = document.getElementById('cxc_obs');
     const docsBody = document.getElementById('cxcModalDocsBody');
@@ -86,6 +99,13 @@ if (rootEl) {
     }
 
     modalEl?.addEventListener('show.bs.modal', () => {
+        const idempInput = document.getElementById('cxc_idempotency_key');
+        if (idempInput) {
+            idempInput.value = (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function')
+                ? crypto.randomUUID()
+                : `cxc-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+        }
+
         if (inputFecha) inputFecha.value = ahoraLocalDatetime();
     });
 
@@ -255,9 +275,22 @@ if (rootEl) {
             sincronizarMetodosCuentaCxc();
         }
 
+        const idempInput = document.getElementById('cxc_idempotency_key');
+        if (idempInput) {
+            idempInput.value = (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function')
+                ? crypto.randomUUID()
+                : `cxc-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+        }
+
         if (inputFecha) inputFecha.value = ahoraLocalDatetime();
         if (inputNumOp) inputNumOp.value = '';
         if (inputObs) inputObs.value = '';
+        const voucherEl = document.getElementById('cxc_voucher');
+        if (voucherEl) {
+            voucherEl.value = '';
+            voucherEl.classList.remove('is-invalid');
+        }
+        sincronizarVoucherCxc();
 
         docsBody.innerHTML = docs.map((d) => {
             const saldo = Number(d.saldo_pendiente || 0).toFixed(2);
@@ -292,6 +325,24 @@ if (rootEl) {
 
     form?.addEventListener('submit', async (e) => {
         e.preventDefault();
+        const voucherInput = document.getElementById('cxc_voucher');
+        voucherInput?.classList.remove('is-invalid');
+        const metodoSel = String(selectMetodo?.value || 'EFECTIVO').toUpperCase();
+        const fileVoucher = voucherInput?.files?.[0] || null;
+        if (metodoSel !== 'EFECTIVO' && !fileVoucher) {
+            voucherInput?.classList.add('is-invalid');
+            const fb = voucherInput?.parentElement?.querySelector('.invalid-feedback');
+            if (fb) fb.textContent = 'Debes adjuntar el voucher o comprobante de pago para este método.';
+            mostrarToast({ mensaje: 'Adjunta el voucher para este método de pago.', tipo: 'advertencia' });
+            return;
+        }
+        if (fileVoucher && fileVoucher.size > 4 * 1024 * 1024) {
+            voucherInput?.classList.add('is-invalid');
+            const fb = voucherInput?.parentElement?.querySelector('.invalid-feedback');
+            if (fb) fb.textContent = 'El voucher supera el tamaño máximo de 4 MB.';
+            return;
+        }
+
         const aplicaciones = [];
         docsBody?.querySelectorAll('tr[data-doc-id]').forEach((tr) => {
             const monto = Number(tr.querySelector('.inp-monto-cxc')?.value || 0);

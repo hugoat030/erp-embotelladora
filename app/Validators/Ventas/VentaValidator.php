@@ -317,7 +317,7 @@ class VentaValidator
      *     }
      * }
      */
-    public function validateConfirmar(array $input, ?string $fechaEmision = null): array
+    public function validateConfirmar(array $input, ?string $fechaEmision = null, array $voucherFile = []): array
     {
         $errors = [];
 
@@ -421,6 +421,11 @@ class VentaValidator
             $metodoPago = TextNormalizer::upper($input['metodo_pago'] ?? 'EFECTIVO');
             if (!in_array($metodoPago, ['EFECTIVO', 'YAPE_PLIN', 'TRANSFERENCIA', 'DEPOSITO', 'TARJETA', 'CHEQUE'], true)) {
                 $errors['metodo_pago'] = 'Método de pago inválido.';
+            } elseif ($metodoPago !== 'EFECTIVO') {
+                $errUpload = (int) ($voucherFile['error'] ?? UPLOAD_ERR_NO_FILE);
+                if ($errUpload === UPLOAD_ERR_NO_FILE) {
+                    $errors['voucher'] = 'Debes adjuntar el voucher o comprobante de pago para este método.';
+                }
             }
 
             $numOp = TextNormalizer::upper($input['numero_operacion'] ?? '');

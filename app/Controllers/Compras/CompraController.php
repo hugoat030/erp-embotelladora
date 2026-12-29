@@ -176,13 +176,24 @@ class CompraController
         $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
         $actorId = (int) ($_SESSION['user_id'] ?? 0);
         $input = $this->obtenerEntradaJsonOForm();
+        $voucherFile = isset($_FILES['voucher']) && is_array($_FILES['voucher']) ? $_FILES['voucher'] : [];
 
-        $val = (new CompraValidator())->validateConfirmar($input);
+        $val = (new CompraValidator())->validateConfirmar($input, null, $voucherFile);
         if (!$val['valid']) {
             Response::json(false, $val['message'] ?? 'Datos inválidos para confirmar.', [], $val['errors'], null, 422);
         }
 
+        $voucherPath = null;
         try {
+            if (!empty($val['data']['pago_inmediato']['registrar_pago'])) {
+                $upload = \App\Services\Tesoreria\TesoreriaService::subirVoucher($voucherFile, 'cmp');
+                if (!$upload['ok']) {
+                    Response::json(false, (string) ($upload['error'] ?? 'Voucher inválido.'), [], ['voucher' => (string) ($upload['error'] ?? 'Voucher inválido.')], null, 422);
+                }
+                $voucherPath = $upload['filename'];
+                $val['data']['pago_inmediato']['voucher_path'] = $voucherPath;
+            }
+
             $res = (new CompraService())->confirmar(
                 $empresaId,
                 $actorId,
@@ -193,10 +204,12 @@ class CompraController
                 $val['data']['pago_inmediato']
             );
             if (!$res['ok']) {
+                \App\Services\Tesoreria\TesoreriaService::eliminarVoucher($voucherPath);
                 Response::json(false, $res['message'], $res['data'], [], null, 422);
             }
             Response::json(true, $res['message'], $res['data']);
         } catch (Throwable $e) {
+            \App\Services\Tesoreria\TesoreriaService::eliminarVoucher($voucherPath);
             $this->logError('Error al confirmar compra: ' . $e->getMessage());
             Response::json(false, 'No se pudo confirmar la compra e ingresar al Kardex.', [], [], null, 500);
         }

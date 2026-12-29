@@ -155,6 +155,7 @@ $permisosUi = [
 <div class="modal fade" id="modalMovimiento" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-fullscreen-sm-down">
         <form class="modal-content" id="formMovimiento" novalidate>
+            <input type="hidden" name="idempotency_key" id="mov_idempotency_key" value="">
             <div class="modal-header">
                 <h5 class="modal-title d-flex align-items-center gap-2">
                     <i class="<?= htmlspecialchars($icons['billetera'] ?? '', ENT_QUOTES, 'UTF-8') ?> text-primary" aria-hidden="true"></i>
@@ -229,6 +230,13 @@ $permisosUi = [
                         <input type="text" class="form-control erp-mono text-uppercase" id="mov_num_op" name="numero_operacion" maxlength="60">
                     </div>
                     <div class="col-md-8">
+                        <label class="form-label small fw-semibold" for="mov_voucher">
+                            Voucher / Comprobante <span id="mov_voucher_req" class="text-secondary fw-normal">(opcional)</span>
+                        </label>
+                        <input type="file" class="form-control" id="mov_voucher" name="voucher" accept=".jpg,.jpeg,.png,.webp,.pdf">
+                        <div class="invalid-feedback"></div>
+                    </div>
+                    <div class="col-md-12">
                         <label class="form-label small fw-semibold" for="mov_tercero_id">Tercero (opcional)</label>
                         <select class="form-select" id="mov_tercero_id" name="tercero_id"></select>
                     </div>

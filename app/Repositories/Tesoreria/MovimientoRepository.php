@@ -236,25 +236,50 @@ class MovimientoRepository extends BaseRepository
     }
 
     /**
+     * Busca un movimiento existente por clave de idempotencia (prevención de doble envío).
+     *
+     * @return array<string, mixed>|null
+     */
+    public function buscarPorIdempotencyKey(int $empresaId, string $idempotencyKey): ?array
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT id, codigo_movimiento, tipo_movimiento, moneda, monto, estado
+             FROM tesoreria_movimientos
+             WHERE empresa_id = :empresa_id
+               AND idempotency_key = :idempotency_key
+               AND deleted_at IS NULL
+             LIMIT 1'
+        );
+        $stmt->execute([
+            ':empresa_id'      => $empresaId,
+            ':idempotency_key' => $idempotencyKey,
+        ]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        return $row ?: null;
+    }
+
+    /**
      * @param array<string, mixed> $data
      */
     public function crearMovimiento(array $data): int
     {
         $stmt = $this->pdo->prepare(
             'INSERT INTO tesoreria_movimientos (
-                empresa_id, sucursal_id, codigo_movimiento, cuenta_id, cuenta_destino_id,
+                empresa_id, sucursal_id, codigo_movimiento, idempotency_key, cuenta_id, cuenta_destino_id,
                 concepto_id, tercero_id, tipo_movimiento, metodo_pago, moneda, monto,
-                fecha_movimiento, numero_operacion, observaciones, origen, estado, created_by
+                fecha_movimiento, numero_operacion, voucher_path, observaciones, origen, estado, created_by
             ) VALUES (
-                :empresa_id, :sucursal_id, :codigo_movimiento, :cuenta_id, :cuenta_destino_id,
+                :empresa_id, :sucursal_id, :codigo_movimiento, :idempotency_key, :cuenta_id, :cuenta_destino_id,
                 :concepto_id, :tercero_id, :tipo_movimiento, :metodo_pago, :moneda, :monto,
-                :fecha_movimiento, :numero_operacion, :observaciones, :origen, :estado, :created_by
+                :fecha_movimiento, :numero_operacion, :voucher_path, :observaciones, :origen, :estado, :created_by
             )'
         );
         $stmt->execute([
             ':empresa_id'        => $data['empresa_id'],
             ':sucursal_id'       => $data['sucursal_id'],
             ':codigo_movimiento' => $data['codigo_movimiento'],
+            ':idempotency_key'   => $data['idempotency_key'] ?? null,
             ':cuenta_id'         => $data['cuenta_id'],
             ':cuenta_destino_id' => $data['cuenta_destino_id'] ?? null,
             ':concepto_id'       => $data['concepto_id'],
@@ -265,6 +290,7 @@ class MovimientoRepository extends BaseRepository
             ':monto'             => $data['monto'],
             ':fecha_movimiento'  => $data['fecha_movimiento'],
             ':numero_operacion'  => $data['numero_operacion'] ?? null,
+            ':voucher_path'      => $data['voucher_path'] ?? null,
             ':observaciones'     => $data['observaciones'] ?? null,
             ':origen'            => $data['origen'] ?? 'MANUAL',
             ':estado'            => $data['estado'] ?? 'CONFIRMADO',

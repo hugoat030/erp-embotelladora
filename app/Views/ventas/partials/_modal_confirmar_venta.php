@@ -95,6 +95,19 @@ $icons = isset($icons) && is_array($icons) ? $icons : require dirname(__DIR__, 4
                         >
                         <div class="invalid-feedback" data-error-for="numero_operacion"></div>
                     </div>
+                    <div class="col-12">
+                        <label for="conf_voucher" class="form-label small fw-semibold mb-1">
+                            Voucher / Comprobante <span id="conf_voucher_req" class="text-secondary fw-normal">(opcional)</span>
+                        </label>
+                        <input
+                            type="file"
+                            class="form-control form-control-sm"
+                            id="conf_voucher"
+                            name="voucher"
+                            accept=".jpg,.jpeg,.png,.webp,.pdf"
+                        >
+                        <div class="invalid-feedback" data-error-for="voucher"></div>
+                    </div>
                 </div>
 
                 <div id="confStockAlert" class="alert alert-danger py-2 px-3 small d-none mb-2" role="alert">

@@ -201,6 +201,9 @@ if (rootEl) {
             const btns = [
                 `<button type="button" class="btn btn-sm btn-outline-secondary btn-ver-mov" data-id="${Number(m.id)}" title="Ver detalle">${renderIcon('ver')}</button>`,
             ];
+            if (m.voucher_path) {
+                btns.push(`<a href="${baseUrl}/tesoreria/movimientos/voucher?id=${Number(m.id)}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary" title="Ver voucher">${renderIcon('adjunto') || '<i class="bi bi-paperclip"></i>'}</a>`);
+            }
             if (perms.anular && !esAnulado) {
                 btns.push(`<button type="button" class="btn btn-sm btn-outline-danger btn-anular-mov" data-id="${Number(m.id)}" data-codigo="${escapeHtml(m.codigo_movimiento)}" title="Anular">${renderIcon('anular')}</button>`);
             }
@@ -235,11 +238,31 @@ if (rootEl) {
         },
     });
 
+    function sincronizarVoucherMov() {
+        const metodoEl = document.getElementById('mov_metodo_pago');
+        const voucherEl = document.getElementById('mov_voucher');
+        const reqEl = document.getElementById('mov_voucher_req');
+        const obligatorio = String(metodoEl?.value || 'EFECTIVO').toUpperCase() !== 'EFECTIVO';
+        if (voucherEl) voucherEl.required = obligatorio;
+        if (reqEl) {
+            reqEl.textContent = obligatorio ? '(obligatorio *)' : '(opcional)';
+            reqEl.className = obligatorio ? 'text-danger fw-semibold' : 'text-secondary fw-normal';
+        }
+    }
+    document.getElementById('mov_metodo_pago')?.addEventListener('change', sincronizarVoucherMov);
+
     btnNuevo?.addEventListener('click', () => {
         form?.reset();
         form?.querySelectorAll('.is-invalid').forEach((el) => el.classList.remove('is-invalid'));
+        const idempInput = document.getElementById('mov_idempotency_key');
+        if (idempInput) {
+            idempInput.value = (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function')
+                ? crypto.randomUUID()
+                : `mov-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+        }
         terceroSelectCtrl?.clear(true);
         poblarConceptos();
+        sincronizarVoucherMov();
         if (inputFecha) inputFecha.value = ahoraLocalDatetime();
         modal?.show();
     });
@@ -247,6 +270,22 @@ if (rootEl) {
     form?.addEventListener('submit', async (e) => {
         e.preventDefault();
         form.querySelectorAll('.is-invalid').forEach((el) => el.classList.remove('is-invalid'));
+        const metodoSel = String(document.getElementById('mov_metodo_pago')?.value || 'EFECTIVO').toUpperCase();
+        const voucherInput = document.getElementById('mov_voucher');
+        const fileVoucher = voucherInput?.files?.[0] || null;
+        if (metodoSel !== 'EFECTIVO' && !fileVoucher) {
+            voucherInput?.classList.add('is-invalid');
+            const fb = voucherInput?.parentElement?.querySelector('.invalid-feedback');
+            if (fb) fb.textContent = 'Debes adjuntar el voucher o comprobante de pago para este método.';
+            mostrarToast({ mensaje: 'Adjunta el voucher para este método de pago.', tipo: 'advertencia' });
+            return;
+        }
+        if (fileVoucher && fileVoucher.size > 4 * 1024 * 1024) {
+            voucherInput?.classList.add('is-invalid');
+            const fb = voucherInput?.parentElement?.querySelector('.invalid-feedback');
+            if (fb) fb.textContent = 'El voucher supera el tamaño máximo de 4 MB.';
+            return;
+        }
         const fd = new FormData(form);
         if (btnGuardar) btnGuardar.disabled = true;
 
@@ -323,6 +362,7 @@ if (rootEl) {
                 <div class="col-md-6"><strong>Método:</strong> ${escapeHtml(m.metodo_pago)} ${m.numero_operacion ? `(${escapeHtml(m.numero_operacion)})` : ''}</div>
                 <div class="col-md-6"><strong>Origen / Usuario:</strong> ${escapeHtml(m.origen)} · ${escapeHtml(m.creado_por_usuario || '')}</div>
                 <div class="col-12"><strong>Observaciones:</strong> ${escapeHtml(m.observaciones || '—')}</div>
+                ${m.voucher_path ? `<div class="col-12"><strong>Voucher:</strong> <a href="${baseUrl}/tesoreria/movimientos/voucher?id=${Number(m.id)}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary ms-1">Ver voucher</a></div>` : ''}
                 ${m.estado === 'ANULADO' ? `<div class="col-12 text-danger"><strong>Motivo anulación:</strong> ${escapeHtml(m.motivo_anulacion || '')}</div>` : ''}
             </div>
             ${aplHtml}

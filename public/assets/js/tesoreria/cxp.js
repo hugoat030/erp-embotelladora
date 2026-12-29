@@ -29,34 +29,48 @@ if (rootEl) {
     const modal = modalEl ? new window.bootstrap.Modal(modalEl) : null;
     const form = document.getElementById('formPagoCxp');
     const selectCuenta = document.getElementById('cxp_cuenta_id');
+    const selectMetodo = document.getElementById('cxp_metodo');
+    const inputVoucher = document.getElementById('cxp_voucher');
+    const voucherReqEl = document.getElementById('cxp_voucher_req');
     const docsBody = document.getElementById('cxpModalDocsBody');
     const modalTotalEl = document.getElementById('cxpModalTotal');
     const btnConfirmar = document.getElementById('btnConfirmarPago');
+
+    function sincronizarVoucherCxp() {
+        const obligatorio = String(selectMetodo?.value || 'EFECTIVO').toUpperCase() !== 'EFECTIVO';
+        if (inputVoucher) inputVoucher.required = obligatorio;
+        if (voucherReqEl) {
+            voucherReqEl.textContent = obligatorio ? '(obligatorio *)' : '(opcional)';
+            voucherReqEl.className = obligatorio ? 'text-danger fw-semibold' : 'text-secondary fw-normal';
+        }
+    }
+    selectMetodo?.addEventListener('change', sincronizarVoucherCxp);
 
     const proveedorFilter = filterProveedor ? createRemoteSelect(filterProveedor, {
         endpoint: `${baseUrl}/directorio/terceros/buscar?rol=PROVEEDOR`,
         placeholder: 'Todos los proveedores',
         wrapperClass: 'erp-ts-filter-wide',
-        onChange: () => tableCtrl.reload(),
     }) : null;
+
+    const filterEstado = document.getElementById('cxpFilterEstado');
 
     const tableCtrl = createServerTable({
         endpoint: `${baseUrl}/tesoreria/cxp/listar`,
         tbody: document.getElementById('cxpTableBody'),
         tableWrapper: document.getElementById('cxpTableWrapper'),
-        stateContainer: document.getElementById('cxpTableState'),
+        stateEl: document.getElementById('cxpTableState'),
         summaryEl: document.getElementById('cxpSummary'),
         paginationEl: document.getElementById('cxpPagination'),
         perPageSelect: document.getElementById('cxpPerPage'),
         searchInput: document.getElementById('cxpSearch'),
-        filters: {
-            tercero_id: filterProveedor,
-            estado_pago: document.getElementById('cxpFilterEstado'),
-        },
-        clearBtn: document.getElementById('btnLimpiarCxp'),
-        colSpan: 9,
-        onDataLoaded: (data) => {
+        extraFilters: [
+            { name: 'tercero_id', element: filterProveedor },
+            { name: 'estado_pago', element: filterEstado },
+        ],
+        clearFiltersBtn: document.getElementById('btnLimpiarCxp'),
+        onLoaded: ({ items, data }) => {
             cacheRows.clear();
+            (items || []).forEach((c) => cacheRows.set(Number(c.id), c));
             seleccion.clear();
             actualizarBtnMulti();
             if (checkAll) checkAll.checked = false;
@@ -67,11 +81,9 @@ if (rootEl) {
             if (kpiVencido) kpiVencido.textContent = formatCurrency(kpis.vencido_pen ?? 0, 'PEN');
         },
         renderRow: (c) => {
-            cacheRows.set(Number(c.id), c);
-            const tr = document.createElement('tr');
             const saldo = Number(c.saldo_pendiente || 0);
             const pendiente = saldo > 0 && c.estado_pago !== 'PAGADO';
-            const comp = [c.serie_comprobante, c.numero_comprobante].filter(Boolean).join('-') || c.tipo_comprobante;
+            const comp = [c.serie_comprobante, c.numero_comprobante].filter(Boolean).join('-') || c.tipo_comprobante || '—';
             const diasVenc = Number(c.dias_vencido || 0);
 
             const badgePago = c.estado_pago === 'PAGADO'
@@ -85,34 +97,35 @@ if (rootEl) {
                 : '';
 
             const chk = (perms.pagar && pendiente)
-                ? `<input type="checkbox" class="form-check-input chk-cxp" value="${c.id}">`
+                ? `<input type="checkbox" class="form-check-input chk-cxp" value="${Number(c.id)}">`
                 : '';
 
             const btnPagar = (perms.pagar && pendiente)
-                ? `<button type="button" class="btn btn-sm btn-outline-primary btn-pagar-uno" data-id="${c.id}">${renderIcon('moneda', 'me-1')}Pagar</button>`
+                ? `<button type="button" class="btn btn-sm btn-outline-primary btn-pagar-uno" data-id="${Number(c.id)}">${renderIcon('moneda', 'me-1')}Pagar</button>`
                 : '';
 
-            tr.innerHTML = `
-                <td>${chk}</td>
-                <td>
-                    <div class="erp-mono fw-semibold">${escapeHtml(c.codigo_compra)}</div>
-                    <div class="small text-secondary">${escapeHtml(comp)}</div>
-                </td>
-                <td class="small">
-                    <div class="fw-semibold">${escapeHtml(c.tercero_nombre || '—')}</div>
-                    <div class="erp-mono text-secondary">${escapeHtml(c.tercero_documento || '')}</div>
-                </td>
-                <td class="small">
-                    <div>${escapeHtml(formatDateUi(c.fecha_emision))}</div>
-                    <div class="text-secondary">${c.fecha_vencimiento ? escapeHtml(formatDateUi(c.fecha_vencimiento)) : '—'}${vencBadge}</div>
-                </td>
-                <td class="text-end erp-mono">${formatCurrency(c.total, c.moneda)}</td>
-                <td class="text-end erp-mono text-success">${formatCurrency(c.monto_pagado, c.moneda)}</td>
-                <td class="text-end erp-mono fw-bold text-danger">${formatCurrency(saldo, c.moneda)}</td>
-                <td class="text-center">${badgePago}</td>
-                <td class="text-end">${btnPagar}</td>
+            return `
+                <tr>
+                    <td>${chk}</td>
+                    <td>
+                        <div class="erp-mono fw-semibold">${escapeHtml(c.codigo_compra)}</div>
+                        <div class="small text-secondary">${escapeHtml(comp)}</div>
+                    </td>
+                    <td class="small">
+                        <div class="fw-semibold">${escapeHtml(c.tercero_nombre || '—')}</div>
+                        <div class="erp-mono text-secondary">${escapeHtml(c.tercero_documento || '')}</div>
+                    </td>
+                    <td class="small">
+                        <div>${escapeHtml(formatDateUi(c.fecha_emision))}</div>
+                        <div class="text-secondary">${c.fecha_vencimiento ? escapeHtml(formatDateUi(c.fecha_vencimiento)) : '—'}${vencBadge}</div>
+                    </td>
+                    <td class="text-end erp-mono">${formatCurrency(c.total, c.moneda)}</td>
+                    <td class="text-end erp-mono text-success">${formatCurrency(c.monto_pagado, c.moneda)}</td>
+                    <td class="text-end erp-mono fw-bold text-danger">${formatCurrency(saldo, c.moneda)}</td>
+                    <td class="text-center">${badgePago}</td>
+                    <td class="text-end">${btnPagar}</td>
+                </tr>
             `;
-            return tr;
         },
     });
 
@@ -156,13 +169,21 @@ if (rootEl) {
     function abrirModalPago(docs) {
         const monedas = new Set(docs.map((d) => d.moneda));
         if (monedas.size > 1) {
-            mostrarAlerta('warning', 'Monedas mixtas', 'Selecciona documentos de una sola moneda (PEN o USD) por cada pago.');
+            mostrarAlerta({
+                titulo: 'Monedas mixtas',
+                texto: 'Selecciona documentos de una sola moneda (PEN o USD) por cada pago.',
+                icono: 'warning',
+            });
             return;
         }
         const moneda = docs[0].moneda || 'PEN';
         const cuentasMoneda = cuentas.filter((c) => c.moneda === moneda);
         if (!cuentasMoneda.length) {
-            mostrarAlerta('warning', 'Sin cuenta en ' + moneda, `Crea primero una caja o cuenta bancaria activa en ${moneda}.`);
+            mostrarAlerta({
+                titulo: 'Sin cuenta en ' + moneda,
+                texto: `Crea primero una caja o cuenta bancaria activa en ${moneda}.`,
+                icono: 'warning',
+            });
             return;
         }
 
@@ -184,6 +205,19 @@ if (rootEl) {
             `;
         }).join('');
 
+        const idempInput = document.getElementById('cxp_idempotency_key');
+        if (idempInput) {
+            idempInput.value = (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function')
+                ? crypto.randomUUID()
+                : `cxp-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+        }
+
+        if (inputVoucher) {
+            inputVoucher.value = '';
+            inputVoucher.classList.remove('is-invalid');
+        }
+        sincronizarVoucherCxp();
+
         recalcularTotalModal(moneda);
         modal?.show();
     }
@@ -203,6 +237,23 @@ if (rootEl) {
 
     form?.addEventListener('submit', async (e) => {
         e.preventDefault();
+        inputVoucher?.classList.remove('is-invalid');
+        const metodoSel = String(selectMetodo?.value || 'EFECTIVO').toUpperCase();
+        const fileVoucher = inputVoucher?.files?.[0] || null;
+        if (metodoSel !== 'EFECTIVO' && !fileVoucher) {
+            inputVoucher?.classList.add('is-invalid');
+            const fb = inputVoucher?.parentElement?.querySelector('.invalid-feedback');
+            if (fb) fb.textContent = 'Debes adjuntar el voucher o comprobante de pago para este método.';
+            mostrarToast({ mensaje: 'Adjunta el voucher para este método de pago.', tipo: 'advertencia' });
+            return;
+        }
+        if (fileVoucher && fileVoucher.size > 4 * 1024 * 1024) {
+            inputVoucher?.classList.add('is-invalid');
+            const fb = inputVoucher?.parentElement?.querySelector('.invalid-feedback');
+            if (fb) fb.textContent = 'El voucher supera el tamaño máximo de 4 MB.';
+            return;
+        }
+
         const aplicaciones = [];
         docsBody?.querySelectorAll('tr[data-doc-id]').forEach((tr) => {
             const monto = Number(tr.querySelector('.inp-monto-cxp')?.value || 0);
@@ -218,14 +269,22 @@ if (rootEl) {
         try {
             const res = await apiFetch(`${baseUrl}/tesoreria/cxp/pagar`, { method: 'POST', body: fd });
             if (!res.success) {
-                mostrarAlerta('error', 'No se pudo registrar el pago', res.message || '');
+                mostrarAlerta({
+                    titulo: 'No se pudo registrar el pago',
+                    texto: res.message || '',
+                    icono: 'error',
+                });
                 return;
             }
             modal?.hide();
-            mostrarToast('success', res.message);
+            mostrarToast({ mensaje: res.message || 'Pago registrado correctamente.', tipo: 'exito' });
             tableCtrl.reload();
         } catch (err) {
-            mostrarAlerta('error', 'Error', err.message || '');
+            mostrarAlerta({
+                titulo: 'Error',
+                texto: err.message || '',
+                icono: 'error',
+            });
         } finally {
             if (btnConfirmar) btnConfirmar.disabled = false;
         }

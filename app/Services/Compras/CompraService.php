@@ -845,7 +845,8 @@ class CompraService
                     (string) $compra['codigo_compra'],
                     $cuentaPagoId,
                     (string) ($pagoInmediato['metodo_pago'] ?? 'EFECTIVO'),
-                    $pagoInmediato['numero_operacion'] ?? null
+                    $pagoInmediato['numero_operacion'] ?? null,
+                    $pagoInmediato['voucher_path'] ?? null
                 );
             }
 

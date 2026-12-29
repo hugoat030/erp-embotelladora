@@ -203,18 +203,82 @@ class TesoreriaController
         $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
         $sucursalId = (int) ($_SESSION['sucursal_id'] ?? 1);
         $usuarioId = (int) ($_SESSION['user_id'] ?? 0);
+        $voucherFile = isset($_FILES['voucher']) && is_array($_FILES['voucher']) ? $_FILES['voucher'] : [];
 
-        $val = (new MovimientoValidator())->validarManual($_POST);
+        $val = (new MovimientoValidator())->validarManual($_POST, $voucherFile);
         if (!$val['ok']) {
             Response::json(false, 'Revisa los campos del movimiento.', [], $val['errors'], null, 422);
         }
 
+        $voucherPath = null;
         try {
+            $upload = TesoreriaService::subirVoucher($voucherFile, 'mov');
+            if (!$upload['ok']) {
+                Response::json(false, (string) ($upload['error'] ?? 'Voucher inválido.'), [], ['voucher' => (string) ($upload['error'] ?? 'Voucher inválido.')], null, 422);
+            }
+            $voucherPath = $upload['filename'];
+            $val['data']['voucher_path'] = $voucherPath;
+
             $res = (new TesoreriaService())->registrarMovimientoManual($empresaId, $sucursalId, $usuarioId, $val['data']);
+            if (!$res['ok'] || !empty($res['data']['duplicado'])) {
+                TesoreriaService::eliminarVoucher($voucherPath);
+            }
             Response::json($res['ok'], $res['message'], $res['data'], $res['errors'], null, $res['ok'] ? 200 : 422);
         } catch (Throwable $e) {
+            TesoreriaService::eliminarVoucher($voucherPath);
             $this->logError('Error al registrar movimiento: ' . $e->getMessage());
             Response::json(false, 'Ocurrió un error al registrar el movimiento.', [], [], null, 500);
+        }
+    }
+
+    public function verVoucher(): void
+    {
+        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+        $id = (int) ($_GET['id'] ?? 0);
+
+        if ($id <= 0) {
+            http_response_code(422);
+            echo 'Movimiento inválido.';
+            return;
+        }
+
+        try {
+            $mov = (new MovimientoRepository())->buscarPorId($id, $empresaId);
+            if ($mov === null || empty($mov['voucher_path'])) {
+                http_response_code(404);
+                echo 'Voucher no encontrado.';
+                return;
+            }
+
+            $safeName = basename((string) $mov['voucher_path']);
+            $fullPath = TesoreriaService::voucherDir() . DIRECTORY_SEPARATOR . $safeName;
+            if (!is_file($fullPath)) {
+                http_response_code(404);
+                echo 'El archivo del voucher no está disponible.';
+                return;
+            }
+
+            $finfo = finfo_open(FILEINFO_MIME_TYPE);
+            $mime = $finfo !== false ? (string) finfo_file($finfo, $fullPath) : 'application/octet-stream';
+            if ($finfo !== false) {
+                finfo_close($finfo);
+            }
+            if (!isset(TesoreriaService::VOUCHER_ALLOWED_MIMES[$mime])) {
+                http_response_code(403);
+                echo 'Tipo de archivo no permitido.';
+                return;
+            }
+
+            header('Content-Type: ' . $mime);
+            header('Content-Disposition: inline; filename="' . $safeName . '"');
+            header('Content-Length: ' . (string) filesize($fullPath));
+            header('X-Content-Type-Options: nosniff');
+            header('Cache-Control: private, max-age=300');
+            readfile($fullPath);
+        } catch (Throwable $e) {
+            $this->logError('Error al servir voucher: ' . $e->getMessage());
+            http_response_code(500);
+            echo 'No se pudo abrir el voucher solicitado.';
         }
     }
 
@@ -288,16 +352,29 @@ class TesoreriaController
         $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
         $sucursalId = (int) ($_SESSION['sucursal_id'] ?? 1);
         $usuarioId = (int) ($_SESSION['user_id'] ?? 0);
+        $voucherFile = isset($_FILES['voucher']) && is_array($_FILES['voucher']) ? $_FILES['voucher'] : [];
 
-        $val = (new MovimientoValidator())->validarAplicacionDocumentos($_POST);
+        $val = (new MovimientoValidator())->validarAplicacionDocumentos($_POST, $voucherFile);
         if (!$val['ok']) {
             Response::json(false, 'Revisa los datos del cobro.', [], $val['errors'], null, 422);
         }
 
+        $voucherPath = null;
         try {
+            $upload = TesoreriaService::subirVoucher($voucherFile, 'cxc');
+            if (!$upload['ok']) {
+                Response::json(false, (string) ($upload['error'] ?? 'Voucher inválido.'), [], ['voucher' => (string) ($upload['error'] ?? 'Voucher inválido.')], null, 422);
+            }
+            $voucherPath = $upload['filename'];
+            $val['data']['voucher_path'] = $voucherPath;
+
             $res = (new TesoreriaService())->registrarCobroVentas($empresaId, $sucursalId, $usuarioId, $val['data']);
+            if (!$res['ok'] || !empty($res['data']['duplicado'])) {
+                TesoreriaService::eliminarVoucher($voucherPath);
+            }
             Response::json($res['ok'], $res['message'], $res['data'], $res['errors'], null, $res['ok'] ? 200 : 422);
         } catch (Throwable $e) {
+            TesoreriaService::eliminarVoucher($voucherPath);
             $this->logError('Error al registrar cobro: ' . $e->getMessage());
             Response::json(false, 'Ocurrió un error al registrar el cobro.', [], [], null, 500);
         }
@@ -349,16 +426,29 @@ class TesoreriaController
         $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
         $sucursalId = (int) ($_SESSION['sucursal_id'] ?? 1);
         $usuarioId = (int) ($_SESSION['user_id'] ?? 0);
+        $voucherFile = isset($_FILES['voucher']) && is_array($_FILES['voucher']) ? $_FILES['voucher'] : [];
 
-        $val = (new MovimientoValidator())->validarAplicacionDocumentos($_POST);
+        $val = (new MovimientoValidator())->validarAplicacionDocumentos($_POST, $voucherFile);
         if (!$val['ok']) {
             Response::json(false, 'Revisa los datos del pago.', [], $val['errors'], null, 422);
         }
 
+        $voucherPath = null;
         try {
+            $upload = TesoreriaService::subirVoucher($voucherFile, 'cxp');
+            if (!$upload['ok']) {
+                Response::json(false, (string) ($upload['error'] ?? 'Voucher inválido.'), [], ['voucher' => (string) ($upload['error'] ?? 'Voucher inválido.')], null, 422);
+            }
+            $voucherPath = $upload['filename'];
+            $val['data']['voucher_path'] = $voucherPath;
+
             $res = (new TesoreriaService())->registrarPagoCompras($empresaId, $sucursalId, $usuarioId, $val['data']);
+            if (!$res['ok'] || !empty($res['data']['duplicado'])) {
+                TesoreriaService::eliminarVoucher($voucherPath);
+            }
             Response::json($res['ok'], $res['message'], $res['data'], $res['errors'], null, $res['ok'] ? 200 : 422);
         } catch (Throwable $e) {
+            TesoreriaService::eliminarVoucher($voucherPath);
             $this->logError('Error al registrar pago: ' . $e->getMessage());
             Response::json(false, 'Ocurrió un error al registrar el pago.', [], [], null, 500);
         }

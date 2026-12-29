@@ -31,6 +31,9 @@ class AuditService
         'reportes_almacen'  => 'Reportes de Almacén',
         'compras'           => 'Compras a Proveedores',
         'ventas'            => 'Ventas a Clientes',
+        'tesoreria_cuentas'      => 'Cajas y Bancos',
+        'tesoreria_movimientos'  => 'Movimientos de Tesorería',
+        'tesoreria_tipos_cambio' => 'Tipos de Cambio',
         'documento_adjuntos' => 'Evidencia y Adjuntos',
     ];
 
@@ -111,6 +114,15 @@ class AuditService
         'REVALIDAR_PROFORMA'        => ['etiqueta' => 'Revalidación de proforma', 'nivel' => 'info'],
         'RECHAZAR_PROFORMA'         => ['etiqueta' => 'Rechazo de proforma', 'nivel' => 'warning'],
         'CONVERTIR_PROFORMA'        => ['etiqueta' => 'Conversión de proforma a venta', 'nivel' => 'success'],
+        'CREAR_CUENTA_TESORERIA'          => ['etiqueta' => 'Creación de cuenta de tesorería', 'nivel' => 'success'],
+        'EDITAR_CUENTA_TESORERIA'         => ['etiqueta' => 'Edición de cuenta de tesorería', 'nivel' => 'info'],
+        'CAMBIAR_ESTADO_CUENTA_TESORERIA' => ['etiqueta' => 'Cambio de estado de cuenta', 'nivel' => 'warning'],
+        'ELIMINAR_CUENTA_TESORERIA'       => ['etiqueta' => 'Eliminación de cuenta de tesorería', 'nivel' => 'danger'],
+        'REGISTRAR_MOVIMIENTO_TESORERIA'  => ['etiqueta' => 'Movimiento de tesorería', 'nivel' => 'success'],
+        'COBRAR_VENTA_TESORERIA'          => ['etiqueta' => 'Cobro de venta (CxC)', 'nivel' => 'success'],
+        'PAGAR_COMPRA_TESORERIA'          => ['etiqueta' => 'Pago de compra (CxP)', 'nivel' => 'success'],
+        'ANULAR_MOVIMIENTO_TESORERIA'     => ['etiqueta' => 'Anulación de movimiento de tesorería', 'nivel' => 'danger'],
+        'ACTUALIZAR_TIPO_CAMBIO'          => ['etiqueta' => 'Actualización de tipo de cambio', 'nivel' => 'warning'],
         'SUBIR_ADJUNTO'             => ['etiqueta' => 'Carga de documento adjunto', 'nivel' => 'info'],
         'ELIMINAR_ADJUNTO'          => ['etiqueta' => 'Eliminación de documento adjunto', 'nivel' => 'warning'],
     ];

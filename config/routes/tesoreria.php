@@ -50,6 +50,10 @@ return [
             'handler'    => [TesoreriaController::class, 'detalleMovimiento'],
             'middleware' => $guardGet('tesoreria.movimientos.ver'),
         ],
+        '/tesoreria/movimientos/voucher' => [
+            'handler'    => [TesoreriaController::class, 'verVoucher'],
+            'middleware' => $guardGet('tesoreria.movimientos.ver'),
+        ],
         '/tesoreria/cxc' => [
             'handler'    => [TesoreriaController::class, 'cxc'],
             'middleware' => $guardGet('tesoreria.cxc.ver'),

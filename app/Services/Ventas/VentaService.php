@@ -1144,7 +1144,8 @@ class VentaService
                     (string) $venta['codigo_venta'],
                     $cuentaCobroId,
                     (string) ($cobroInmediato['metodo_pago'] ?? 'EFECTIVO'),
-                    $cobroInmediato['numero_operacion'] ?? null
+                    $cobroInmediato['numero_operacion'] ?? null,
+                    $cobroInmediato['voucher_path'] ?? null
                 );
             }
 
@@ -1266,6 +1267,14 @@ class VentaService
 
         $this->pdo->beginTransaction();
         try {
+            $locked = $this->repository->buscarPorId($ventaId, $empresaId, true);
+            if ($locked === null || (string) $locked['estado'] !== 'CONFIRMADO') {
+                throw new DomainException('La venta ya fue anulada o modificada por otro usuario.');
+            }
+            if ((float) ($locked['monto_pagado'] ?? 0) > 0) {
+                throw new DomainException('La venta tiene cobros activos registrados en Tesorería.');
+            }
+
             // Anulación multi-almacén: obtener TODOS los documentos de Kardex confirmados asociados a esta venta
             $docsKardex = $this->kardexService->listarDocumentosPorReferencia($empresaId, 'VENTA', $ventaId, 'CONFIRMADO', true);
             $docIdsARevertir = array_map(static fn (array $kd): int => (int) $kd['id'], $docsKardex);

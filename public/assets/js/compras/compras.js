@@ -92,6 +92,25 @@ if (rootEl) {
     const confCuentaId = document.getElementById('conf_cmp_cuenta_id');
     const confMetodoPago = document.getElementById('conf_cmp_metodo_pago');
     const confNumeroOperacion = document.getElementById('conf_cmp_numero_operacion');
+    const confVoucher = document.getElementById('conf_cmp_voucher');
+    const confVoucherReq = document.getElementById('conf_cmp_voucher_req');
+    function sincronizarVoucherConfCompra() {
+        const obligatorio = Boolean(confRegistrarPago?.checked) && String(confMetodoPago?.value || 'EFECTIVO').toUpperCase() !== 'EFECTIVO';
+        if (confVoucher) confVoucher.required = obligatorio;
+        if (confVoucherReq) {
+            confVoucherReq.textContent = obligatorio ? '(obligatorio *)' : '(opcional)';
+            confVoucherReq.className = obligatorio ? 'text-danger fw-semibold' : 'text-secondary fw-normal';
+        }
+    }
+    confMetodoPago?.addEventListener('change', sincronizarVoucherConfCompra);
+    confCuentaId?.addEventListener('change', () => setTimeout(sincronizarVoucherConfCompra, 0));
+    confRegistrarPago?.addEventListener('change', () => {
+        if (confVoucher && !confRegistrarPago.checked) {
+            confVoucher.value = '';
+            confVoucher.classList.remove('is-invalid');
+        }
+        sincronizarVoucherConfCompra();
+    });
     const confAlert = document.getElementById('confCmpAlert');
     const confAlertText = document.getElementById('confCmpAlertText');
     const confLineasBody = document.getElementById('confCmpLineasBody');
@@ -927,25 +946,46 @@ if (rootEl) {
         }
 
         const registrarPago = Boolean(confRegistrarPago?.checked);
-        const payload = {
-            id: confState.compraId,
-            fecha_recepcion: fechaRecepcion,
-            lineas_almacen: confState.asignaciones.map((a) => ({
-                detalle_id: a.detalle_id,
-                almacen_id: a.almacen_id,
-                cantidad: a.cantidad,
-            })),
-            registrar_pago: registrarPago,
-            cuenta_id: registrarPago ? Number(confCuentaId?.value || 0) : null,
-            metodo_pago: registrarPago ? (confMetodoPago?.value || 'EFECTIVO') : 'EFECTIVO',
-            numero_operacion: registrarPago ? (confNumeroOperacion?.value || '').trim().toUpperCase() : '',
-        };
+        const metodoPago = registrarPago ? (confMetodoPago?.value || 'EFECTIVO') : 'EFECTIVO';
+        const confVoucherInput = document.getElementById('conf_cmp_voucher');
+        confVoucherInput?.classList.remove('is-invalid');
+        const fileVoucher = confVoucherInput?.files?.[0] || null;
+        if (registrarPago && String(metodoPago).toUpperCase() !== 'EFECTIVO' && !fileVoucher) {
+            confVoucherInput?.classList.add('is-invalid');
+            const fbV = formConf?.querySelector('[data-error-for="voucher"]');
+            if (fbV) fbV.textContent = 'Debes adjuntar el voucher o comprobante de pago para este método.';
+            return;
+        }
+        if (fileVoucher && fileVoucher.size > 4 * 1024 * 1024) {
+            confVoucherInput?.classList.add('is-invalid');
+            const fbV = formConf?.querySelector('[data-error-for="voucher"]');
+            if (fbV) fbV.textContent = 'El voucher supera el tamaño máximo de 4 MB.';
+            return;
+        }
+
+        const fd = new FormData();
+        fd.append('id', String(confState.compraId));
+        fd.append('fecha_recepcion', fechaRecepcion);
+        fd.append('lineas_almacen', JSON.stringify(confState.asignaciones.map((a) => ({
+            detalle_id: a.detalle_id,
+            almacen_id: a.almacen_id,
+            cantidad: a.cantidad,
+        }))));
+        fd.append('registrar_pago', registrarPago ? '1' : '0');
+        if (registrarPago && Number(confCuentaId?.value || 0) > 0) {
+            fd.append('cuenta_id', String(Number(confCuentaId.value)));
+        }
+        fd.append('metodo_pago', metodoPago);
+        fd.append('numero_operacion', registrarPago ? (confNumeroOperacion?.value || '').trim().toUpperCase() : '');
+        if (registrarPago && fileVoucher) {
+            fd.append('voucher', fileVoucher);
+        }
 
         if (btnEjecutarConfirmar) btnEjecutarConfirmar.disabled = true;
         try {
             const res = await apiFetch(`${baseUrl}/compras/confirmar`, {
                 method: 'POST',
-                bodyJson: payload,
+                body: fd,
             });
             if (!res.ok) {
                 await mostrarAlerta({ titulo: 'No se pudo confirmar', texto: res.message, icono: 'warning' });

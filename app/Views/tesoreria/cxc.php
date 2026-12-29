@@ -142,6 +142,7 @@ $permisosUi = ['cobrar' => $puedeCobrar];
 <div class="modal fade" id="modalCobroCxc" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-fullscreen-sm-down">
         <form class="modal-content" id="formCobroCxc" novalidate>
+            <input type="hidden" name="idempotency_key" id="cxc_idempotency_key" value="">
             <div class="modal-header">
                 <h5 class="modal-title d-flex align-items-center gap-2">
                     <i class="<?= htmlspecialchars($icons['cxc'] ?? '', ENT_QUOTES, 'UTF-8') ?> text-success" aria-hidden="true"></i>
@@ -176,6 +177,13 @@ $permisosUi = ['cobrar' => $puedeCobrar];
                         <input type="text" class="form-control erp-mono text-uppercase" id="cxc_num_op" name="numero_operacion" maxlength="60">
                     </div>
                     <div class="col-md-8">
+                        <label class="form-label small fw-semibold" for="cxc_voucher">
+                            Voucher / Comprobante <span id="cxc_voucher_req" class="text-secondary fw-normal">(opcional)</span>
+                        </label>
+                        <input type="file" class="form-control" id="cxc_voucher" name="voucher" accept=".jpg,.jpeg,.png,.webp,.pdf">
+                        <div class="invalid-feedback"></div>
+                    </div>
+                    <div class="col-12">
                         <label class="form-label small fw-semibold" for="cxc_obs">Observaciones</label>
                         <input type="text" class="form-control" id="cxc_obs" name="observaciones">
                     </div>
