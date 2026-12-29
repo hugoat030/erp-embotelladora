@@ -49,6 +49,7 @@ if (rootEl) {
     const inputTc = document.getElementById('cmp_tc');
     const selectModoIgv = document.getElementById('cmp_modo_igv');
     const colPrecioLabel = document.getElementById('cmpColPrecioLabel');
+    const thLote = document.getElementById('cmpThLote');
     const lineasBody = document.getElementById('cmpLineasBody');
     const btnAgregarLinea = document.getElementById('btnAgregarLineaCompra');
     const errorBox = document.getElementById('cmpLineasErrorBox');
@@ -294,6 +295,46 @@ if (rootEl) {
         recalcularTotales();
     }
 
+    function sincronizarColumnaLote() {
+        const rows = Array.from(lineasBody?.querySelectorAll('tr[data-cmp-row]') ?? []);
+        let hayLote = false;
+        const estados = rows.map((tr) => {
+            const meta = rowItemMeta.get(tr);
+            const loteVal = (tr.querySelector('[data-cmp-field="lote_codigo"]')?.value || '').trim();
+            const vencVal = (tr.querySelector('[data-cmp-field="fecha_vencimiento"]')?.value || '').trim();
+            const req = Boolean(meta?.controla_lote) || loteVal !== '' || vencVal !== '';
+            if (req) hayLote = true;
+            return req;
+        });
+
+        thLote?.classList.toggle('d-none', !hayLote);
+        rows.forEach((tr, i) => {
+            const td = tr.querySelector('td[data-cmp-col="lote"]');
+            const loteInp = tr.querySelector('[data-cmp-field="lote_codigo"]');
+            const vencInp = tr.querySelector('[data-cmp-field="fecha_vencimiento"]');
+            td?.classList.toggle('d-none', !hayLote);
+            tr.classList.toggle('has-lote', estados[i]);
+            if (loteInp) {
+                loteInp.classList.toggle('d-none', hayLote && !estados[i]);
+            }
+            if (vencInp) {
+                vencInp.classList.toggle('d-none', hayLote && !estados[i]);
+            }
+            let naEl = td?.querySelector('[data-cmp-lote-na]');
+            if (hayLote && !estados[i]) {
+                if (!naEl && td) {
+                    naEl = document.createElement('span');
+                    naEl.dataset.cmpLoteNa = '1';
+                    naEl.className = 'small text-muted d-block text-center';
+                    naEl.textContent = '—';
+                    td.appendChild(naEl);
+                }
+            } else if (naEl) {
+                naEl.remove();
+            }
+        });
+    }
+
     function renumerarFilas() {
         const rows = lineasBody?.querySelectorAll('tr[data-cmp-row]') ?? [];
         rows.forEach((tr, idx) => {
@@ -463,9 +504,9 @@ if (rootEl) {
                 <div class="small text-end text-muted mt-1" data-cmp-costo-abrev></div>
             </td>
             <td class="text-end erp-mono small fw-semibold" data-cmp-col="total" data-label="Total línea" data-cmp-subtotal>S/ 0.00</td>
-            <td data-cmp-col="lote" data-label="Lote / Venc.">
+            <td class="d-none" data-cmp-col="lote" data-label="Lote / Venc.">
                 <input type="text" maxlength="50" class="form-control form-control-sm erp-mono text-uppercase mb-1"
-                       data-cmp-field="lote_codigo" value="${prefill ? escapeHtml(prefill.lote_codigo || '') : ''}" placeholder="Lote (opc.)">
+                       data-cmp-field="lote_codigo" value="${prefill ? escapeHtml(prefill.lote_codigo || '') : ''}" placeholder="Lote * (oblig.)">
                 <input type="date" class="form-control form-control-sm erp-mono"
                        data-cmp-field="fecha_vencimiento" value="${prefill ? escapeHtml(prefill.fecha_vencimiento || '') : ''}" title="Vencimiento (opcional)">
             </td>
@@ -483,9 +524,11 @@ if (rootEl) {
         const hintEl = tr.querySelector('[data-cmp-item-hint]');
 
         const aplicarVisibilidadLote = (controlaLote) => {
-            if (!loteInp) return;
-            loteInp.placeholder = controlaLote ? 'Lote * (oblig.)' : 'Lote (opc.)';
-            loteInp.classList.toggle('border-warning', Boolean(controlaLote));
+            if (loteInp) {
+                loteInp.placeholder = controlaLote ? 'Lote * (oblig.)' : 'Lote (opc.)';
+                loteInp.classList.toggle('border-warning', Boolean(controlaLote));
+            }
+            sincronizarColumnaLote();
         };
 
         const ts = createRemoteSelect(selItem, {
@@ -630,6 +673,7 @@ if (rootEl) {
         if (sel?.tomselect) sel.tomselect.destroy();
         tr?.remove();
         renumerarFilas();
+        sincronizarColumnaLote();
         recalcularTotales();
     });
 
@@ -1154,6 +1198,7 @@ if (rootEl) {
     function limpiarLineasModal() {
         lineasBody.querySelectorAll('[data-cmp-field="item_id"]').forEach((s) => s.tomselect?.destroy());
         lineasBody.innerHTML = '';
+        sincronizarColumnaLote();
     }
 
     async function abrirModalEditar(id) {

@@ -50,6 +50,13 @@ $comprasIaMaxImageMb = isset($comprasIaMaxImageMb) ? max(1, (int) $comprasIaMaxI
         border-radius: var(--erp-radius-md);
         position: relative;
     }
+    #modalCompra .erp-cmp-lines-table tr[data-cmp-row]:not(.has-lote) {
+        grid-template-areas:
+            "item item"
+            "unidad cantidad"
+            "cantbase precio"
+            "total total";
+    }
     #modalCompra .erp-cmp-lines-table tr[data-cmp-row] > td {
         display: block;
         border: 0;
@@ -323,7 +330,7 @@ $comprasIaMaxImageMb = isset($comprasIaMaxImageMb) ? max(1, (int) $comprasIaMaxI
                                     <th style="min-width: 100px;" class="text-end">Cant. Base</th>
                                     <th style="min-width: 125px;" class="text-end" id="cmpColPrecioLabel">Precio unit. base</th>
                                     <th style="min-width: 105px;" class="text-end">Total línea</th>
-                                    <th style="min-width: 120px;">Lote / Venc.</th>
+                                    <th class="d-none" id="cmpThLote" style="min-width: 120px;">Lote / Venc.</th>
                                     <th style="width: 44px;"></th>
                                 </tr>
                             </thead>
