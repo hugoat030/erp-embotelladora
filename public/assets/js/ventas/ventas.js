@@ -87,17 +87,18 @@ if (rootEl) {
 
         const esBorrador = estado === 'BORRADOR' || estado === 'PROFORMA';
         selectPrintTipo.innerHTML = '';
-        const opt1 = document.createElement('option');
-        opt1.value = esBorrador ? 'proforma' : 'nota_venta';
-        opt1.textContent = esBorrador ? 'Proforma / Cotización' : 'Nota de Venta';
-        selectPrintTipo.appendChild(opt1);
 
-        const opt2 = document.createElement('option');
-        opt2.value = 'despacho';
-        opt2.textContent = 'Orden de Despacho';
-        selectPrintTipo.appendChild(opt2);
+        const optDespacho = document.createElement('option');
+        optDespacho.value = 'despacho';
+        optDespacho.textContent = 'Orden de Despacho';
+        selectPrintTipo.appendChild(optDespacho);
 
-        selectPrintTipo.value = opt1.value;
+        const optComprobante = document.createElement('option');
+        optComprobante.value = esBorrador ? 'proforma' : 'nota_venta';
+        optComprobante.textContent = esBorrador ? 'Proforma / Cotización' : 'Nota de Venta';
+        selectPrintTipo.appendChild(optComprobante);
+
+        selectPrintTipo.value = optDespacho.value;
         selectPrintFormato.value = 'a4';
         inputPrintCopias.value = '1';
 
@@ -1888,7 +1889,6 @@ if (rootEl) {
                 const adjTxt = adjCount > 0 ? `Adjuntos / Evidencias (${adjCount})` : 'Adjuntos / Evidencias';
                 menuItems.push(`<li><button type="button" class="dropdown-item d-flex align-items-center gap-2" data-action="adjuntos" data-id="${v.id}">${renderIcon('adjunto')}${adjTxt}</button></li>`);
             }
-            menuItems.push(`<li><a class="dropdown-item d-flex align-items-center gap-2" href="${baseUrl}/ventas/despacho?id=${v.id}" target="_blank" rel="noopener">${renderIcon('despacho')}Orden de Despacho</a></li>`);
             if (perms.cxc_cobrar && (v.estado_pago || 'PENDIENTE') !== 'PAGADO') {
                 menuItems.push(`<li><a class="dropdown-item d-flex align-items-center gap-2 text-success fw-semibold" href="${baseUrl}/tesoreria/cxc?q=${encodeURIComponent(v.codigo_venta)}">${renderIcon('moneda')}Registrar Cobro</a></li>`);
             }
