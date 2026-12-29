@@ -397,6 +397,21 @@ $almacenesJson = json_encode(
                         <input type="text" class="form-control" id="vnt_observaciones" name="observaciones" maxlength="1000" placeholder="Notas de despacho o condiciones (opcional)">
                         <div class="invalid-feedback" data-error-for="observaciones"></div>
                     </div>
+
+                    <div class="col-12">
+                        <div class="d-flex flex-wrap align-items-center gap-3">
+                            <div class="form-check form-switch mb-0">
+                                <input class="form-check-input" type="checkbox" role="switch" id="vnt_es_bonificacion" name="es_bonificacion" value="1">
+                                <label class="form-check-label small fw-semibold" for="vnt_es_bonificacion">
+                                    Es bonificación / donación (sin deuda en CxC)
+                                </label>
+                            </div>
+                            <div class="flex-grow-1 d-none" id="vntMotivoBonifWrap" style="min-width: 240px;">
+                                <input type="text" class="form-control form-control-sm" id="vnt_motivo_bonificacion" name="motivo_bonificacion" maxlength="255" placeholder="Motivo obligatorio (ej. Donación, degustación o cortesía)">
+                                <div class="invalid-feedback" data-error-for="motivo_bonificacion"></div>
+                            </div>
+                        </div>
+                    </div>
                 </div>
 
                 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">

@@ -282,13 +282,13 @@ class CompraRepository extends BaseRepository
         $sql = "INSERT INTO compras (
                     empresa_id, sucursal_id, almacen_destino_id, tercero_id, codigo_compra,
                     tipo_comprobante, serie_comprobante, numero_comprobante, nro_guia_referencia, estado_documental,
-                    fecha_emision, fecha_vencimiento, condicion_pago, estado_pago, monto_pagado, moneda, tipo_cambio_snapshot,
+                    fecha_emision, fecha_vencimiento, condicion_pago, estado_pago, es_bonificacion, motivo_bonificacion, monto_pagado, moneda, tipo_cambio_snapshot,
                     modo_igv, igv_porcentaje, subtotal_neto, igv_monto, total, total_pen,
                     observaciones, origen, estado, created_by, updated_by
                 ) VALUES (
                     :empresa_id, :sucursal_id, :almacen_destino_id, :tercero_id, :codigo_compra,
                     :tipo_comprobante, :serie_comprobante, :numero_comprobante, :nro_guia_referencia, :estado_documental,
-                    :fecha_emision, :fecha_vencimiento, :condicion_pago, :estado_pago, :monto_pagado, :moneda, :tipo_cambio_snapshot,
+                    :fecha_emision, :fecha_vencimiento, :condicion_pago, :estado_pago, :es_bonificacion, :motivo_bonificacion, :monto_pagado, :moneda, :tipo_cambio_snapshot,
                     :modo_igv, :igv_porcentaje, :subtotal_neto, :igv_monto, :total, :total_pen,
                     :observaciones, :origen, 'BORRADOR', :created_by, :updated_by
                 )";
@@ -309,6 +309,8 @@ class CompraRepository extends BaseRepository
             'fecha_vencimiento'    => $data['fecha_vencimiento'],
             'condicion_pago'       => $data['condicion_pago'],
             'estado_pago'          => $data['estado_pago'] ?? 'PENDIENTE',
+            'es_bonificacion'      => !empty($data['es_bonificacion']) ? 1 : 0,
+            'motivo_bonificacion'  => $data['motivo_bonificacion'] ?? null,
             'monto_pagado'         => $data['monto_pagado'] ?? '0.00',
             'moneda'               => $data['moneda'] ?? 'PEN',
             'tipo_cambio_snapshot' => $data['tipo_cambio_snapshot'] ?? '1.0000',
@@ -344,6 +346,8 @@ class CompraRepository extends BaseRepository
                     fecha_emision = :fecha_emision,
                     fecha_vencimiento = :fecha_vencimiento,
                     condicion_pago = :condicion_pago,
+                    es_bonificacion = :es_bonificacion,
+                    motivo_bonificacion = :motivo_bonificacion,
                     moneda = :moneda,
                     tipo_cambio_snapshot = :tipo_cambio_snapshot,
                     modo_igv = :modo_igv,
@@ -369,6 +373,8 @@ class CompraRepository extends BaseRepository
             'fecha_emision'        => $data['fecha_emision'],
             'fecha_vencimiento'    => $data['fecha_vencimiento'],
             'condicion_pago'       => $data['condicion_pago'],
+            'es_bonificacion'      => !empty($data['es_bonificacion']) ? 1 : 0,
+            'motivo_bonificacion'  => $data['motivo_bonificacion'] ?? null,
             'moneda'               => $data['moneda'] ?? 'PEN',
             'tipo_cambio_snapshot' => $data['tipo_cambio_snapshot'] ?? '1.0000',
             'modo_igv'             => $data['modo_igv'],
@@ -475,11 +481,12 @@ class CompraRepository extends BaseRepository
         ]);
     }
 
-    public function marcarConfirmada(int $id, int $empresaId, ?int $kardexDocId, int $actorId, ?string $fechaRecepcion = null): void
+    public function marcarConfirmada(int $id, int $empresaId, ?int $kardexDocId, int $actorId, ?string $fechaRecepcion = null, string $estadoPago = 'PENDIENTE'): void
     {
         $stmt = $this->pdo->prepare(
             "UPDATE compras SET
                 estado = 'CONFIRMADO',
+                estado_pago = :estado_pago,
                 kardex_documento_id = :kardex_doc_id,
                 fecha_recepcion = :fecha_recepcion,
                 confirmado_by = :actor_id,
@@ -488,6 +495,7 @@ class CompraRepository extends BaseRepository
              WHERE id = :id AND empresa_id = :empresa_id"
         );
         $stmt->execute([
+            'estado_pago'     => $estadoPago,
             'kardex_doc_id'   => $kardexDocId,
             'fecha_recepcion' => $fechaRecepcion,
             'actor_id'        => $actorId,

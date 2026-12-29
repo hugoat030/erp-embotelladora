@@ -48,6 +48,9 @@ if (rootEl) {
     const tcWrap = document.getElementById('cmpTcWrap');
     const inputTc = document.getElementById('cmp_tc');
     const selectModoIgv = document.getElementById('cmp_modo_igv');
+    const chkEsBonif = document.getElementById('cmp_es_bonificacion');
+    const motivoBonifWrap = document.getElementById('cmpMotivoBonifWrap');
+    const inputMotivoBonif = document.getElementById('cmp_motivo_bonificacion');
     const colPrecioLabel = document.getElementById('cmpColPrecioLabel');
     const thLote = document.getElementById('cmpThLote');
     const lineasBody = document.getElementById('cmpLineasBody');
@@ -288,6 +291,55 @@ if (rootEl) {
         }
     }
 
+    function actualizarBonificacionUi() {
+        const activo = Boolean(chkEsBonif?.checked);
+        motivoBonifWrap?.classList.toggle('d-none', !activo);
+        if (!activo && inputMotivoBonif) {
+            inputMotivoBonif.value = '';
+            inputMotivoBonif.classList.remove('is-invalid');
+        }
+    }
+
+    chkEsBonif?.addEventListener('change', () => {
+        isDirty = true;
+        actualizarBonificacionUi();
+    });
+
+    function itemDuplicadoEnOtraLinea(trActual, itemId, optMeta = null) {
+        if (!itemId || Number(itemId) <= 0) return false;
+        const loteActual = (trActual.querySelector('[data-cmp-field="lote_codigo"]')?.value || '').trim().toUpperCase();
+        const rows = lineasBody?.querySelectorAll('tr[data-cmp-row]') ?? [];
+        for (const otra of rows) {
+            if (otra === trActual) continue;
+            const otroItemId = Number(otra.querySelector('[data-cmp-field="item_id"]')?.value || 0);
+            if (otroItemId !== Number(itemId)) continue;
+            const controlaLote = Boolean(optMeta?.controla_lote ?? rowItemMeta.get(otra)?.controla_lote);
+            if (!controlaLote) {
+                return true;
+            }
+            const otroLote = (otra.querySelector('[data-cmp-field="lote_codigo"]')?.value || '').trim().toUpperCase();
+            if (otroLote === loteActual) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    function obtenerIdsBloqueadosParaLinea(trActual) {
+        const bloqueados = new Set();
+        const rows = lineasBody?.querySelectorAll('tr[data-cmp-row]') ?? [];
+        for (const otra of rows) {
+            if (otra === trActual) continue;
+            const oid = Number(otra.querySelector('[data-cmp-field="item_id"]')?.value || 0);
+            if (oid <= 0) continue;
+            const controlaLote = Boolean(rowItemMeta.get(otra)?.controla_lote);
+            if (!controlaLote) {
+                bloqueados.add(oid);
+            }
+        }
+        return bloqueados;
+    }
+
     function actualizarMonedaUi() {
         const esUsd = (selectMoneda?.value || 'PEN') === 'USD';
         tcWrap?.classList.toggle('d-none', !esUsd);
@@ -404,8 +456,8 @@ if (rootEl) {
 
         if (colPrecioLabel) {
             colPrecioLabel.textContent = modoIgv === 'INCLUYE_IGV'
-                ? `Precio base c/IGV (${sym})`
-                : (modoIgv === 'MAS_IGV' ? `Valor base neto (${sym})` : `Costo base (${sym})`);
+                ? `Precio unit. c/IGV (${sym})`
+                : (modoIgv === 'MAS_IGV' ? `Precio unit. (${sym})` : `Precio unit. (${sym})`);
         }
 
         const esExonerado = modoIgv === 'EXONERADO';
@@ -449,13 +501,10 @@ if (rootEl) {
 
             const cantBaseEl = tr.querySelector('[data-cmp-cant-base]');
             if (cantBaseEl) {
-                if (!und) {
-                    cantBaseEl.innerHTML = '<span class="small text-muted">—</span>';
-                } else if (cant > 0) {
-                    const factorSub = !und.esBase ? `<div class="small text-muted erp-mono">×${factor}</div>` : '';
-                    cantBaseEl.innerHTML = `<div class="erp-mono fw-semibold text-primary">${formatQty(cantBase)} <span class="small fw-normal text-muted">${escapeHtml(abrev)}</span></div>${factorSub}`;
+                if (und && !und.esBase && cant > 0) {
+                    cantBaseEl.textContent = `= ${formatQty(cantBase)} ${abrev}`;
                 } else {
-                    cantBaseEl.innerHTML = `<span class="small text-muted">0 ${escapeHtml(abrev)}</span>`;
+                    cantBaseEl.textContent = '';
                 }
             }
 
@@ -494,11 +543,9 @@ if (rootEl) {
             <td data-cmp-col="cantidad" data-label="Cantidad">
                 <input type="number" step="0.0001" min="0.0001" class="form-control form-control-sm erp-mono text-end"
                        data-cmp-field="cantidad" value="${prefill ? escapeHtml(String(prefill.cantidad)) : ''}" placeholder="0" required>
+                <div class="small text-end text-muted erp-mono mt-1" data-cmp-cant-base></div>
             </td>
-            <td class="text-end" data-cmp-col="cantbase" data-label="Cant. Base" data-cmp-cant-base>
-                <span class="small text-muted">—</span>
-            </td>
-            <td data-cmp-col="precio" data-label="Precio base">
+            <td data-cmp-col="precio" data-label="Precio unit.">
                 <input type="number" step="0.0001" min="0" class="form-control form-control-sm erp-mono text-end"
                        data-cmp-field="precio_unitario" value="${prefill ? Number(prefill.precio_unitario_ingresado).toFixed(4) : '0.0000'}" onfocus="this.select()">
                 <div class="small text-end text-muted mt-1" data-cmp-costo-abrev></div>
@@ -533,9 +580,10 @@ if (rootEl) {
 
         const ts = createRemoteSelect(selItem, {
             endpoint: `${baseUrl}/almacen/items/buscar?solo_comprables=1`,
-            placeholder: 'Buscar SKU o ítem comprable...',
+            placeholder: 'Buscar producto...',
             wrapperClass: 'erp-ts-modal-sm',
             dropdownParent: 'body',
+            getExcludedValues: () => Array.from(obtenerIdsBloqueadosParaLinea(tr)).map(String),
             onChange: (val) => {
                 isDirty = true;
                 const opt = ts?.options?.[val] || null;
@@ -546,6 +594,23 @@ if (rootEl) {
                     if (hintEl) hintEl.textContent = '';
                     aplicarVisibilidadLote(false);
                     recalcularTotales();
+                    return;
+                }
+
+                // Prevención inmediata de ítems duplicados en el borrador
+                if (itemDuplicadoEnOtraLinea(tr, Number(val), opt)) {
+                    ts.clear(true);
+                    rowItemMeta.delete(tr);
+                    poblarUnidadesLinea(tr, null);
+                    if (hintEl) hintEl.textContent = '';
+                    aplicarVisibilidadLote(false);
+                    recalcularTotales();
+                    mostrarToast({
+                        mensaje: opt.controla_lote
+                            ? 'Ese ítem ya existe con el mismo lote en otra línea. Cambia el lote para agregar otro.'
+                            : 'Ese producto ya está agregado en otra línea; ajusta su cantidad allí.',
+                        tipo: 'advertencia',
+                    });
                     return;
                 }
 
@@ -956,7 +1021,7 @@ if (rootEl) {
                         `<option value="${cta.id}">${escapeHtml(cta.codigo)} — ${escapeHtml(cta.nombre)} (${escapeHtml(cta.moneda)})</option>`
                     )).join('');
             }
-            const mostrarPago = confState.condicionPago === 'CONTADO' && Boolean(perms.pago_rapido) && confState.cuentas.length > 0;
+            const mostrarPago = !c.es_bonificacion && confState.condicionPago === 'CONTADO' && Boolean(perms.pago_rapido) && confState.cuentas.length > 0;
             confPagoSwitchWrap?.classList.toggle('d-none', !mostrarPago);
 
             if (btnConfEditarBorrador && perms.editar) {
@@ -1222,6 +1287,9 @@ if (rootEl) {
             document.getElementById('cmp_nro_guia_referencia').value = c.nro_guia_referencia || '';
             if (selectModoIgv) selectModoIgv.value = c.modo_igv;
             document.getElementById('cmp_observaciones').value = c.observaciones || '';
+            if (chkEsBonif) chkEsBonif.checked = Boolean(c.es_bonificacion);
+            if (inputMotivoBonif) inputMotivoBonif.value = c.motivo_bonificacion || '';
+            actualizarBonificacionUi();
 
             if (tsModalProveedor) {
                 tsModalProveedor.clear(true);
@@ -1257,6 +1325,8 @@ if (rootEl) {
         if (selectMoneda) selectMoneda.value = 'PEN';
         if (inputTc) inputTc.value = '1.0000';
         actualizarMonedaUi();
+        if (chkEsBonif) chkEsBonif.checked = false;
+        actualizarBonificacionUi();
         if (tsModalProveedor) tsModalProveedor.clear(true);
         limpiarLineasModal();
         agregarLineaCompra();
@@ -1286,6 +1356,8 @@ if (rootEl) {
             nro_guia_referencia: document.getElementById('cmp_nro_guia_referencia').value.trim().toUpperCase(),
             modo_igv: selectModoIgv.value,
             observaciones: document.getElementById('cmp_observaciones').value.trim(),
+            es_bonificacion: Boolean(chkEsBonif?.checked),
+            motivo_bonificacion: chkEsBonif?.checked ? (inputMotivoBonif?.value || '').trim() : '',
             origen: origenInput?.value || 'MANUAL',
             lineas: leerLineasCompra(),
         };

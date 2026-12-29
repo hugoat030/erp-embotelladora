@@ -358,7 +358,19 @@ if (rootEl) {
             }
         }
 
-        const obsInput = document.getElementById('vnt_observaciones');
+        const chkVntEsBonif = document.getElementById('vnt_es_bonificacion');
+    const vntMotivoBonifWrap = document.getElementById('vntMotivoBonifWrap');
+    const inpVntMotivoBonif = document.getElementById('vnt_motivo_bonificacion');
+    chkVntEsBonif?.addEventListener('change', () => {
+        const activo = Boolean(chkVntEsBonif.checked);
+        vntMotivoBonifWrap?.classList.toggle('d-none', !activo);
+        if (!activo && inpVntMotivoBonif) {
+            inpVntMotivoBonif.value = '';
+            inpVntMotivoBonif.classList.remove('is-invalid');
+        }
+    });
+
+    const obsInput = document.getElementById('vnt_observaciones');
         if (obsInput && obs) {
             obsInput.value = obs;
             isDirty = true;
@@ -1328,7 +1340,7 @@ if (rootEl) {
                 }
                 sincronizarMetodosCobroConfirmacion();
             }
-            confCobroSwitchWrap?.classList.toggle('d-none', confState.condicionPago !== 'CONTADO');
+            confCobroSwitchWrap?.classList.toggle('d-none', Boolean(v.es_bonificacion) || confState.condicionPago !== 'CONTADO');
 
             lineas.forEach((ln) => {
                 if (!ln.requiere_almacen) return;
@@ -2120,6 +2132,10 @@ if (rootEl) {
             tipo_cambio_snapshot: selectMoneda?.value === 'USD' ? (inputTc?.value || '1') : '1',
             modo_igv: selectModoIgv?.value || 'EXONERADO',
             observaciones: document.getElementById('vnt_observaciones')?.value || '',
+            es_bonificacion: Boolean(document.getElementById('vnt_es_bonificacion')?.checked),
+            motivo_bonificacion: document.getElementById('vnt_es_bonificacion')?.checked
+                ? (document.getElementById('vnt_motivo_bonificacion')?.value || '').trim()
+                : '',
             lineas,
         };
 
@@ -2274,6 +2290,12 @@ if (rootEl) {
 
             document.getElementById('vnt_modo_igv').value = v.modo_igv || 'INCLUYE_IGV';
             document.getElementById('vnt_observaciones').value = v.observaciones || '';
+            const chkVntBonif = document.getElementById('vnt_es_bonificacion');
+            const wrapVntBonif = document.getElementById('vntMotivoBonifWrap');
+            const inpVntBonif = document.getElementById('vnt_motivo_bonificacion');
+            if (chkVntBonif) chkVntBonif.checked = Boolean(v.es_bonificacion);
+            if (inpVntBonif) inpVntBonif.value = v.motivo_bonificacion || '';
+            wrapVntBonif?.classList.toggle('d-none', !v.es_bonificacion);
 
             if (chkProspecto) chkProspecto.checked = esProspecto;
             syncProspectoUi();

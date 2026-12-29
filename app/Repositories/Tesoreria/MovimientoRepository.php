@@ -358,6 +358,8 @@ class MovimientoRepository extends BaseRepository
             'v.empresa_id = :empresa_id',
             'v.deleted_at IS NULL',
             "v.estado = 'CONFIRMADO'",
+            'v.es_bonificacion = 0',
+            'v.total > 0',
         ];
         $params = [':empresa_id' => $empresaId];
 
@@ -365,8 +367,12 @@ class MovimientoRepository extends BaseRepository
         if (!empty($filtros['estado_pago']) && in_array($filtros['estado_pago'], ['PENDIENTE', 'PARCIAL', 'PAGADO'], true)) {
             $where[] = 'v.estado_pago = :estado_pago';
             $params[':estado_pago'] = $filtros['estado_pago'];
+            if (in_array($filtros['estado_pago'], ['PENDIENTE', 'PARCIAL'], true)) {
+                $where[] = '(v.total - v.monto_pagado) > 0';
+            }
         } elseif ($soloPendientes) {
             $where[] = "v.estado_pago IN ('PENDIENTE', 'PARCIAL')";
+            $where[] = '(v.total - v.monto_pagado) > 0';
         }
 
         $condicionPago = strtoupper(trim((string) ($filtros['condicion_pago'] ?? '')));
@@ -459,6 +465,9 @@ class MovimientoRepository extends BaseRepository
              WHERE empresa_id = :empresa_id
                AND deleted_at IS NULL
                AND estado = 'CONFIRMADO'
+               AND es_bonificacion = 0
+               AND total > 0
+               AND (total - monto_pagado) > 0
                AND estado_pago IN ('PENDIENTE', 'PARCIAL')"
         );
         $stmtKpi->execute([':empresa_id' => $empresaId]);
@@ -490,6 +499,8 @@ class MovimientoRepository extends BaseRepository
             'c.empresa_id = :empresa_id',
             'c.deleted_at IS NULL',
             "c.estado = 'CONFIRMADO'",
+            'c.es_bonificacion = 0',
+            'c.total > 0',
         ];
         $params = [':empresa_id' => $empresaId];
 
@@ -497,8 +508,12 @@ class MovimientoRepository extends BaseRepository
         if (!empty($filtros['estado_pago']) && in_array($filtros['estado_pago'], ['PENDIENTE', 'PARCIAL', 'PAGADO'], true)) {
             $where[] = 'c.estado_pago = :estado_pago';
             $params[':estado_pago'] = $filtros['estado_pago'];
+            if (in_array($filtros['estado_pago'], ['PENDIENTE', 'PARCIAL'], true)) {
+                $where[] = '(c.total - c.monto_pagado) > 0';
+            }
         } elseif ($soloPendientes) {
             $where[] = "c.estado_pago IN ('PENDIENTE', 'PARCIAL')";
+            $where[] = '(c.total - c.monto_pagado) > 0';
         }
 
         $terceroId = (int) ($filtros['tercero_id'] ?? 0);
@@ -572,6 +587,9 @@ class MovimientoRepository extends BaseRepository
              WHERE empresa_id = :empresa_id
                AND deleted_at IS NULL
                AND estado = 'CONFIRMADO'
+               AND es_bonificacion = 0
+               AND total > 0
+               AND (total - monto_pagado) > 0
                AND estado_pago IN ('PENDIENTE', 'PARCIAL')"
         );
         $stmtKpi->execute([':empresa_id' => $empresaId]);

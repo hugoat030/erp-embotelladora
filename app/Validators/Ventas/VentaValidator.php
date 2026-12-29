@@ -146,6 +146,18 @@ class VentaValidator
             $errors['observaciones'] = 'Las observaciones no pueden exceder 1000 caracteres.';
         }
 
+        $esBonificacion = filter_var($input['es_bonificacion'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        $motivoBonificacion = trim((string) ($input['motivo_bonificacion'] ?? ''));
+        if ($esBonificacion) {
+            if (mb_strlen($motivoBonificacion, 'UTF-8') < 5) {
+                $errors['motivo_bonificacion'] = 'Indica el motivo de la bonificación o donación (mínimo 5 caracteres).';
+            } elseif (mb_strlen($motivoBonificacion, 'UTF-8') > 255) {
+                $errors['motivo_bonificacion'] = 'El motivo no puede exceder 255 caracteres.';
+            }
+        } else {
+            $motivoBonificacion = '';
+        }
+
         $origen = TextNormalizer::upper($input['origen'] ?? 'MANUAL');
         if (!in_array($origen, ['MANUAL', 'IA_VOZ', 'IA_IMAGEN', 'IA_CHAT', 'SISTEMA'], true)) {
             $origen = 'MANUAL';
@@ -246,6 +258,8 @@ class VentaValidator
                 'tipo_cambio_snapshot' => $tc,
                 'modo_igv'             => $modoIgv,
                 'observaciones'        => $observaciones !== '' ? $observaciones : null,
+                'es_bonificacion'      => $esBonificacion,
+                'motivo_bonificacion'  => $motivoBonificacion !== '' ? $motivoBonificacion : null,
                 'origen'               => $origen,
                 'lineas'               => $lineas,
             ],

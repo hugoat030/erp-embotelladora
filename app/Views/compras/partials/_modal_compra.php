@@ -39,7 +39,7 @@ $comprasIaMaxImageMb = isset($comprasIaMaxImageMb) ? max(1, (int) $comprasIaMaxI
         grid-template-areas:
             "item item"
             "unidad cantidad"
-            "cantbase precio"
+            "precio precio"
             "lote lote"
             "total total";
         gap: 0.5rem;
@@ -54,7 +54,7 @@ $comprasIaMaxImageMb = isset($comprasIaMaxImageMb) ? max(1, (int) $comprasIaMaxI
         grid-template-areas:
             "item item"
             "unidad cantidad"
-            "cantbase precio"
+            "precio precio"
             "total total";
     }
     #modalCompra .erp-cmp-lines-table tr[data-cmp-row] > td {
@@ -76,7 +76,6 @@ $comprasIaMaxImageMb = isset($comprasIaMaxImageMb) ? max(1, (int) $comprasIaMaxI
     }
     #modalCompra .erp-cmp-lines-table td[data-cmp-col="unidad"] { grid-area: unidad; }
     #modalCompra .erp-cmp-lines-table td[data-cmp-col="cantidad"] { grid-area: cantidad; }
-    #modalCompra .erp-cmp-lines-table td[data-cmp-col="cantbase"] { grid-area: cantbase; }
     #modalCompra .erp-cmp-lines-table td[data-cmp-col="precio"] { grid-area: precio; }
     #modalCompra .erp-cmp-lines-table td[data-cmp-col="lote"] { grid-area: lote; }
     #modalCompra .erp-cmp-lines-table td[data-cmp-col="total"] {
@@ -312,6 +311,21 @@ $comprasIaMaxImageMb = isset($comprasIaMaxImageMb) ? max(1, (int) $comprasIaMaxI
                         <input type="text" class="form-control" id="cmp_observaciones" name="observaciones" maxlength="1000" placeholder="Notas opcionales">
                         <div class="invalid-feedback" data-error-for="observaciones"></div>
                     </div>
+
+                    <div class="col-12">
+                        <div class="d-flex flex-wrap align-items-center gap-3">
+                            <div class="form-check form-switch mb-0">
+                                <input class="form-check-input" type="checkbox" role="switch" id="cmp_es_bonificacion" name="es_bonificacion" value="1">
+                                <label class="form-check-label small fw-semibold" for="cmp_es_bonificacion">
+                                    Es bonificación / donación (sin deuda en CxP)
+                                </label>
+                            </div>
+                            <div class="flex-grow-1 d-none" id="cmpMotivoBonifWrap" style="min-width: 240px;">
+                                <input type="text" class="form-control form-control-sm" id="cmp_motivo_bonificacion" name="motivo_bonificacion" maxlength="255" placeholder="Motivo obligatorio (ej. Muestra o donación del proveedor)">
+                                <div class="invalid-feedback" data-error-for="motivo_bonificacion"></div>
+                            </div>
+                        </div>
+                    </div>
                 </div>
 
                 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
@@ -324,13 +338,12 @@ $comprasIaMaxImageMb = isset($comprasIaMaxImageMb) ? max(1, (int) $comprasIaMaxI
                             <thead class="table-light small">
                                 <tr>
                                     <th class="text-center" style="width: 34px;">#</th>
-                                    <th style="min-width: 215px;">Ítem</th>
-                                    <th style="min-width: 155px;">Unidad</th>
-                                    <th style="min-width: 88px;" class="text-end">Cantidad</th>
-                                    <th style="min-width: 100px;" class="text-end">Cant. Base</th>
-                                    <th style="min-width: 125px;" class="text-end" id="cmpColPrecioLabel">Precio unit. base</th>
-                                    <th style="min-width: 105px;" class="text-end">Total línea</th>
-                                    <th class="d-none" id="cmpThLote" style="min-width: 120px;">Lote / Venc.</th>
+                                    <th style="width: 34%;">Ítem</th>
+                                    <th style="width: 20%;">Unidad</th>
+                                    <th style="width: 13%;" class="text-end">Cantidad</th>
+                                    <th style="width: 15%;" class="text-end" id="cmpColPrecioLabel">Precio unit. (S/)</th>
+                                    <th style="width: 13%;" class="text-end">Total línea</th>
+                                    <th class="d-none" id="cmpThLote" style="width: 14%;">Lote / Venc.</th>
                                     <th style="width: 44px;"></th>
                                 </tr>
                             </thead>

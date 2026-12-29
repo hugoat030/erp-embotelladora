@@ -120,6 +120,8 @@ class CompraService
                 'fecha_vencimiento'   => $row['fecha_vencimiento'] !== null ? (string) $row['fecha_vencimiento'] : null,
                 'condicion_pago'      => (string) $row['condicion_pago'],
                 'estado_pago'         => (string) ($row['estado_pago'] ?? 'PENDIENTE'),
+                'es_bonificacion'     => !empty($row['es_bonificacion']),
+                'motivo_bonificacion' => (string) ($row['motivo_bonificacion'] ?? ''),
                 'monto_pagado'        => (float) ($row['monto_pagado'] ?? 0),
                 'moneda'              => (string) ($row['moneda'] ?? 'PEN'),
                 'tipo_cambio_snapshot' => (float) ($row['tipo_cambio_snapshot'] ?? 1.0),
@@ -222,6 +224,8 @@ class CompraService
                     'fecha_vencimiento'    => $row['fecha_vencimiento'] !== null ? (string) $row['fecha_vencimiento'] : '',
                     'condicion_pago'       => (string) $row['condicion_pago'],
                     'estado_pago'          => (string) ($row['estado_pago'] ?? 'PENDIENTE'),
+                    'es_bonificacion'      => !empty($row['es_bonificacion']),
+                    'motivo_bonificacion'  => (string) ($row['motivo_bonificacion'] ?? ''),
                     'monto_pagado'         => (float) ($row['monto_pagado'] ?? 0),
                     'moneda'               => (string) ($row['moneda'] ?? 'PEN'),
                     'tipo_cambio_snapshot' => (float) ($row['tipo_cambio_snapshot'] ?? 1.0),
@@ -361,7 +365,8 @@ class CompraService
             $data['serie_comprobante'] ?? null,
             $data['numero_comprobante'] ?? null
         );
-        $estadoPago = 'PENDIENTE';
+        $esBonificacion = !empty($data['es_bonificacion']);
+        $estadoPago = $esBonificacion ? 'NO_APLICA' : 'PENDIENTE';
         $montoPagado = '0.00';
 
         $this->pdo->beginTransaction();
@@ -480,6 +485,24 @@ class CompraService
             return ['ok' => false, 'message' => 'Solo se pueden confirmar compras en estado BORRADOR.', 'data' => []];
         }
 
+        $esBonificacion = !empty($compra['es_bonificacion']);
+        $motivoBonif = trim((string) ($compra['motivo_bonificacion'] ?? ''));
+        if ($esBonificacion) {
+            if (mb_strlen($motivoBonif) < 5) {
+                return [
+                    'ok'      => false,
+                    'message' => 'Edita el borrador e indica el motivo de la bonificación o donación (mínimo 5 caracteres) antes de confirmar.',
+                    'data'    => [],
+                ];
+            }
+        } elseif ((float) $compra['total'] <= 0) {
+            return [
+                'ok'      => false,
+                'message' => 'No se puede confirmar una compra con total S/ 0.00. Ingresa precios mayores a 0 o marca "Es bonificación / donación" con su motivo.',
+                'data'    => [],
+            ];
+        }
+
         $detalles = $this->repository->listarDetalles($compraId, $empresaId);
         if (empty($detalles)) {
             return ['ok' => false, 'message' => 'La compra no tiene líneas de detalle para confirmar.', 'data' => []];
@@ -525,6 +548,8 @@ class CompraService
                     'codigo_compra'            => (string) $compra['codigo_compra'],
                     'estado'                   => (string) $compra['estado'],
                     'condicion_pago'           => strtoupper((string) ($compra['condicion_pago'] ?? 'CONTADO')),
+                    'es_bonificacion'          => !empty($compra['es_bonificacion']),
+                    'motivo_bonificacion'      => (string) ($compra['motivo_bonificacion'] ?? ''),
                     'fecha_emision'            => $fechaEmision,
                     'fecha_recepcion_sugerida' => $fechaRecepcionSugerida,
                     'almacen_destino_id'       => $compra['almacen_destino_id'] !== null ? (int) $compra['almacen_destino_id'] : null,
@@ -577,6 +602,24 @@ class CompraService
         }
         if ((string) $compra['estado'] !== 'BORRADOR') {
             return ['ok' => false, 'message' => 'Solo se pueden confirmar compras en estado BORRADOR.', 'data' => []];
+        }
+
+        $esBonificacion = !empty($compra['es_bonificacion']);
+        $motivoBonif = trim((string) ($compra['motivo_bonificacion'] ?? ''));
+        if ($esBonificacion) {
+            if (mb_strlen($motivoBonif) < 5) {
+                return [
+                    'ok'      => false,
+                    'message' => 'Edita el borrador e indica el motivo de la bonificación o donación (mínimo 5 caracteres) antes de confirmar.',
+                    'data'    => [],
+                ];
+            }
+        } elseif ((float) $compra['total'] <= 0) {
+            return [
+                'ok'      => false,
+                'message' => 'No se puede confirmar una compra con total S/ 0.00. Ingresa precios mayores a 0 o marca "Es bonificación / donación" con su motivo.',
+                'data'    => [],
+            ];
         }
 
         $fechaEmision = (string) $compra['fecha_emision'];
@@ -739,7 +782,7 @@ class CompraService
         $almPrincipalId = !empty($almacenesIdsUsados) ? (int) $almacenesIdsUsados[0] : $almHeaderFallback;
 
         $esContado = strtoupper((string) ($compra['condicion_pago'] ?? 'CONTADO')) === 'CONTADO';
-        $pagarAhora = $esContado && !empty($pagoInmediato['registrar_pago']);
+        $pagarAhora = !$esBonificacion && $esContado && !empty($pagoInmediato['registrar_pago']);
         $cuentaPagoId = isset($pagoInmediato['cuenta_id']) ? (int) $pagoInmediato['cuenta_id'] : 0;
         if ($pagarAhora && $cuentaPagoId <= 0) {
             return [
@@ -821,7 +864,8 @@ class CompraService
                 }
             }
 
-            $this->repository->marcarConfirmada($compraId, $empresaId, $kardexDocIdPrincipal, $usuarioId, $fechaRecEfectiva);
+            $estadoPagoFinal = $esBonificacion ? 'NO_APLICA' : 'PENDIENTE';
+            $this->repository->marcarConfirmada($compraId, $empresaId, $kardexDocIdPrincipal, $usuarioId, $fechaRecEfectiva, $estadoPagoFinal);
 
             if ($pagarAhora) {
                 $sucursalCompraId = $almPrincipalId !== null && isset($almMap[$almPrincipalId]['sucursal_id'])
@@ -878,7 +922,9 @@ class CompraService
                 'kardex_codigo'       => $kardexCodigoTxt,
                 'kardex_documentos'   => $kardexDocsCreados,
                 'total'               => (float) $compra['total'],
-                'estado_pago'         => $pagoRegistrado !== null ? 'PAGADO' : 'PENDIENTE',
+                'es_bonificacion'     => $esBonificacion,
+                'motivo_bonificacion' => $esBonificacion ? $motivoBonif : null,
+                'estado_pago'         => $esBonificacion ? 'NO_APLICA' : ($pagoRegistrado !== null ? 'PAGADO' : 'PENDIENTE'),
                 'pago_movimiento'     => $pagoRegistrado['codigo_movimiento'] ?? null,
             ],
             $usuarioId,

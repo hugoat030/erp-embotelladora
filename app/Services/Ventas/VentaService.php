@@ -120,6 +120,8 @@ class VentaService
                 'fecha_vencimiento'    => $row['fecha_vencimiento'] !== null ? (string) $row['fecha_vencimiento'] : null,
                 'condicion_pago'       => (string) $row['condicion_pago'],
                 'estado_pago'          => (string) ($row['estado_pago'] ?? 'PENDIENTE'),
+                'es_bonificacion'      => !empty($row['es_bonificacion']),
+                'motivo_bonificacion'  => (string) ($row['motivo_bonificacion'] ?? ''),
                 'monto_pagado'         => (float) ($row['monto_pagado'] ?? 0),
                 'moneda'               => (string) ($row['moneda'] ?? 'PEN'),
                 'tipo_cambio_snapshot' => (float) ($row['tipo_cambio_snapshot'] ?? 1.0),
@@ -257,6 +259,8 @@ class VentaService
                     'fecha_vencimiento'    => $row['fecha_vencimiento'] !== null ? (string) $row['fecha_vencimiento'] : '',
                     'condicion_pago'       => (string) $row['condicion_pago'],
                     'estado_pago'          => (string) ($row['estado_pago'] ?? 'PENDIENTE'),
+                    'es_bonificacion'      => !empty($row['es_bonificacion']),
+                    'motivo_bonificacion'  => (string) ($row['motivo_bonificacion'] ?? ''),
                     'monto_pagado'         => (float) ($row['monto_pagado'] ?? 0),
                     'moneda'               => (string) ($row['moneda'] ?? 'PEN'),
                     'tipo_cambio_snapshot' => (float) ($row['tipo_cambio_snapshot'] ?? 1.0),
@@ -443,7 +447,8 @@ class VentaService
 
         $igvPct = (string) $data['modo_igv'] === 'EXONERADO' ? '0.00' : '18.00';
         $totalPen = round($preparado['total'] * $tcSnapshot, 2);
-        $estadoPago = 'PENDIENTE';
+        $esBonificacion = !empty($data['es_bonificacion']);
+        $estadoPago = $esBonificacion ? 'NO_APLICA' : 'PENDIENTE';
         $montoPagado = '0.00';
 
         $this->pdo->beginTransaction();
@@ -690,6 +695,8 @@ class VentaService
                     'codigo_venta'            => (string) $venta['codigo_venta'],
                     'estado'                  => (string) $venta['estado'],
                     'condicion_pago'          => strtoupper((string) ($venta['condicion_pago'] ?? 'CONTADO')),
+                    'es_bonificacion'         => !empty($venta['es_bonificacion']),
+                    'motivo_bonificacion'     => (string) ($venta['motivo_bonificacion'] ?? ''),
                     'fecha_emision'           => $fechaEmision,
                     'fecha_despacho_sugerida' => $fechaDespachoSugerida,
                     'almacen_origen_id'       => $venta['almacen_origen_id'] !== null ? (int) $venta['almacen_origen_id'] : null,
@@ -743,6 +750,24 @@ class VentaService
         $estadoActual = (string) $venta['estado'];
         if (!in_array($estadoActual, ['BORRADOR', 'PROFORMA'], true)) {
             return ['ok' => false, 'message' => 'Solo se pueden confirmar ventas en estado BORRADOR.', 'data' => []];
+        }
+
+        $esBonificacion = !empty($venta['es_bonificacion']);
+        $motivoBonif = trim((string) ($venta['motivo_bonificacion'] ?? ''));
+        if ($esBonificacion) {
+            if (mb_strlen($motivoBonif, 'UTF-8') < 5) {
+                return [
+                    'ok'      => false,
+                    'message' => 'Edita el borrador e indica el motivo de la bonificación o donación (mínimo 5 caracteres) antes de confirmar.',
+                    'data'    => [],
+                ];
+            }
+        } elseif ((float) $venta['total'] <= 0) {
+            return [
+                'ok'      => false,
+                'message' => 'No se puede confirmar una venta con total S/ 0.00. Ingresa precios mayores a 0 o marca "Es bonificación / donación" con su motivo.',
+                'data'    => [],
+            ];
         }
 
         $fechaEmision = (string) $venta['fecha_emision'];
@@ -1016,7 +1041,7 @@ class VentaService
         $almPrincipalId = !empty($almacenesIdsUsados) ? (int) $almacenesIdsUsados[0] : $almHeaderFallback;
 
         $esContado = strtoupper((string) ($venta['condicion_pago'] ?? 'CONTADO')) === 'CONTADO';
-        $cobrarAhora = $esContado && !empty($cobroInmediato['registrar_cobro']);
+        $cobrarAhora = !$esBonificacion && $esContado && !empty($cobroInmediato['registrar_cobro']);
         $cuentaCobroId = isset($cobroInmediato['cuenta_id']) ? (int) $cobroInmediato['cuenta_id'] : 0;
         if ($cobrarAhora && $cuentaCobroId <= 0) {
             return [
@@ -1120,7 +1145,8 @@ class VentaService
                 }
             }
 
-            $this->repository->marcarConfirmada($ventaId, $empresaId, $kardexDocIdPrincipal, $usuarioId, $fechaDespachoEfectiva);
+            $estadoPagoFinal = $esBonificacion ? 'NO_APLICA' : 'PENDIENTE';
+            $this->repository->marcarConfirmada($ventaId, $empresaId, $kardexDocIdPrincipal, $usuarioId, $fechaDespachoEfectiva, $estadoPagoFinal);
 
             if ($cobrarAhora) {
                 $sucursalVentaId = $almPrincipalId !== null && isset($almMap[$almPrincipalId]['sucursal_id'])
@@ -1178,7 +1204,9 @@ class VentaService
                 'kardex_codigo'       => $kardexCodigoTxt,
                 'kardex_documentos'   => $kardexDocsCreados,
                 'total_pen'           => (float) $venta['total_pen'],
-                'estado_pago'         => $cobroRegistrado !== null ? 'PAGADO' : 'PENDIENTE',
+                'es_bonificacion'     => $esBonificacion,
+                'motivo_bonificacion' => $esBonificacion ? $motivoBonif : null,
+                'estado_pago'         => $esBonificacion ? 'NO_APLICA' : ($cobroRegistrado !== null ? 'PAGADO' : 'PENDIENTE'),
                 'cobro_movimiento'    => $cobroRegistrado['codigo_movimiento'] ?? null,
             ],
             $usuarioId,
