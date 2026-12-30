@@ -19,6 +19,7 @@ class EnvaseRetornableService
     public const EVENTO_META = [
         'INGRESO_NUEVOS'     => ['etiqueta' => 'Ingreso de envases nuevos', 'badge' => 'success'],
         'LLENADO'            => ['etiqueta' => 'Llenado en planta (Vacío → Lleno)', 'badge' => 'success'],
+        'REVERSION_LLENADO'  => ['etiqueta' => 'Reversión de llenado (Lleno → Vacío)', 'badge' => 'warning'],
         'ENTREGA_TERCERO'    => ['etiqueta' => 'Entrega a cliente / distribuidor', 'badge' => 'info'],
         'DEVOLUCION_TERCERO' => ['etiqueta' => 'Devolución desde cliente / distribuidor', 'badge' => 'info'],
         'LAVADO'             => ['etiqueta' => 'Lavado y sanitizado (Por lavar → Disp.)', 'badge' => 'success'],
@@ -344,6 +345,128 @@ class EnvaseRetornableService
             'ok'      => true,
             'message' => sprintf('Movimiento de envases (%s) registrado correctamente.', self::EVENTO_META[$evento]['etiqueta'] ?? $evento),
             'errors'  => [],
+            'data'    => ['id' => $movId],
+        ];
+    }
+
+    /**
+     * Reversión controlada de llenado (LLENO -> VACIO_DISPONIBLE) usada exclusivamente
+     * al anular una Orden de Producción confirmada.
+     * Bloquea la operación si hubo despachos posteriores (ENTREGA_TERCERO) o si el saldo
+     * actual de envases llenos es menor a la cantidad a revertir.
+     *
+     * @return array{ok: bool, message: string, data: array<string, mixed>}
+     */
+    public function revertirLlenado(
+        int $empresaId,
+        int $usuarioId,
+        int $almacenId,
+        int $itemId,
+        float $cantidad,
+        string $documentoReferencia,
+        string $motivo,
+        ?string $fechaDesde = null
+    ): array {
+        $item = $this->itemRepo->buscarPorId($itemId, $empresaId);
+        if ($item === null || !(bool) ($item['es_envase_retornable'] ?? false)) {
+            return ['ok' => false, 'message' => 'El ítem indicado no es un envase retornable válido.', 'data' => []];
+        }
+
+        $ahora = date('Y-m-d H:i:s');
+        $manejaTx = !$this->pdo->inTransaction();
+        if ($manejaTx) {
+            $this->pdo->beginTransaction();
+        }
+        try {
+            // Bloquear si existen entregas/despachos posteriores a la confirmación de la orden
+            if ($fechaDesde !== null && trim($fechaDesde) !== '') {
+                $stmtEnt = $this->pdo->prepare(
+                    "SELECT COUNT(*)
+                     FROM envases_retornables_movimientos
+                     WHERE empresa_id = :empresa_id
+                       AND almacen_id = :almacen_id
+                       AND item_id = :item_id
+                       AND tipo_evento = 'ENTREGA_TERCERO'
+                       AND fecha_movimiento >= :fecha_desde"
+                );
+                $stmtEnt->execute([
+                    'empresa_id'  => $empresaId,
+                    'almacen_id'  => $almacenId,
+                    'item_id'     => $itemId,
+                    'fecha_desde' => $fechaDesde,
+                ]);
+                if ((int) $stmtEnt->fetchColumn() > 0) {
+                    throw new DomainException(sprintf(
+                        'No se puede anular automáticamente la orden porque el envase %s ya tuvo despachos/entregas posteriores en ese almacén.',
+                        (string) $item['sku']
+                    ));
+                }
+            }
+
+            $saldoAlm = $this->repository->bloquearOInicializarSaldoAlmacen($empresaId, $almacenId, $itemId, $usuarioId);
+            if ($saldoAlm['cantidad_llenos'] - $cantidad < -0.00001) {
+                throw new DomainException(sprintf(
+                    'No se puede revertir el llenado de %s: solo hay %s envases llenos disponibles en almacén (se requiere revertir %s).',
+                    (string) $item['sku'],
+                    number_format($saldoAlm['cantidad_llenos'], 2, '.', ''),
+                    number_format($cantidad, 2, '.', '')
+                ));
+            }
+
+            $saldoAlm['cantidad_llenos'] = round($saldoAlm['cantidad_llenos'] - $cantidad, 4);
+            $saldoAlm['cantidad_vacios_disponibles'] = round($saldoAlm['cantidad_vacios_disponibles'] + $cantidad, 4);
+            $this->repository->actualizarSaldoAlmacen($saldoAlm['id'], $saldoAlm, $usuarioId);
+
+            $movId = $this->repository->registrarMovimiento([
+                'empresa_id'           => $empresaId,
+                'almacen_id'           => $almacenId,
+                'item_id'              => $itemId,
+                'tercero_id'           => null,
+                'tipo_evento'          => 'REVERSION_LLENADO',
+                'estado_origen'        => 'LLENO',
+                'estado_destino'       => 'VACIO_DISPONIBLE',
+                'cantidad'             => $cantidad,
+                'documento_referencia' => $documentoReferencia,
+                'motivo'               => $motivo,
+                'fecha_movimiento'     => $ahora,
+                'created_by'           => $usuarioId,
+            ]);
+
+            if ($manejaTx) {
+                $this->pdo->commit();
+            }
+        } catch (DomainException $e) {
+            if ($manejaTx && $this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            return ['ok' => false, 'message' => $e->getMessage(), 'data' => []];
+        } catch (Throwable $e) {
+            if ($manejaTx && $this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $e;
+        }
+
+        $this->auditLogger->registrar(
+            'REVERSION_ENVASE_RETORNABLE',
+            'envases_retornables',
+            $movId,
+            null,
+            [
+                'tipo_evento'          => 'REVERSION_LLENADO',
+                'sku'                  => $item['sku'],
+                'almacen_id'           => $almacenId,
+                'cantidad'             => $cantidad,
+                'documento_referencia' => $documentoReferencia,
+                'motivo'               => $motivo,
+            ],
+            $usuarioId,
+            $empresaId
+        );
+
+        return [
+            'ok'      => true,
+            'message' => 'Llenado de envases revertido a vacío disponible.',
             'data'    => ['id' => $movId],
         ];
     }

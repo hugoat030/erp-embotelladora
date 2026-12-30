@@ -13,6 +13,7 @@ $seguridadRoutes = require __DIR__ . '/seguridad.php';
 $configuracionRoutes = require __DIR__ . '/configuracion.php';
 $tercerosRoutes = require __DIR__ . '/terceros.php';
 $almacenRoutes = require __DIR__ . '/almacen.php';
+$produccionRoutes = require __DIR__ . '/produccion.php';
 $comprasRoutes = require __DIR__ . '/compras.php';
 $ventasRoutes  = require __DIR__ . '/ventas.php';
 $tesoreriaRoutes = require __DIR__ . '/tesoreria.php';
@@ -47,6 +48,7 @@ return [
         $configuracionRoutes['GET'] ?? [],
         $tercerosRoutes['GET'] ?? [],
         $almacenRoutes['GET'] ?? [],
+        $produccionRoutes['GET'] ?? [],
         $comprasRoutes['GET'] ?? [],
         $ventasRoutes['GET'] ?? [],
         $tesoreriaRoutes['GET'] ?? [],
@@ -59,6 +61,7 @@ return [
         $configuracionRoutes['POST'] ?? [],
         $tercerosRoutes['POST'] ?? [],
         $almacenRoutes['POST'] ?? [],
+        $produccionRoutes['POST'] ?? [],
         $comprasRoutes['POST'] ?? [],
         $ventasRoutes['POST'] ?? [],
         $tesoreriaRoutes['POST'] ?? [],

@@ -689,12 +689,28 @@ class ItemRepository extends BaseRepository
         $stmtCmp->execute(['e' => $empresaId, 'id' => $itemId]);
         $compras = (int) $stmtCmp->fetchColumn();
 
+        $stmtRec = $this->pdo->prepare(
+            'SELECT (
+                (SELECT COUNT(*) FROM recetas WHERE empresa_id = :e1 AND item_id = :id1 AND deleted_at IS NULL)
+                + (SELECT COUNT(*) FROM receta_items ri INNER JOIN recetas r ON r.id = ri.receta_id
+                   WHERE ri.empresa_id = :e2 AND ri.item_id = :id2 AND r.deleted_at IS NULL)
+            )'
+        );
+        $stmtRec->execute([
+            'e1'  => $empresaId,
+            'id1' => $itemId,
+            'e2'  => $empresaId,
+            'id2' => $itemId,
+        ]);
+        $recetas = (int) $stmtRec->fetchColumn();
+
         return [
             'stock'   => $stock,
             'kardex'  => $kardex,
             'envases' => $envases,
             'compras' => $compras,
-            'total'   => $stock + $kardex + $envases + $compras,
+            'recetas' => $recetas,
+            'total'   => $stock + $kardex + $envases + $compras + $recetas,
         ];
     }
 

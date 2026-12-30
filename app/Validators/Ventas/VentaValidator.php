@@ -180,11 +180,23 @@ class VentaValidator
                     break;
                 }
                 $itemId = (int) ($ln['item_id'] ?? 0);
-                if ($itemId > 0 && isset($itemsVistos[$itemId])) {
-                    $errors['lineas'] = sprintf('Línea %d: el ítem ya está incluido en el documento; ajusta su cantidad en la línea existente.', $i + 1);
+                $tipoLinea = TextNormalizer::upper($ln['tipo_linea'] ?? 'REGULAR');
+                if (!in_array($tipoLinea, ['REGULAR', 'PROMO_BONIFICACION'], true)) {
+                    $tipoLinea = 'REGULAR';
+                }
+                $motivoBonifLinea = trim((string) ($ln['motivo_bonificacion'] ?? ''));
+                if (mb_strlen($motivoBonifLinea, 'UTF-8') > 255) {
+                    $errors['lineas'] = sprintf('Línea %d: el motivo de bonificación no puede exceder 255 caracteres.', $i + 1);
                     break;
                 }
-                $itemsVistos[$itemId] = true;
+                $dupKey = $itemId . '|' . $tipoLinea;
+                if ($itemId > 0 && isset($itemsVistos[$dupKey])) {
+                    $errors['lineas'] = $tipoLinea === 'PROMO_BONIFICACION'
+                        ? sprintf('Línea %d: ya existe una línea de bonificación para este ítem; ajusta la cantidad en la línea existente.', $i + 1)
+                        : sprintf('Línea %d: el ítem ya está incluido en el documento; ajusta su cantidad en la línea existente.', $i + 1);
+                    break;
+                }
+                $itemsVistos[$dupKey] = true;
                 $unidadId = (int) ($ln['unidad_id'] ?? 0);
                 $itemUnidadIdRaw = $ln['item_unidad_id'] ?? null;
                 $itemUnidadId = ($itemUnidadIdRaw === null || $itemUnidadIdRaw === '' || $itemUnidadIdRaw === '0')
@@ -221,15 +233,24 @@ class VentaValidator
                     $errors['lineas'] = sprintf('Línea %d: el código de lote no puede exceder 50 caracteres.', $i + 1);
                     break;
                 }
+                if ($tipoLinea === 'PROMO_BONIFICACION') {
+                    $precioUnit = 0.0;
+                    $cantBonif = 0.0;
+                }
+
                 $lineas[] = [
                     'item_id'                   => $itemId,
                     'unidad_id'                 => $unidadId,
                     'item_unidad_id'            => $itemUnidadId,
                     'cantidad'                  => round($cantidad, 4),
                     'cantidad_bonificada'       => round($cantBonif, 4),
+                    'tipo_linea'                => $tipoLinea,
+                    'motivo_bonificacion'       => $motivoBonifLinea !== '' ? $motivoBonifLinea : null,
                     'precio_unitario'           => round($precioUnit, 4),
                     'lote_codigo'               => $lote !== '' ? $lote : null,
-                    'actualizar_precio_cliente' => filter_var($ln['actualizar_precio_cliente'] ?? false, FILTER_VALIDATE_BOOLEAN),
+                    'actualizar_precio_cliente' => $tipoLinea === 'PROMO_BONIFICACION'
+                        ? false
+                        : filter_var($ln['actualizar_precio_cliente'] ?? false, FILTER_VALIDATE_BOOLEAN),
                 ];
             }
         }

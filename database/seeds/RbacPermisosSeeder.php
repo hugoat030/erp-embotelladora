@@ -44,6 +44,21 @@ class RbacPermisosSeeder extends AbstractSeed
             ['ALMACEN', 'Almacén', 'reportes', 'Reportes', 'ver', 'Ver módulo', 'almacen.reportes.ver', 'Acceder al centro de reportes gerenciales', 150],
             ['ALMACEN', 'Almacén', 'reportes', 'Reportes', 'exportar', 'Exportar', 'almacen.reportes.exportar', 'Descargar reportes gerenciales PDF y Excel', 151],
 
+            // --- PRODUCCIÓN ---
+            ['PRODUCCION', 'Producción', 'recetas', 'Recetas (BOM)', 'ver', 'Ver módulo', 'produccion.recetas.ver', 'Visualizar catálogo y detalle de recetas BOM', 155],
+            ['PRODUCCION', 'Producción', 'recetas', 'Recetas (BOM)', 'crear', 'Crear / Clonar', 'produccion.recetas.crear', 'Registrar nuevas recetas BOM y crear versiones clonadas', 156],
+            ['PRODUCCION', 'Producción', 'recetas', 'Recetas (BOM)', 'editar', 'Editar', 'produccion.recetas.editar', 'Modificar recetas BOM y sus insumos', 157],
+            ['PRODUCCION', 'Producción', 'recetas', 'Recetas (BOM)', 'estado', 'Activar / Desactivar', 'produccion.recetas.estado', 'Habilitar, deshabilitar o marcar vigente una receta BOM', 158],
+            ['PRODUCCION', 'Producción', 'recetas', 'Recetas (BOM)', 'eliminar', 'Eliminar', 'produccion.recetas.eliminar', 'Eliminar lógicamente recetas sin órdenes de producción vinculadas', 159],
+            ['PRODUCCION', 'Producción', 'recetas', 'Recetas (BOM)', 'simular', 'Simular explosión', 'produccion.recetas.simular', 'Ejecutar simulaciones de explosión de materiales por cantidad de lotes', 160],
+            ['PRODUCCION', 'Producción', 'ordenes', 'Órdenes de Producción', 'ver', 'Ver módulo', 'produccion.ordenes.ver', 'Visualizar listado, detalle e impresión de órdenes de producción', 161],
+            ['PRODUCCION', 'Producción', 'ordenes', 'Órdenes de Producción', 'crear', 'Crear borrador', 'produccion.ordenes.crear', 'Programar nuevas órdenes de producción en estado borrador', 162],
+            ['PRODUCCION', 'Producción', 'ordenes', 'Órdenes de Producción', 'editar', 'Editar borrador', 'produccion.ordenes.editar', 'Modificar órdenes de producción en estado borrador', 163],
+            ['PRODUCCION', 'Producción', 'ordenes', 'Órdenes de Producción', 'confirmar', 'Confirmar y cerrar', 'produccion.ordenes.confirmar', 'Confirmar consumos reales generando movimientos atómicos en Kardex y envases', 164],
+            ['PRODUCCION', 'Producción', 'ordenes', 'Órdenes de Producción', 'anular', 'Anular orden', 'produccion.ordenes.anular', 'Anular órdenes confirmadas revirtiendo Kardex y envases retornables no despachados', 165],
+            ['PRODUCCION', 'Producción', 'ordenes', 'Órdenes de Producción', 'eliminar', 'Eliminar borrador', 'produccion.ordenes.eliminar', 'Eliminar lógicamente órdenes de producción en borrador', 166],
+            ['PRODUCCION', 'Producción', 'ordenes', 'Órdenes de Producción', 'exportar', 'Exportar / PDF', 'produccion.ordenes.exportar', 'Descargar PDF e informes de órdenes de producción', 167],
+
             // --- COMPRAS ---
             ['COMPRAS', 'Compras', 'ordenes', 'Compras', 'ver', 'Ver módulo', 'compras.ordenes.ver', 'Visualizar listado y detalle de compras a proveedores', 160],
             ['COMPRAS', 'Compras', 'ordenes', 'Compras', 'crear', 'Crear borrador', 'compras.ordenes.crear', 'Registrar nuevas compras en borrador', 161],
@@ -203,6 +218,13 @@ class RbacPermisosSeeder extends AbstractSeed
                 'almacen.kardex.ver',
                 'almacen.kardex.crear',
                 'almacen.envases.ver',
+                'produccion.recetas.ver',
+                'produccion.recetas.simular',
+                'produccion.ordenes.ver',
+                'produccion.ordenes.crear',
+                'produccion.ordenes.editar',
+                'produccion.ordenes.confirmar',
+                'produccion.ordenes.exportar',
             ],
             'VENTAS' => [
                 'almacen.stock.ver',

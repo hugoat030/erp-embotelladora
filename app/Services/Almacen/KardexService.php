@@ -714,7 +714,7 @@ class KardexService
      * @param array<string, mixed> $item
      * @return array{unidad_id: int, factor: float, origen: string}
      */
-    private function resolverConversion(array $item, int $unidadId, ?int $itemUnidadId, int $empresaId, int $nLinea): array
+    public function resolverConversion(array $item, int $unidadId, ?int $itemUnidadId, int $empresaId, int $nLinea): array
     {
         if ($itemUnidadId !== null && $itemUnidadId > 0) {
             $convExacta = $this->itemRepo->buscarConversionPorId($itemUnidadId, (int) $item['id'], $empresaId);

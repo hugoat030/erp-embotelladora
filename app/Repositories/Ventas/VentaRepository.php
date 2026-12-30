@@ -478,13 +478,13 @@ class VentaRepository extends BaseRepository
         $stmtIns = $this->pdo->prepare(
             'INSERT INTO venta_detalles (
                 empresa_id, venta_id, item_id, unidad_id, item_unidad_id,
-                factor_conversion, cantidad, cantidad_bonificada, cantidad_base,
+                factor_conversion, cantidad, cantidad_bonificada, tipo_linea, motivo_bonificacion, cantidad_base,
                 precio_unitario_ingresado, precio_unitario_base,
                 subtotal_neto, igv_monto, total_linea, peso_subtotal_kg,
                 lote_codigo, controla_stock
             ) VALUES (
                 :empresa_id, :venta_id, :item_id, :unidad_id, :item_unidad_id,
-                :factor_conversion, :cantidad, :cantidad_bonificada, :cantidad_base,
+                :factor_conversion, :cantidad, :cantidad_bonificada, :tipo_linea, :motivo_bonificacion, :cantidad_base,
                 :precio_unitario_ingresado, :precio_unitario_base,
                 :subtotal_neto, :igv_monto, :total_linea, :peso_subtotal_kg,
                 :lote_codigo, :controla_stock
@@ -501,6 +501,8 @@ class VentaRepository extends BaseRepository
                 'factor_conversion'           => $ln['factor_conversion'],
                 'cantidad'                    => $ln['cantidad'],
                 'cantidad_bonificada'         => $ln['cantidad_bonificada'] ?? '0.0000',
+                'tipo_linea'                  => $ln['tipo_linea'] ?? 'REGULAR',
+                'motivo_bonificacion'         => $ln['motivo_bonificacion'] ?? null,
                 'cantidad_base'               => $ln['cantidad_base'],
                 'precio_unitario_ingresado' => $ln['precio_unitario_ingresado'],
                 'precio_unitario_base'        => $ln['precio_unitario_base'],

@@ -309,6 +309,8 @@ class VentaService
                     'factor_conversion'           => (float) $d['factor_conversion'],
                     'cantidad'                    => (float) $d['cantidad'],
                     'cantidad_bonificada'         => (float) ($d['cantidad_bonificada'] ?? 0),
+                    'tipo_linea'                  => (string) ($d['tipo_linea'] ?? 'REGULAR'),
+                    'motivo_bonificacion'         => (string) ($d['motivo_bonificacion'] ?? ''),
                     'cantidad_fisica_total'       => round((float) $d['cantidad'] + (float) ($d['cantidad_bonificada'] ?? 0), 4),
                     'cantidad_base'               => (float) $d['cantidad_base'],
                     'precio_unitario_ingresado' => (float) $d['precio_unitario_ingresado'],
@@ -528,7 +530,11 @@ class VentaService
             if (!$esProspecto && $data['tercero_id'] !== null) {
                 $precioRepo = new \App\Repositories\Terceros\TerceroPrecioRepository($this->pdo);
                 foreach ($data['lineas'] as $lnRaw) {
-                    if (!empty($lnRaw['actualizar_precio_cliente']) && (float) ($lnRaw['precio_unitario'] ?? 0) > 0) {
+                    if (
+                        !empty($lnRaw['actualizar_precio_cliente'])
+                        && ($lnRaw['tipo_linea'] ?? 'REGULAR') !== 'PROMO_BONIFICACION'
+                        && (float) ($lnRaw['precio_unitario'] ?? 0) > 0
+                    ) {
                         $precioRepo->guardarUpsert(
                             $empresaId,
                             (int) $data['tercero_id'],
@@ -1792,8 +1798,15 @@ class VentaService
                 throw new DomainException(sprintf('Línea %d (%s): este ítem controla lote; indica el código de lote.', $nLinea, (string) $item['sku']));
             }
 
-            $cantBonif = (float) ($ln['cantidad_bonificada'] ?? 0);
-            if ($cantBonif > 0 && !$puedeBonificar) {
+            $tipoLinea = strtoupper((string) ($ln['tipo_linea'] ?? 'REGULAR'));
+            if (!in_array($tipoLinea, ['REGULAR', 'PROMO_BONIFICACION'], true)) {
+                $tipoLinea = 'REGULAR';
+            }
+            $motivoBonifLinea = trim((string) ($ln['motivo_bonificacion'] ?? ''));
+            $esLineaPromo = $tipoLinea === 'PROMO_BONIFICACION';
+
+            $cantBonif = $esLineaPromo ? 0.0 : (float) ($ln['cantidad_bonificada'] ?? 0);
+            if (($cantBonif > 0 || $esLineaPromo) && !$puedeBonificar) {
                 throw new DomainException(sprintf('Línea %d: no tienes permiso para otorgar unidades bonificadas.', $nLinea));
             }
 
@@ -1810,9 +1823,14 @@ class VentaService
             $cantFisicaBase = round(($cant + $cantBonif) * $conv['factor'], 4);
             $pesoUnitKg = $item['peso_unitario_kg'] !== null ? (float) $item['peso_unitario_kg'] : 0.0;
             $pesoLineaKg = round($cantFisicaBase * $pesoUnitKg, 4);
-            $precioIngresado = (float) $ln['precio_unitario'];
+            $precioIngresado = $esLineaPromo ? 0.0 : (float) $ln['precio_unitario'];
 
-            if ($modoIgv === 'INCLUYE_IGV') {
+            if ($esLineaPromo) {
+                $subtotalLinea = 0.0;
+                $igvLinea = 0.0;
+                $totalLinea = 0.0;
+                $precioBase = 0.0;
+            } elseif ($modoIgv === 'INCLUYE_IGV') {
                 $totalLinea = round($cantBase * $precioIngresado, 2);
                 $subtotalLinea = round($totalLinea / (1 + self::IGV_TASA), 2);
                 $igvLinea = round($totalLinea - $subtotalLinea, 2);
@@ -1841,6 +1859,8 @@ class VentaService
                 'factor_conversion'           => number_format($conv['factor'], 4, '.', ''),
                 'cantidad'                    => number_format($cant, 4, '.', ''),
                 'cantidad_bonificada'         => number_format($cantBonif, 4, '.', ''),
+                'tipo_linea'                  => $tipoLinea,
+                'motivo_bonificacion'         => ($esLineaPromo || $cantBonif > 0) && $motivoBonifLinea !== '' ? $motivoBonifLinea : null,
                 'cantidad_base'               => number_format($cantBase, 4, '.', ''),
                 'precio_unitario_ingresado' => number_format($precioIngresado, 4, '.', ''),
                 'precio_unitario_base'        => number_format($precioBase, 4, '.', ''),

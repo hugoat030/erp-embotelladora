@@ -2199,7 +2199,7 @@ if (rootEl) {
                         ${d.lote_codigo ? `<div class="small text-secondary erp-mono">Lote: ${escapeHtml(d.lote_codigo)}</div>` : ''}
                     </td>
                     <td class="small">${escapeHtml(d.unidad_nombre)}${d.presentacion_etiqueta ? ` (${escapeHtml(d.presentacion_etiqueta)})` : ''}</td>
-                    <td class="text-end erp-mono">${escapeHtml(formatQty(d.cantidad))}${Number(d.cantidad_bonificada || 0) > 0 ? `<div class="small text-success">+${escapeHtml(formatQty(d.cantidad_bonificada))} bonif.</div>` : ''}</td>
+                    <td class="text-end erp-mono">${escapeHtml(formatQty(d.cantidad))}${d.tipo_linea === 'PROMO_BONIFICACION' ? `<div class="small"><span class="badge bg-info-subtle text-info-emphasis border">PROMO</span></div>` : (Number(d.cantidad_bonificada || 0) > 0 ? `<div class="small text-success">+${escapeHtml(formatQty(d.cantidad_bonificada))} bonif.</div>` : '')}</td>
                     <td class="text-end erp-mono">${escapeHtml(formatQty(d.cantidad_base))} ${escapeHtml(d.unidad_base_abrev)}</td>
                     <td class="text-end erp-mono">${escapeHtml(formatMontoMoneda(d.precio_unitario_ingresado, v.moneda))}</td>
                     <td class="text-end erp-mono fw-semibold">${escapeHtml(formatMontoMoneda(d.total_linea, v.moneda))}</td>

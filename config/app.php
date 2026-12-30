@@ -71,4 +71,16 @@ return [
         'max_image_mb'       => max(1, min(10, (int) ($_ENV['IA_MAX_IMAGE_MB'] ?? 4))),
         'rate_limit_per_min' => max(1, min(60, (int) ($_ENV['IA_RATE_LIMIT_PER_MIN'] ?? 10))),
     ],
+    'produccion_ia'    => [
+        'enabled'            => filter_var($_ENV['IA_ENABLED'] ?? false, FILTER_VALIDATE_BOOLEAN),
+        'provider'           => strtolower(trim((string) ($_ENV['IA_PROVIDER'] ?? 'gemini'))),
+        'api_key'            => trim((string) ($_ENV['IA_API_KEY'] ?? '')),
+        'model'              => trim((string) ($_ENV['IA_MODEL'] ?? 'gemini-3.5-flash-lite')),
+        'base_url'           => rtrim(trim((string) ($_ENV['IA_BASE_URL'] ?? 'https://generativelanguage.googleapis.com/v1beta')), '/'),
+        'timeout'            => max(5, min(45, (int) ($_ENV['IA_TIMEOUT'] ?? 20))),
+        'connect_timeout'    => max(2, min(15, (int) ($_ENV['IA_CONNECT_TIMEOUT'] ?? 5))),
+        'ssl_verify'         => filter_var($_ENV['IA_SSL_VERIFY'] ?? true, FILTER_VALIDATE_BOOLEAN),
+        'max_image_mb'       => max(1, min(10, (int) ($_ENV['IA_MAX_IMAGE_MB'] ?? 4))),
+        'rate_limit_per_min' => max(1, min(60, (int) ($_ENV['IA_RATE_LIMIT_PER_MIN'] ?? 10))),
+    ],
 ];

@@ -170,6 +170,25 @@ class SidebarService
                 ],
             ],
             [
+                'titulo' => 'PRODUCCIÓN',
+                'items'  => [
+                    [
+                        'etiqueta'       => 'Recetas (BOM)',
+                        'ruta'           => '/produccion/recetas',
+                        'icono'          => 'recetas',
+                        'permiso'        => 'produccion.recetas.ver',
+                        'cargos_defecto' => ['ADMIN', 'PRODUCCION'],
+                    ],
+                    [
+                        'etiqueta'       => 'Órdenes de Producción',
+                        'ruta'           => '/produccion/ordenes',
+                        'icono'          => 'produccion',
+                        'permiso'        => 'produccion.ordenes.ver',
+                        'cargos_defecto' => ['ADMIN', 'PRODUCCION'],
+                    ],
+                ],
+            ],
+            [
                 'titulo' => 'COMPRAS',
                 'items'  => [
                     [

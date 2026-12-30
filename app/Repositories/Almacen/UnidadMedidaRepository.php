@@ -223,11 +223,27 @@ class UnidadMedidaRepository extends BaseRepository
         $stmtMov->execute(['empresa_id' => $empresaId, 'id' => $unidadId]);
         $movs = (int) $stmtMov->fetchColumn();
 
+        $stmtRec = $this->pdo->prepare(
+            'SELECT (
+                (SELECT COUNT(*) FROM recetas WHERE empresa_id = :e1 AND rendimiento_unidad_id = :id1 AND deleted_at IS NULL)
+                + (SELECT COUNT(*) FROM receta_items ri INNER JOIN recetas r ON r.id = ri.receta_id
+                   WHERE ri.empresa_id = :e2 AND ri.unidad_id = :id2 AND r.deleted_at IS NULL)
+            )'
+        );
+        $stmtRec->execute([
+            'e1'  => $empresaId,
+            'id1' => $unidadId,
+            'e2'  => $empresaId,
+            'id2' => $unidadId,
+        ]);
+        $recetas = (int) $stmtRec->fetchColumn();
+
         return [
             'items'        => $items,
             'conversiones' => $conv,
             'movimientos'  => $movs,
-            'total'        => $items + $conv + $movs,
+            'recetas'      => $recetas,
+            'total'        => $items + $conv + $movs + $recetas,
         ];
     }
 
