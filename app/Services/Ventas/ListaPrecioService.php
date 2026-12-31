@@ -395,18 +395,7 @@ class ListaPrecioService
             date('d/m/Y H:i')
         );
 
-        $headers = ['Producto', 'Unidad'];
-        $priceColIndices1Based = [];
-        if ($datos['modo_columnas'] === 'MATRIZ') {
-            foreach ($datos['columnas_escalas'] as $idx => $col) {
-                $headers[] = (string) $col['etiqueta_excel'];
-                $priceColIndices1Based[] = 3 + $idx;
-            }
-        } else {
-            $headers[] = 'Precio Base (S/)';
-            $headers[] = 'Escalas por Volumen';
-            $priceColIndices1Based[] = 3;
-        }
+        $headers = ['PRODUCTO', 'UNIDAD', 'CANTIDAD', 'PRECIO'];
 
         $spreadsheet = new Spreadsheet();
         $sheet = $spreadsheet->getActiveSheet();
@@ -432,9 +421,9 @@ class ListaPrecioService
         foreach ($headers as $idx => $h) {
             $col = Coordinate::stringFromColumnIndex($idx + 1);
             $sheet->setCellValue($col . $headerRow, $h);
-            if (in_array($idx + 1, $priceColIndices1Based, true)) {
+            if ($idx === 3) {
                 $sheet->getStyle($col . $headerRow)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
-            } elseif ($idx === 1) {
+            } elseif ($idx === 1 || $idx === 2) {
                 $sheet->getStyle($col . $headerRow)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
             }
         }
@@ -445,50 +434,44 @@ class ListaPrecioService
             'alignment' => ['vertical' => Alignment::VERTICAL_CENTER],
         ]);
 
+        // En Excel NO se combinan celdas: se repite producto y unidad por tramo para habilitar filtros y fórmulas
         $rowNum = $headerRow + 1;
         foreach ($datos['productos'] as $prod) {
-            $sheet->setCellValueExplicit(
-                'A' . $rowNum,
-                $this->sanitizarCeldaExcel((string) ($prod['item_nombre'] ?? '')),
-                DataType::TYPE_STRING
-            );
-            $sheet->setCellValueExplicit(
-                'B' . $rowNum,
-                $this->sanitizarCeldaExcel((string) ($prod['unidad_abrev'] ?? '')),
-                DataType::TYPE_STRING
-            );
-            $sheet->getStyle('B' . $rowNum)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+            $itemNombre = $this->sanitizarCeldaExcel((string) ($prod['item_nombre'] ?? ''));
+            $unidadAbrev = $this->sanitizarCeldaExcel((string) ($prod['unidad_abrev'] ?? ''));
+            $tramos = is_array($prod['tramos'] ?? null) ? $prod['tramos'] : [];
 
-            if ($datos['modo_columnas'] === 'MATRIZ') {
-                $preciosCols = is_array($prod['precios_columnas'] ?? null) ? $prod['precios_columnas'] : [];
-                foreach ($datos['columnas_escalas'] as $cIdx => $_col) {
-                    $colLetter = Coordinate::stringFromColumnIndex(3 + $cIdx);
-                    $val = $preciosCols[$cIdx] ?? null;
-                    if ($val !== null) {
-                        $sheet->setCellValue($colLetter . $rowNum, round((float) $val, 2));
-                        $sheet->getStyle($colLetter . $rowNum)->getNumberFormat()->setFormatCode('"S/ "#,##0.00');
-                    } else {
-                        $sheet->setCellValueExplicit($colLetter . $rowNum, '—', DataType::TYPE_STRING);
-                    }
-                    $sheet->getStyle($colLetter . $rowNum)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
-                }
-            } else {
-                if ($prod['precio_base'] !== null) {
-                    $sheet->setCellValue('C' . $rowNum, round((float) $prod['precio_base'], 2));
-                    $sheet->getStyle('C' . $rowNum)->getNumberFormat()->setFormatCode('"S/ "#,##0.00');
-                } else {
-                    $sheet->setCellValueExplicit('C' . $rowNum, '—', DataType::TYPE_STRING);
-                }
-                $sheet->getStyle('C' . $rowNum)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
-
-                $sheet->setCellValueExplicit(
-                    'D' . $rowNum,
-                    $this->sanitizarCeldaExcel((string) ($prod['resumen_escalas'] ?? '—')),
-                    DataType::TYPE_STRING
-                );
+            if (empty($tramos)) {
+                $sheet->setCellValueExplicit('A' . $rowNum, $itemNombre, DataType::TYPE_STRING);
+                $sheet->setCellValueExplicit('B' . $rowNum, $unidadAbrev, DataType::TYPE_STRING);
+                $sheet->getStyle('B' . $rowNum)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+                $sheet->setCellValueExplicit('C' . $rowNum, '—', DataType::TYPE_STRING);
+                $sheet->getStyle('C' . $rowNum)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+                $sheet->setCellValueExplicit('D' . $rowNum, '—', DataType::TYPE_STRING);
+                $sheet->getStyle('D' . $rowNum)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+                $rowNum++;
+                continue;
             }
 
-            $rowNum++;
+            foreach ($tramos as $tramo) {
+                $sheet->setCellValueExplicit('A' . $rowNum, $itemNombre, DataType::TYPE_STRING);
+                $sheet->setCellValueExplicit('B' . $rowNum, $unidadAbrev, DataType::TYPE_STRING);
+                $sheet->getStyle('B' . $rowNum)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+
+                $rangoLabel = $this->sanitizarCeldaExcel((string) ($tramo['rango_label'] ?? '1 a más'));
+                $sheet->setCellValueExplicit('C' . $rowNum, $rangoLabel, DataType::TYPE_STRING);
+                $sheet->getStyle('C' . $rowNum)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+
+                if (isset($tramo['precio_unitario']) && $tramo['precio_unitario'] !== null) {
+                    $sheet->setCellValue('D' . $rowNum, round((float) $tramo['precio_unitario'], 2));
+                    $sheet->getStyle('D' . $rowNum)->getNumberFormat()->setFormatCode('"S/ "#,##0.00');
+                } else {
+                    $sheet->setCellValueExplicit('D' . $rowNum, '—', DataType::TYPE_STRING);
+                }
+                $sheet->getStyle('D' . $rowNum)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+
+                $rowNum++;
+            }
         }
 
         $lastDataRow = max($headerRow, $rowNum - 1);
@@ -661,8 +644,7 @@ class ListaPrecioService
             $filtroResumen = 'Lista de Precios: ' . $tituloComercial;
         }
 
-        // Ordenar tramos internos de cada producto y recolectar quiebres de cantidad
-        $breakpointsMap = [];
+        // Ordenar tramos internos de cada producto y etiquetar únicamente sus tramos reales
         $categoriasSet = [];
         $productos = array_values($productosMap);
 
@@ -671,19 +653,21 @@ class ListaPrecioService
                 $prod['tramos'],
                 static fn (array $a, array $b): int => $a['cantidad_minima'] <=> $b['cantidad_minima']
             );
-            foreach ($prod['tramos'] as $t) {
-                $cantKey = number_format((float) $t['cantidad_minima'], 4, '.', '');
-                $breakpointsMap[$cantKey] = (float) $t['cantidad_minima'];
+            $mins = array_map(static fn (array $t): float => (float) $t['cantidad_minima'], $prod['tramos']);
+            foreach ($prod['tramos'] as $idx => &$tramo) {
+                $tramo['rango_label'] = $this->formatearRangoTramoProducto($mins, $idx);
             }
+            unset($tramo);
+
             if ($prod['categoria_nombre'] !== '') {
                 $categoriasSet[mb_strtoupper($prod['categoria_nombre'], 'UTF-8')] = true;
             }
         }
         unset($prod);
 
-        // Orden comercial embotelladora: Agua sin gas -> Agua con gas -> Agua -> Gaseosa -> Otras categorías -> Nombre
-        $prioridadCategoria = static function (string $cat): int {
-            $c = mb_strtoupper(trim($cat), 'UTF-8');
+        // Orden comercial embotelladora: Agua sin gas -> Agua con gas -> Agua -> Gaseosa -> Otras categorías -> Volúmenes -> Nombre
+        $prioridadCategoria = static function (string $cat, string $nom = ''): int {
+            $c = mb_strtoupper(trim($cat . ' ' . $nom), 'UTF-8');
             if ($c === '') {
                 return 90;
             }
@@ -696,17 +680,34 @@ class ListaPrecioService
                 }
                 return 12;
             }
-            if (str_contains($c, 'GASEOSA')) {
+            if (str_contains($c, 'GASEOSA') || preg_match('/\b(COLA|KOLA|GUARANA|GUARANÁ|SODA|GINGER)\b/u', $c)) {
                 return 20;
             }
             return 30;
         };
 
-        usort($productos, static function (array $a, array $b) use ($prioridadCategoria): int {
+        $extraerVolumenMl = static function (string $nom): float {
+            if (preg_match('/(\d+(?:[.,]\d+)?)\s*(ML|CC|L|LT|LTS|GAL|G|GR|KG|OZ)\b/iu', $nom, $m)) {
+                $val = (float) str_replace(',', '.', $m[1]);
+                $u = strtoupper($m[2]);
+                return match ($u) {
+                    'L', 'LT', 'LTS', 'KG' => $val * 1000.0,
+                    'GAL'                  => $val * 3785.0,
+                    'OZ'                   => $val * 29.57,
+                    default                => $val,
+                };
+            }
+            return 999999.0;
+        };
+
+        usort($productos, static function (array $a, array $b) use ($prioridadCategoria, $extraerVolumenMl): int {
             $catA = (string) $a['categoria_nombre'];
             $catB = (string) $b['categoria_nombre'];
-            $pA = $prioridadCategoria($catA);
-            $pB = $prioridadCategoria($catB);
+            $nomA = (string) $a['item_nombre'];
+            $nomB = (string) $b['item_nombre'];
+
+            $pA = $prioridadCategoria($catA, $nomA);
+            $pB = $prioridadCategoria($catB, $nomB);
             if ($pA !== $pB) {
                 return $pA <=> $pB;
             }
@@ -714,66 +715,13 @@ class ListaPrecioService
             if ($cmpCat !== 0) {
                 return $cmpCat;
             }
-            return strcasecmp((string) $a['item_nombre'], (string) $b['item_nombre']);
+            $volA = $extraerVolumenMl($nomA);
+            $volB = $extraerVolumenMl($nomB);
+            if (abs($volA - $volB) > 0.001) {
+                return $volA <=> $volB;
+            }
+            return strcasecmp($nomA, $nomB);
         });
-
-        if (empty($breakpointsMap)) {
-            $breakpointsMap['1.0000'] = 1.0;
-        }
-        $breakpoints = array_values($breakpointsMap);
-        sort($breakpoints, SORT_NUMERIC);
-
-        $columnasEscalas = [];
-        $modoColumnas = count($breakpoints) <= 6 ? 'MATRIZ' : 'RESUMEN';
-
-        if ($modoColumnas === 'MATRIZ') {
-            if (count($breakpoints) === 1 && abs($breakpoints[0] - 1.0) < 0.0001) {
-                $columnasEscalas[] = [
-                    'min'            => 1.0,
-                    'etiqueta_pdf'   => 'Precio Unit.',
-                    'etiqueta_excel' => 'Precio Unit. (S/)',
-                ];
-            } else {
-                foreach ($breakpoints as $idx => $bp) {
-                    $rango = $this->formatearRangoEscala($breakpoints, $idx);
-                    $columnasEscalas[] = [
-                        'min'            => $bp,
-                        'etiqueta_pdf'   => $rango,
-                        'etiqueta_excel' => $rango . ' (S/)',
-                    ];
-                }
-            }
-
-            foreach ($productos as &$prod) {
-                $preciosCols = [];
-                foreach ($columnasEscalas as $col) {
-                    $elegido = null;
-                    foreach ($prod['tramos'] as $t) {
-                        if ($t['cantidad_minima'] <= $col['min'] + 0.00001) {
-                            $elegido = (float) $t['precio_unitario'];
-                        } else {
-                            break;
-                        }
-                    }
-                    $preciosCols[] = $elegido;
-                }
-                $prod['precios_columnas'] = $preciosCols;
-            }
-            unset($prod);
-        } else {
-            foreach ($productos as &$prod) {
-                $tramos = $prod['tramos'];
-                $prod['precio_base'] = isset($tramos[0]['precio_unitario']) ? (float) $tramos[0]['precio_unitario'] : null;
-                $mins = array_map(static fn (array $t): float => (float) $t['cantidad_minima'], $tramos);
-                $partes = [];
-                foreach ($tramos as $idx => $t) {
-                    $rango = $this->formatearRangoEscala($mins, $idx);
-                    $partes[] = sprintf('%s: S/ %s', $rango, number_format((float) $t['precio_unitario'], 2));
-                }
-                $prod['resumen_escalas'] = implode('  |  ', $partes);
-            }
-            unset($prod);
-        }
 
         return [
             'modo'               => $modo,
@@ -785,22 +733,24 @@ class ListaPrecioService
             'cliente_documento'  => $clienteDocumento,
             'filtro_resumen'     => $filtroResumen,
             'fecha_emision'      => date('d/m/Y'),
-            'modo_columnas'      => $modoColumnas,
-            'columnas_escalas'   => $columnasEscalas,
+            'modo_columnas'      => 'TRAMOS',
+            'columnas_escalas'   => [],
             'productos'          => $productos,
-            'mostrar_categorias' => count($categoriasSet) >= 2,
+            'mostrar_categorias' => !empty($categoriasSet),
         ];
     }
 
     /**
+     * Formatea el rango legible de un tramo real del producto (ej. "1 - 9", "10 - 49", "50 a más", "9 a más").
+     *
      * @param array<int, float> $breakpoints
      */
-    private function formatearRangoEscala(array $breakpoints, int $idx): string
+    private function formatearRangoTramoProducto(array $breakpoints, int $idx): string
     {
         $cantMin = (float) ($breakpoints[$idx] ?? 1.0);
         $minTxt = $this->formatearCantidadLimpia($cantMin);
         if (!isset($breakpoints[$idx + 1])) {
-            return $minTxt . '+';
+            return $minTxt . ' a más';
         }
 
         $nextCant = (float) $breakpoints[$idx + 1];
@@ -810,10 +760,10 @@ class ListaPrecioService
         if ($esMinEntero && $esNextEntero && ((int) round($nextCant) - 1) >= (int) round($cantMin)) {
             $fin = (int) round($nextCant) - 1;
             $ini = (int) round($cantMin);
-            return $fin === $ini ? (string) $ini : sprintf('%d–%d', $ini, $fin);
+            return $fin === $ini ? (string) $ini : sprintf('%d - %d', $ini, $fin);
         }
 
-        return sprintf('%s–<%s', $minTxt, $this->formatearCantidadLimpia($nextCant));
+        return sprintf('%s - <%s', $minTxt, $this->formatearCantidadLimpia($nextCant));
     }
 
     private function formatearCantidadLimpia(float $val): string

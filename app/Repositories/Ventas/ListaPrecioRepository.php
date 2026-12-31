@@ -585,7 +585,7 @@ class ListaPrecioRepository extends BaseRepository
                 t.nombre_completo,
                 t.tipo_documento,
                 t.numero_documento,
-                t.sin_documento,
+                COALESCE(t.requiere_regularizacion_fiscal, 0) AS sin_documento,
                 t.lista_precio_id,
                 lp.nombre AS lista_asignada_nombre,
                 lp.estado AS lista_asignada_estado

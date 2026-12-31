@@ -7,9 +7,10 @@ use App\Services\Documentos\PdfService;
 
 /**
  * Plantilla PDF comercial — Tarifario / Lista de Precios.
- * Estética alineada con la Nota de Venta (`ventas/imprimir.php`), adaptada a tarifario:
- * - Sin recuadro de RUC / número de documento en cabecera.
- * - Barra superior azul, subcabecera compacta en una fila y tabla limpia con márgenes equilibrados.
+ * Formato fijo escalable de 4 columnas: PRODUCTO (45%) | UNIDAD (13%) | CANTIDAD (21%) | PRECIO (21%).
+ * - Un único <tbody> y un solo <tr style="page-break-inside: avoid;"> por producto (cero rowspan).
+ * - Los tramos se renderizan en una subtabla interna (50% / 50% dentro de la celda colspan="2" de 42%)
+ *   para garantizar saltos de página limpios en Dompdf sin desalinear columnas.
  *
  * @var array<string, mixed> $empresa
  * @var array<string, mixed> $branding
@@ -28,17 +29,12 @@ $descripcion = trim((string) ($datos['descripcion'] ?? ''));
 $clienteNombre = trim((string) ($datos['cliente_nombre'] ?? ''));
 $clienteDocumento = trim((string) ($datos['cliente_documento'] ?? ''));
 $fechaEmision = (string) ($datos['fecha_emision'] ?? date('d/m/Y'));
-$modoColumnas = (string) ($datos['modo_columnas'] ?? 'MATRIZ');
-$columnasEscalas = is_array($datos['columnas_escalas'] ?? null) ? $datos['columnas_escalas'] : [];
 $productos = is_array($datos['productos'] ?? null) ? $datos['productos'] : [];
 $mostrarCategorias = !empty($datos['mostrar_categorias']);
 
 // Identidad de marca (reutiliza resolución de logo Base64 compatible con Dompdf)
 $razonSocial = trim((string) ($empresa['razon_social'] ?? ''));
 $nombreComercial = trim((string) ($empresa['nombre_comercial'] ?? ($branding['nombre_comercial'] ?? 'ERP Embotelladora')));
-$direccionFiscal = trim((string) ($empresa['direccion_fiscal'] ?? ''));
-$telefono = trim((string) ($empresa['telefono'] ?? ''));
-$correo = trim((string) ($empresa['correo'] ?? ''));
 
 $logoSrc = '';
 $uploadDir = dirname(__DIR__, 3) . '/storage/uploads/branding';
@@ -59,28 +55,6 @@ if ($logoSrc === '' && !empty($branding['logo_url'])) {
 $tituloEmpresa = TextNormalizer::abreviarRazonSocial($razonSocial !== '' ? $razonSocial : $nombreComercial);
 $mostrarComercial = $logoSrc !== '' && $nombreComercial !== ''
     && strtoupper($nombreComercial) !== strtoupper($razonSocial !== '' ? $razonSocial : $nombreComercial);
-
-$contactoPartes = [];
-if ($telefono !== '') {
-    $contactoPartes[] = 'Tel: ' . $telefono;
-}
-if ($correo !== '') {
-    $contactoPartes[] = $correo;
-}
-$contactoLinea = implode('  |  ', $contactoPartes);
-
-$contactoFooter = [];
-if ($telefono !== '') {
-    $contactoFooter[] = 'Pedidos: ' . $telefono;
-}
-if ($correo !== '') {
-    $contactoFooter[] = $correo;
-}
-$contactoFooterTxt = implode('  |  ', $contactoFooter);
-
-$totalCols = $modoColumnas === 'MATRIZ'
-    ? (2 + count($columnasEscalas))
-    : 4;
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -90,7 +64,7 @@ $totalCols = $modoColumnas === 'MATRIZ'
     <style>
         @page {
             size: A4 portrait;
-            margin: 10mm 12mm 14mm 12mm;
+            margin: 10mm 12mm 12mm 12mm;
         }
         * {
             box-sizing: border-box;
@@ -161,11 +135,6 @@ $totalCols = $modoColumnas === 'MATRIZ'
             color: #0284c7;
             margin-bottom: 2px;
         }
-        .tar-company-line {
-            font-size: 7.8pt;
-            color: #475569;
-            margin-top: 1px;
-        }
         .tar-tag-cell {
             width: 145px;
             text-align: right;
@@ -186,7 +155,7 @@ $totalCols = $modoColumnas === 'MATRIZ'
             margin-top: 1px;
         }
 
-        /* Subcabecera compacta en una sola fila (sin cajas pesadas) */
+        /* Subcabecera compacta en una sola fila */
         .tar-subbar {
             margin-top: 0;
             margin-bottom: 12px;
@@ -229,46 +198,117 @@ $totalCols = $modoColumnas === 'MATRIZ'
             margin-left: 5px;
         }
 
-        /* Tabla limpia tipo lista */
+        /* Tabla fija escalable de 4 columnas (sin rowspan: 1 <tr> por producto + subtabla de tramos) */
         .tar-table {
             width: 100%;
-            margin-bottom: 14px;
+            table-layout: fixed;
+            margin-bottom: 0;
+            border: 1px solid #94a3b8;
         }
         .tar-table thead th {
             background: #eaf3fb;
             color: #0f4c81;
             border-top: 1.5px solid #0f4c81;
             border-bottom: 1.5px solid #0f4c81;
-            padding: 6px 7px;
-            font-size: 7.6pt;
+            border-left: 1px solid #cbd5e1;
+            border-right: 1px solid #cbd5e1;
+            padding: 6.5px 8px;
+            font-size: 7.7pt;
             font-weight: bold;
             text-transform: uppercase;
-            text-align: left;
-            letter-spacing: 0.2px;
+            text-align: center;
+            letter-spacing: 0.25px;
         }
-        .tar-table tbody td {
-            border-bottom: 1px solid #e2e8f0;
-            padding: 5.5px 7px;
+        .tar-prod-row {
+            page-break-inside: avoid;
+        }
+        .tar-prod-row > td {
+            border-left: 1px solid #dce3ec;
+            border-right: 1px solid #dce3ec;
+            border-bottom: 1.5px solid #94a3b8;
             font-size: 8.6pt;
             color: #1e293b;
             vertical-align: middle;
         }
-        .tar-table tbody tr.is-alt td {
+        .tar-prod-row.is-alt > td {
             background: #f8fafc;
         }
-        .tar-table tbody tr:last-child td {
-            border-bottom: 1.5px solid #cbd5e1;
+        .tar-cat-row {
+            page-break-inside: avoid;
+            page-break-after: avoid;
         }
-        .tar-table tbody tr.tar-cat-row td {
-            background: #f1f5f9;
+        .tar-cat-row > td {
+            background: #eef4fa;
             color: #0f4c81;
             font-size: 7.8pt;
             font-weight: bold;
             text-transform: uppercase;
-            letter-spacing: 0.3px;
-            padding: 5px 7px;
-            border-top: 1px solid #cbd5e1;
-            border-bottom: 1px solid #cbd5e1;
+            letter-spacing: 0.35px;
+            padding: 5.5px 8px;
+            border-top: 1.5px solid #94a3b8;
+            border-bottom: 1.5px solid #94a3b8;
+            border-left: 1px solid #94a3b8;
+            border-right: 1px solid #94a3b8;
+            text-align: left;
+        }
+        .tar-cell-prod {
+            width: 45%;
+            padding: 5.5px 8px;
+            vertical-align: middle !important;
+            text-align: center !important;
+            font-weight: bold;
+            color: #0f172a;
+            line-height: 1.3;
+        }
+        .tar-cell-unit {
+            width: 13%;
+            padding: 5.5px 6px;
+            vertical-align: middle !important;
+            text-align: center !important;
+            color: #334155;
+            font-size: 8.2pt;
+            font-weight: bold;
+            white-space: nowrap;
+        }
+        .tar-cell-tiers {
+            width: 42%;
+            padding: 0 !important;
+            vertical-align: middle;
+        }
+
+        /* Subtabla interna de tramos (50% + 50% de 42% = 21% + 21% exactos) */
+        .tar-tiers-subtable {
+            width: 100%;
+            table-layout: fixed;
+            border-collapse: collapse;
+            border: none;
+            margin: 0;
+        }
+        .tar-tiers-subtable td {
+            padding: 5.5px 8px;
+            border-top: none;
+            border-left: none;
+            border-right: none;
+            border-bottom: 1px solid #e2e8f0;
+            vertical-align: middle;
+            background: transparent;
+        }
+        .tar-tiers-subtable tr.is-last-tier td {
+            border-bottom: none;
+        }
+        .tar-tiers-subtable td.tar-range {
+            width: 50%;
+            border-right: 1px solid #dce3ec;
+            text-align: center !important;
+            font-family: "DejaVu Sans Mono", "DejaVu Sans", monospace;
+            font-size: 8.3pt;
+            color: #334155;
+            white-space: nowrap;
+        }
+        .tar-tiers-subtable td.tar-tier-price {
+            width: 50%;
+            text-align: right !important;
+            white-space: nowrap;
         }
         .tar-num {
             text-align: right !important;
@@ -277,20 +317,11 @@ $totalCols = $modoColumnas === 'MATRIZ'
         .tar-center {
             text-align: center !important;
         }
-        .tar-prod-name {
-            font-weight: normal;
-            color: #0f172a;
-        }
-        .tar-unit {
-            color: #475569;
-            font-size: 8pt;
-            white-space: nowrap;
-        }
         .tar-price {
             font-family: "DejaVu Sans Mono", "DejaVu Sans", monospace;
             font-weight: bold;
             color: #0f172a;
-            font-size: 8.4pt;
+            font-size: 8.6pt;
             white-space: nowrap;
         }
         .tar-muted {
@@ -300,25 +331,7 @@ $totalCols = $modoColumnas === 'MATRIZ'
             padding: 18px 8px !important;
             color: #64748b;
             font-size: 8.5pt;
-        }
-
-        /* Pie comercial equilibrado sin recorte */
-        .tar-footer {
-            margin-top: 10px;
-            padding-top: 7px;
-            border-top: 1px solid #cbd5e1;
-        }
-        .tar-footer td {
-            font-size: 7.4pt;
-            color: #64748b;
-            padding: 2px 2px;
-            vertical-align: top;
-        }
-        .tar-footer-right {
-            text-align: right;
-            white-space: nowrap;
-            font-weight: bold;
-            color: #475569;
+            border: 1px solid #dce3ec;
         }
     </style>
 </head>
@@ -382,87 +395,69 @@ $totalCols = $modoColumnas === 'MATRIZ'
     <table class="tar-table" cellpadding="0" cellspacing="0">
         <thead>
             <tr>
-                <th style="width: <?= $modoColumnas === 'MATRIZ' ? 'auto' : '38%' ?>;">Producto</th>
-                <th class="tar-center" style="width: 11%;">Unidad</th>
-                <?php if ($modoColumnas === 'MATRIZ'): ?>
-                    <?php foreach ($columnasEscalas as $col): ?>
-                        <?php
-                        $etqCol = trim((string) ($col['etiqueta_pdf'] ?? 'Precio'));
-                        if (preg_match('/^(\d+)\+$/', $etqCol, $mEsc)) {
-                            $etqCol = 'Desde ' . $mEsc[1];
-                        }
-                        ?>
-                        <th class="tar-num" style="width: 13%;"><?= $esc($etqCol) ?></th>
-                    <?php endforeach; ?>
-                <?php else: ?>
-                    <th class="tar-num" style="width: 15%;">Precio Base</th>
-                    <th style="width: 36%;">Escalas por Volumen</th>
-                <?php endif; ?>
+                <th style="width: 45%;">PRODUCTO</th>
+                <th style="width: 13%;">UNIDAD</th>
+                <th style="width: 21%;">CANTIDAD</th>
+                <th class="tar-num" style="width: 21%;">PRECIO</th>
             </tr>
         </thead>
         <tbody>
             <?php if (empty($productos)): ?>
                 <tr>
-                    <td colspan="<?= $totalCols ?>" class="tar-center tar-empty">
+                    <td colspan="4" class="tar-center tar-empty">
                         No hay productos configurados en este tarifario.
                     </td>
                 </tr>
             <?php else: ?>
                 <?php
                 $categoriaActual = null;
-                $rowIndex = 0;
+                $prodIndex = 0;
                 ?>
                 <?php foreach ($productos as $prod): ?>
                     <?php
                     $catNombre = trim((string) ($prod['categoria_nombre'] ?? ''));
                     if ($mostrarCategorias && $catNombre !== '' && $catNombre !== $categoriaActual):
                         $categoriaActual = $catNombre;
-                        $rowIndex = 0;
+                        $prodIndex = 0;
                     ?>
-                        <tr class="tar-cat-row">
-                            <td colspan="<?= $totalCols ?>"><?= $esc($catNombre) ?></td>
+                        <tr class="tar-cat-row" style="page-break-inside: avoid; page-break-after: avoid;">
+                            <td colspan="4"><?= $esc($catNombre) ?></td>
                         </tr>
                     <?php endif; ?>
+
                     <?php
-                    $altCls = ($rowIndex % 2 === 1) ? 'is-alt' : '';
-                    $rowIndex++;
+                    $tramos = is_array($prod['tramos'] ?? null) && !empty($prod['tramos'])
+                        ? array_values($prod['tramos'])
+                        : [['rango_label' => '—', 'precio_unitario' => null]];
+                    $totalTramos = count($tramos);
+                    $altCls = ($prodIndex % 2 === 1) ? ' is-alt' : '';
+                    $prodIndex++;
                     ?>
-                    <tr class="<?= $altCls ?>">
-                        <td class="tar-prod-name"><?= $esc((string) ($prod['item_nombre'] ?? '')) ?></td>
-                        <td class="tar-center tar-unit"><?= $esc((string) ($prod['unidad_abrev'] ?? '')) ?></td>
-                        <?php if ($modoColumnas === 'MATRIZ'): ?>
-                            <?php
-                            $preciosCols = is_array($prod['precios_columnas'] ?? null) ? $prod['precios_columnas'] : [];
-                            ?>
-                            <?php foreach ($columnasEscalas as $cIdx => $_col): ?>
-                                <?php $val = $preciosCols[$cIdx] ?? null; ?>
-                                <?php if ($val !== null): ?>
-                                    <td class="tar-num tar-price">S/ <?= number_format((float) $val, 2) ?></td>
-                                <?php else: ?>
-                                    <td class="tar-num tar-muted">—</td>
-                                <?php endif; ?>
-                            <?php endforeach; ?>
-                        <?php else: ?>
-                            <td class="tar-num tar-price">
-                                <?= isset($prod['precio_base']) && $prod['precio_base'] !== null
-                                    ? 'S/ ' . number_format((float) $prod['precio_base'], 2)
-                                    : '—' ?>
-                            </td>
-                            <td class="pdf-mono"><?= $esc((string) ($prod['resumen_escalas'] ?? '—')) ?></td>
-                        <?php endif; ?>
+                    <tr class="tar-prod-row<?= $altCls ?>" style="page-break-inside: avoid;">
+                        <td class="tar-cell-prod"><?= $esc((string) ($prod['item_nombre'] ?? '')) ?></td>
+                        <td class="tar-cell-unit"><?= $esc((string) ($prod['unidad_abrev'] ?? '')) ?></td>
+                        <td colspan="2" class="tar-cell-tiers">
+                            <table class="tar-tiers-subtable" cellpadding="0" cellspacing="0">
+                                <?php foreach ($tramos as $tIdx => $tramo): ?>
+                                    <?php
+                                    $esUltimoTramo = ($tIdx === $totalTramos - 1);
+                                    $precioVal = $tramo['precio_unitario'] ?? null;
+                                    ?>
+                                    <tr<?= $esUltimoTramo ? ' class="is-last-tier"' : '' ?>>
+                                        <td class="tar-range"><?= $esc((string) ($tramo['rango_label'] ?? '—')) ?></td>
+                                        <?php if ($precioVal !== null): ?>
+                                            <td class="tar-tier-price tar-price">S/ <?= number_format((float) $precioVal, 2) ?></td>
+                                        <?php else: ?>
+                                            <td class="tar-tier-price tar-muted">—</td>
+                                        <?php endif; ?>
+                                    </tr>
+                                <?php endforeach; ?>
+                            </table>
+                        </td>
                     </tr>
                 <?php endforeach; ?>
             <?php endif; ?>
         </tbody>
-    </table>
-
-    <table class="tar-footer" cellpadding="0" cellspacing="0">
-        <tr>
-            <td>Precios unitarios expresados en Soles (PEN). Tarifas sujetas a vigencia comercial y disponibilidad de despacho.</td>
-            <?php if ($contactoFooterTxt !== ''): ?>
-                <td class="tar-footer-right"><?= $esc($contactoFooterTxt) ?></td>
-            <?php endif; ?>
-        </tr>
     </table>
 </body>
 </html>
