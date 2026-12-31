@@ -359,7 +359,7 @@ $etiquetaCopia = static function (int $num): string {
     <?php for ($copiaIdx = 1; $copiaIdx <= $copias; $copiaIdx++): ?>
         <?php
         $esUltimaCopia = $copiaIdx === $copias;
-        $docCopiaBadge = $copias >= 2 ? $etiquetaCopia($copiaIdx) : '';
+        $docCopiaBadge = '';
         ?>
         <div class="<?= (!$es80mm && !$esUltimaCopia) ? 'pdf-page-break' : '' ?>">
             <?php require dirname(__DIR__) . '/components/print_header.php'; ?>
