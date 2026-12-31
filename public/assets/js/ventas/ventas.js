@@ -9,6 +9,7 @@ import { createRemoteSelect, refreshRemoteSelectExcluded } from '../core/select.
 import { createServerTable, escapeHtml } from '../core/table.js';
 import { confirmarAccion, mostrarAlerta, mostrarToast } from '../core/ui.js';
 import { createVentaIAController } from './venta_ia.js';
+import { cargarVouchersEnContenedor } from '../tesoreria/vouchers_doc.js';
 
 const rootEl = document.getElementById('erpVentasApp');
 
@@ -2192,10 +2193,16 @@ if (rootEl) {
                     <span class="h6 mb-0">Total: <strong class="erp-mono text-primary">${escapeHtml(formatMontoMoneda(v.total, v.moneda))}</strong></span>
                 </div>
                 <div class="mt-3 pt-3 border-top">
+                    <h3 class="h6 fw-bold mb-2">${renderIcon('moneda', 'me-1 text-success')}Cobros / Vouchers Aplicados</h3>
+                    <div id="vntDetVouchersBox" class="small text-secondary">Cargando vouchers...</div>
+                </div>
+                <div class="mt-3 pt-3 border-top">
                     <h3 class="h6 fw-bold mb-2">${renderIcon('adjunto', 'me-1 text-primary')}Evidencia / Documentos Adjuntos</h3>
                     <div id="vntDetAdjuntosBox" class="small text-secondary">Cargando adjuntos...</div>
                 </div>
             `;
+
+            cargarVouchersEnContenedor(document.getElementById('vntDetVouchersBox'), 'VENTA', v.id, baseUrl);
 
             const adjBox = document.getElementById('vntDetAdjuntosBox');
             if (adjBox && perms.adjuntos_ver) {

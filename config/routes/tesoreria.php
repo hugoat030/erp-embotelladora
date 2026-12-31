@@ -62,6 +62,14 @@ return [
             'handler'    => [TesoreriaController::class, 'listarCxc'],
             'middleware' => $guardGet('tesoreria.cxc.ver'),
         ],
+        '/tesoreria/cxc/historial' => [
+            'handler'    => [TesoreriaController::class, 'listarHistorialCxc'],
+            'middleware' => $guardGet('tesoreria.cxc.ver'),
+        ],
+        '/tesoreria/cxc/preview-fifo' => [
+            'handler'    => [TesoreriaController::class, 'previewFifoCxc'],
+            'middleware' => $guardGet('tesoreria.cxc.cobrar'),
+        ],
         '/tesoreria/cxp' => [
             'handler'    => [TesoreriaController::class, 'cxp'],
             'middleware' => $guardGet('tesoreria.cxp.ver'),
@@ -69,6 +77,22 @@ return [
         '/tesoreria/cxp/listar' => [
             'handler'    => [TesoreriaController::class, 'listarCxp'],
             'middleware' => $guardGet('tesoreria.cxp.ver'),
+        ],
+        '/tesoreria/cxp/historial' => [
+            'handler'    => [TesoreriaController::class, 'listarHistorialCxp'],
+            'middleware' => $guardGet('tesoreria.cxp.ver'),
+        ],
+        '/tesoreria/cxp/preview-fifo' => [
+            'handler'    => [TesoreriaController::class, 'previewFifoCxp'],
+            'middleware' => $guardGet('tesoreria.cxp.pagar'),
+        ],
+        '/tesoreria/documentos/vouchers' => [
+            'handler'    => [TesoreriaController::class, 'vouchersPorDocumento'],
+            'middleware' => [
+                AuthMiddleware::class,
+                SessionTimeoutMiddleware::class,
+                ForcePasswordChangeMiddleware::class,
+            ],
         ],
         '/tesoreria/tipo-cambio/actual' => [
             'handler'    => [TesoreriaController::class, 'tipoCambioActual'],
@@ -112,8 +136,16 @@ return [
             'handler'    => [TesoreriaController::class, 'cobrarVenta'],
             'middleware' => $guardPost('tesoreria.cxc.cobrar'),
         ],
+        '/tesoreria/cxc/cobrar-fifo' => [
+            'handler'    => [TesoreriaController::class, 'cobrarFifoCxc'],
+            'middleware' => $guardPost('tesoreria.cxc.cobrar'),
+        ],
         '/tesoreria/cxp/pagar' => [
             'handler'    => [TesoreriaController::class, 'pagarCompra'],
+            'middleware' => $guardPost('tesoreria.cxp.pagar'),
+        ],
+        '/tesoreria/cxp/pagar-fifo' => [
+            'handler'    => [TesoreriaController::class, 'pagarFifoCxp'],
             'middleware' => $guardPost('tesoreria.cxp.pagar'),
         ],
     ],

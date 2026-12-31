@@ -332,11 +332,14 @@ class TesoreriaController
             'q'              => (string) ($_GET['q'] ?? ''),
             'estado_pago'    => (string) ($_GET['estado_pago'] ?? 'PENDIENTES'),
             'condicion_pago' => (string) ($_GET['condicion_pago'] ?? ''),
+            'moneda'         => (string) ($_GET['moneda'] ?? ''),
             'tercero_id'     => (int) ($_GET['tercero_id'] ?? 0),
         ];
 
         try {
-            $res = (new MovimientoRepository())->listarCuentasPorCobrar($empresaId, $filtros, $page, $perPage);
+            $repo = new MovimientoRepository();
+            $res = $repo->listarCuentasPorCobrar($empresaId, $filtros, $page, $perPage);
+            $res['kpis']['anticipos'] = $repo->sumarAnticiposDisponibles($empresaId, 'CXC', $filtros['tercero_id'] > 0 ? $filtros['tercero_id'] : null);
             Response::json(true, 'Cuentas por cobrar obtenidas.', [
                 'items' => $res['rows'],
                 'kpis'  => $res['kpis'],
@@ -345,6 +348,21 @@ class TesoreriaController
             $this->logError('Error al listar CxC: ' . $e->getMessage());
             Response::json(false, 'No se pudo obtener las cuentas por cobrar.', [], [], null, 500);
         }
+    }
+
+    public function listarHistorialCxc(): void
+    {
+        $this->listarHistorialModulo('VENTA');
+    }
+
+    public function previewFifoCxc(): void
+    {
+        $this->previewFifoModulo('VENTA');
+    }
+
+    public function cobrarFifoCxc(): void
+    {
+        $this->registrarVoucherFifoModulo('VENTA');
     }
 
     public function cobrarVenta(): void
@@ -406,11 +424,14 @@ class TesoreriaController
             'q'              => (string) ($_GET['q'] ?? ''),
             'estado_pago'    => (string) ($_GET['estado_pago'] ?? 'PENDIENTES'),
             'condicion_pago' => (string) ($_GET['condicion_pago'] ?? ''),
+            'moneda'         => (string) ($_GET['moneda'] ?? ''),
             'tercero_id'     => (int) ($_GET['tercero_id'] ?? 0),
         ];
 
         try {
-            $res = (new MovimientoRepository())->listarCuentasPorPagar($empresaId, $filtros, $page, $perPage);
+            $repo = new MovimientoRepository();
+            $res = $repo->listarCuentasPorPagar($empresaId, $filtros, $page, $perPage);
+            $res['kpis']['anticipos'] = $repo->sumarAnticiposDisponibles($empresaId, 'CXP', $filtros['tercero_id'] > 0 ? $filtros['tercero_id'] : null);
             Response::json(true, 'Cuentas por pagar obtenidas.', [
                 'items' => $res['rows'],
                 'kpis'  => $res['kpis'],
@@ -418,6 +439,42 @@ class TesoreriaController
         } catch (Throwable $e) {
             $this->logError('Error al listar CxP: ' . $e->getMessage());
             Response::json(false, 'No se pudo obtener las cuentas por pagar.', [], [], null, 500);
+        }
+    }
+
+    public function listarHistorialCxp(): void
+    {
+        $this->listarHistorialModulo('COMPRA');
+    }
+
+    public function previewFifoCxp(): void
+    {
+        $this->previewFifoModulo('COMPRA');
+    }
+
+    public function pagarFifoCxp(): void
+    {
+        $this->registrarVoucherFifoModulo('COMPRA');
+    }
+
+    public function vouchersPorDocumento(): void
+    {
+        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+        $tipo = strtoupper(trim((string) ($_GET['tipo'] ?? '')));
+        $docId = (int) ($_GET['documento_id'] ?? 0);
+
+        if (!in_array($tipo, ['VENTA', 'COMPRA'], true) || $docId <= 0) {
+            Response::json(false, 'Parámetros inválidos.', [], [], null, 422);
+        }
+
+        try {
+            $vouchers = (new MovimientoRepository())->listarVouchersPorDocumento($empresaId, $tipo, $docId);
+            Response::json(true, 'Vouchers obtenidos correctamente.', [
+                'items' => $vouchers,
+            ]);
+        } catch (Throwable $e) {
+            $this->logError('Error al listar vouchers por documento: ' . $e->getMessage());
+            Response::json(false, 'No se pudieron obtener los vouchers del documento.', [], [], null, 500);
         }
     }
 
@@ -482,6 +539,86 @@ class TesoreriaController
         } catch (Throwable $e) {
             $this->logError('Error al guardar tipo de cambio: ' . $e->getMessage());
             Response::json(false, 'No se pudo guardar el tipo de cambio.', [], [], null, 500);
+        }
+    }
+
+    private function listarHistorialModulo(string $documentoTipo): void
+    {
+        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+        $page = max(1, (int) ($_GET['page'] ?? 1));
+        $perPage = max(1, min(100, (int) ($_GET['per_page'] ?? 25)));
+        $filtros = [
+            'q'           => (string) ($_GET['q'] ?? ''),
+            'tercero_id'  => (int) ($_GET['tercero_id'] ?? 0),
+            'moneda'      => (string) ($_GET['moneda'] ?? ''),
+            'estado'      => (string) ($_GET['estado'] ?? ''),
+            'fecha_desde' => (string) ($_GET['fecha_desde'] ?? ''),
+            'fecha_hasta' => (string) ($_GET['fecha_hasta'] ?? ''),
+        ];
+
+        try {
+            $res = (new MovimientoRepository())->listarHistorialVouchers($empresaId, $documentoTipo, $filtros, $page, $perPage);
+            Response::json(true, 'Historial obtenido correctamente.', [
+                'items'   => $res['rows'],
+                'resumen' => $res['resumen'],
+            ], [], $res['meta']);
+        } catch (Throwable $e) {
+            $this->logError('Error al listar historial ' . $documentoTipo . ': ' . $e->getMessage());
+            Response::json(false, 'No se pudo obtener el historial.', [], [], null, 500);
+        }
+    }
+
+    private function previewFifoModulo(string $documentoTipo): void
+    {
+        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+        $terceroId = (int) ($_GET['tercero_id'] ?? 0);
+        $moneda = strtoupper(trim((string) ($_GET['moneda'] ?? 'PEN')));
+        $monto = (float) ($_GET['monto'] ?? 0);
+
+        if ($terceroId <= 0 || !in_array($moneda, ['PEN', 'USD'], true)) {
+            Response::json(false, 'Selecciona un tercero y una moneda válidos.', [], [], null, 422);
+        }
+
+        try {
+            $plan = (new TesoreriaService())->previsualizarVoucherFifo($empresaId, $documentoTipo, $terceroId, $moneda, $monto);
+            Response::json(true, 'Simulación FIFO generada.', $plan);
+        } catch (Throwable $e) {
+            $this->logError('Error en preview FIFO ' . $documentoTipo . ': ' . $e->getMessage());
+            Response::json(false, 'No se pudo simular la distribución FIFO.', [], [], null, 500);
+        }
+    }
+
+    private function registrarVoucherFifoModulo(string $documentoTipo): void
+    {
+        $esVenta = $documentoTipo === 'VENTA';
+        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+        $sucursalId = (int) ($_SESSION['sucursal_id'] ?? 1);
+        $usuarioId = (int) ($_SESSION['user_id'] ?? 0);
+        $voucherFile = isset($_FILES['voucher']) && is_array($_FILES['voucher']) ? $_FILES['voucher'] : [];
+
+        $val = (new MovimientoValidator())->validarVoucherFifo($_POST, $voucherFile);
+        if (!$val['ok']) {
+            Response::json(false, 'Revisa los datos del voucher.', [], $val['errors'], null, 422);
+        }
+
+        $voucherPath = null;
+        try {
+            $upload = TesoreriaService::subirVoucher($voucherFile, $esVenta ? 'cxc' : 'cxp');
+            if (!$upload['ok']) {
+                Response::json(false, (string) ($upload['error'] ?? 'Voucher inválido.'), [], ['voucher' => (string) ($upload['error'] ?? 'Voucher inválido.')], null, 422);
+            }
+            $voucherPath = $upload['filename'];
+            $val['data']['voucher_path'] = $voucherPath;
+
+            $res = (new TesoreriaService())->registrarVoucherFifo($documentoTipo, $empresaId, $sucursalId, $usuarioId, $val['data']);
+            if (!$res['ok'] || !empty($res['data']['duplicado'])) {
+                TesoreriaService::eliminarVoucher($voucherPath);
+            }
+            Response::json($res['ok'], $res['message'], $res['data'], $res['errors'], null, $res['ok'] ? 200 : 422);
+        } catch (Throwable $e) {
+            TesoreriaService::eliminarVoucher($voucherPath);
+            $this->logError('Error al registrar voucher FIFO ' . $documentoTipo . ': ' . $e->getMessage());
+            Response::json(false, 'Ocurrió un error al registrar el voucher.', [], [], null, 500);
         }
     }
 

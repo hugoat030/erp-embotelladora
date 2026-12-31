@@ -333,6 +333,8 @@ if (rootEl) {
         }
         const m = res.data.movimiento;
         const apls = res.data.aplicaciones || [];
+        const totalAplicado = apls.reduce((acc, a) => acc + (a.estado === 'ACTIVO' ? Number(a.monto_aplicado || 0) : 0), 0);
+        const excedente = Math.max(0, Math.round((Number(m.monto || 0) - totalAplicado) * 100) / 100);
         const aplHtml = apls.length
             ? `<h6 class="fw-bold mt-3 mb-2">Documentos Aplicados</h6>
                <div class="table-responsive">
@@ -348,6 +350,9 @@ if (rootEl) {
                  </tbody>
                </table>
                </div>`
+            : '';
+        const excHtml = (apls.length > 0 && excedente > 0 && m.estado === 'CONFIRMADO')
+            ? `<div class="alert alert-success py-2 px-3 small mt-2 mb-0"><strong>Excedente / Saldo a favor:</strong> ${escapeHtml(formatCurrency(excedente, m.moneda))}</div>`
             : '';
 
         detBody.innerHTML = `
@@ -366,6 +371,7 @@ if (rootEl) {
                 ${m.estado === 'ANULADO' ? `<div class="col-12 text-danger"><strong>Motivo anulación:</strong> ${escapeHtml(m.motivo_anulacion || '')}</div>` : ''}
             </div>
             ${aplHtml}
+            ${excHtml}
         `;
         modalDet?.show();
     }

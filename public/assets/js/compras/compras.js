@@ -10,6 +10,7 @@ import { createRemoteSelect } from '../core/select.js';
 import { createServerTable, escapeHtml } from '../core/table.js';
 import { confirmarAccion, mostrarAlerta, mostrarToast } from '../core/ui.js';
 import { createCompraIAController } from './compra_ia.js';
+import { cargarVouchersEnContenedor } from '../tesoreria/vouchers_doc.js';
 
 const rootEl = document.getElementById('erpComprasApp');
 
@@ -1464,12 +1465,19 @@ if (rootEl) {
                     </div>
 
                     <div class="mt-3 pt-3 border-top">
+                        <h3 class="h6 fw-bold mb-2">${renderIcon('moneda', 'me-1 text-primary')}Pagos / Vouchers Aplicados</h3>
+                        <div id="cmpDetVouchersBox" class="small text-secondary">Cargando vouchers...</div>
+                    </div>
+
+                    <div class="mt-3 pt-3 border-top">
                         <div class="d-flex align-items-center justify-content-between mb-2">
                             <h3 class="h6 fw-bold mb-0">${renderIcon('adjunto', 'me-1 text-primary')}Evidencia / Documentos Adjuntos</h3>
                         </div>
                         <div id="cmpDetAdjuntosBox" class="small text-secondary">Cargando adjuntos...</div>
                     </div>
                 `;
+
+                cargarVouchersEnContenedor(document.getElementById('cmpDetVouchersBox'), 'COMPRA', c.id, baseUrl);
 
                 const adjBox = document.getElementById('cmpDetAdjuntosBox');
                 if (adjBox && perms.adjuntos_ver) {

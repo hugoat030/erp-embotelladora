@@ -374,7 +374,9 @@ class TesoreriaService
             $movId,
             $documentoTipo,
             $documentoId,
-            number_format($monto, 2, '.', '')
+            number_format($monto, 2, '.', ''),
+            $fecha,
+            $usuarioId
         );
 
         $montoFmt = number_format($monto, 2, '.', '');
@@ -445,7 +447,28 @@ class TesoreriaService
             }
 
             $aplicaciones = $this->movimientoRepo->listarAplicacionesPorMovimiento($movimientoId, $empresaId);
+
+            // Verificar si el movimiento generó un anticipo que ya fue consumido parcial o totalmente
+            $anticipo = $this->movimientoRepo->buscarAnticipoPorMovimiento($empresaId, $movimientoId, true);
+            if ($anticipo !== null && (string) $anticipo['estado'] !== 'ANULADO') {
+                $montoOrig = round((float) $anticipo['monto_original'], 2);
+                $montoDisp = round((float) $anticipo['monto_disponible'], 2);
+                if ($montoDisp < $montoOrig - 0.009) {
+                    throw new DomainException(
+                        sprintf(
+                            'No se puede anular este voucher porque parte del saldo a favor (%s %s) ya fue consumido.',
+                            (string) $anticipo['moneda'],
+                            number_format($montoOrig - $montoDisp, 2)
+                        )
+                    );
+                }
+            }
+
             $this->movimientoRepo->marcarMovimientoAnulado($movimientoId, $empresaId, $usuarioId, $motivo);
+
+            if ($anticipo !== null && (string) $anticipo['estado'] !== 'ANULADO') {
+                $this->movimientoRepo->anularAnticipoPorMovimiento($empresaId, $movimientoId, $usuarioId, $motivo);
+            }
 
             foreach ($aplicaciones as $apl) {
                 if ((string) $apl['estado'] !== 'ACTIVO') {
@@ -476,6 +499,303 @@ class TesoreriaService
                 $this->pdo->rollBack();
             }
             return ['ok' => false, 'message' => $e->getMessage(), 'data' => []];
+        } catch (Throwable $e) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    /**
+     * Simula cómo se repartiría un voucher único en orden FIFO para un tercero y moneda (sin persistir cambios).
+     *
+     * @return array{moneda: string, monto_voucher: float, total_deuda: float, total_aplicado: float, excedente: float, aplicaciones: array<int, array<string, mixed>>}
+     */
+    public function previsualizarVoucherFifo(
+        int $empresaId,
+        string $documentoTipo,
+        int $terceroId,
+        string $moneda,
+        float $montoVoucher
+    ): array {
+        $monedaNorm = strtoupper(trim($moneda));
+        $montoRestante = max(0.0, round($montoVoucher, 2));
+        $abiertos = $this->movimientoRepo->listarDocumentosAbiertosFifo($empresaId, $documentoTipo, $terceroId, $monedaNorm, false);
+
+        $totalDeuda = 0.0;
+        $totalAplicado = 0.0;
+        $plan = [];
+
+        foreach ($abiertos as $doc) {
+            $saldo = round((float) $doc['saldo_pendiente'], 2);
+            if ($saldo <= 0) {
+                continue;
+            }
+            $totalDeuda = round($totalDeuda + $saldo, 2);
+            $aplicar = $montoRestante > 0 ? min($saldo, $montoRestante) : 0.0;
+            $aplicar = round($aplicar, 2);
+            $montoRestante = round($montoRestante - $aplicar, 2);
+            $totalAplicado = round($totalAplicado + $aplicar, 2);
+
+            $plan[] = [
+                'documento_id'       => (int) $doc['id'],
+                'codigo_documento'   => (string) $doc['codigo_documento'],
+                'comprobante'        => trim(implode('-', array_filter([(string) ($doc['serie_comprobante'] ?? ''), (string) ($doc['numero_comprobante'] ?? '')]))),
+                'fecha_emision'      => (string) $doc['fecha_emision'],
+                'fecha_vencimiento'  => $doc['fecha_vencimiento'],
+                'total'              => round((float) $doc['total'], 2),
+                'saldo_pendiente'    => $saldo,
+                'monto_a_aplicar'    => $aplicar,
+                'saldo_resultante'   => round($saldo - $aplicar, 2),
+                'estado_resultante'  => ($saldo - $aplicar) <= 0.009 ? 'PAGADO' : ($aplicar > 0 ? 'PARCIAL' : (string) $doc['estado_pago']),
+            ];
+        }
+
+        return [
+            'moneda'         => $monedaNorm,
+            'monto_voucher'  => round(max(0.0, $montoVoucher), 2),
+            'total_deuda'    => $totalDeuda,
+            'total_aplicado' => $totalAplicado,
+            'excedente'      => max(0.0, $montoRestante),
+            'aplicaciones'   => $plan,
+        ];
+    }
+
+    /**
+     * Registra un voucher único por tercero y moneda, repartiéndolo en orden FIFO sobre las deudas abiertas.
+     * Si sobra remanente tras liquidar todo lo abierto, queda como anticipo/saldo a favor en tesoreria_anticipos.
+     *
+     * @param array<string, mixed> $data
+     * @return array{ok: bool, message: string, errors: array<string, string>, data: array<string, mixed>}
+     */
+    public function registrarVoucherFifo(
+        string $documentoTipo,
+        int $empresaId,
+        int $sucursalId,
+        int $usuarioId,
+        array $data
+    ): array {
+        $esVenta = strtoupper($documentoTipo) === 'VENTA';
+        $tipoMov = $esVenta ? 'INGRESO' : 'EGRESO';
+        $tipoAnticipo = $esVenta ? 'CXC' : 'CXP';
+        $idempotencyKey = !empty($data['idempotency_key']) ? (string) $data['idempotency_key'] : null;
+
+        $this->pdo->beginTransaction();
+        try {
+            if ($idempotencyKey !== null) {
+                $existente = $this->movimientoRepo->buscarPorIdempotencyKey($empresaId, $idempotencyKey);
+                if ($existente !== null) {
+                    $this->pdo->commit();
+                    return [
+                        'ok'      => true,
+                        'message' => sprintf('%s %s ya fue registrado previamente.', $esVenta ? 'Cobro' : 'Pago', (string) $existente['codigo_movimiento']),
+                        'errors'  => [],
+                        'data'    => ['id' => (int) $existente['id'], 'codigo_movimiento' => (string) $existente['codigo_movimiento'], 'duplicado' => true],
+                    ];
+                }
+            }
+
+            $terceroId = (int) $data['tercero_id'];
+            $moneda = strtoupper(trim((string) $data['moneda']));
+            $montoTotal = round((float) $data['monto'], 2);
+
+            $cuenta = $this->cuentaRepo->buscarPorId((int) $data['cuenta_id'], $empresaId, true);
+            if ($cuenta === null || (string) $cuenta['estado'] !== 'ACTIVO') {
+                throw new DomainException('La caja o cuenta seleccionada no existe o está inactiva.');
+            }
+            if ((string) $cuenta['moneda'] !== $moneda) {
+                throw new DomainException(
+                    sprintf('La moneda de la cuenta (%s) no coincide con la moneda del voucher (%s).', (string) $cuenta['moneda'], $moneda)
+                );
+            }
+
+            if (!empty($data['numero_operacion'])) {
+                if ($this->movimientoRepo->existeNumeroOperacion($empresaId, (int) $cuenta['id'], (string) $data['numero_operacion'])) {
+                    throw new DomainException('El número de operación ' . (string) $data['numero_operacion'] . ' ya fue registrado en esta cuenta.');
+                }
+            }
+
+            $this->validarMetodoPagoEnCuenta((string) $data['metodo_pago'], $cuenta);
+
+            $voucherPath = !empty($data['voucher_path']) ? (string) $data['voucher_path'] : null;
+            if (self::voucherEsObligatorio((string) $data['metodo_pago']) && $voucherPath === null) {
+                throw new DomainException('Debes adjuntar el voucher o comprobante de pago para este método.');
+            }
+
+            $saldoCuenta = (float) $cuenta['saldo_actual'];
+            if (!$esVenta && (string) $cuenta['tipo'] === 'CAJA_EFECTIVO' && $saldoCuenta < $montoTotal) {
+                throw new DomainException(
+                    sprintf('Saldo insuficiente en %s (disponible: %s %s).', (string) $cuenta['nombre'], $moneda, number_format($saldoCuenta, 2))
+                );
+            }
+
+            // Bloquear deudas abiertas del tercero y moneda en estricto orden FIFO
+            $abiertos = $this->movimientoRepo->listarDocumentosAbiertosFifo($empresaId, $documentoTipo, $terceroId, $moneda, true);
+            $remanente = $montoTotal;
+            $aplicacionesPlan = [];
+
+            foreach ($abiertos as $doc) {
+                if ($remanente <= 0) {
+                    break;
+                }
+                $saldoDoc = round((float) $doc['saldo_pendiente'], 2);
+                if ($saldoDoc <= 0) {
+                    continue;
+                }
+                $aplicar = round(min($saldoDoc, $remanente), 2);
+                $remanente = round($remanente - $aplicar, 2);
+                $aplicacionesPlan[] = [
+                    'documento_id' => (int) $doc['id'],
+                    'codigo'       => (string) $doc['codigo_documento'],
+                    'monto'        => $aplicar,
+                ];
+            }
+
+            // Elegir concepto: si no hubo documentos abiertos, registrar como anticipo puro
+            $conceptoCodigo = !empty($aplicacionesPlan)
+                ? ($esVenta ? 'COBRO_VENTA' : 'PAGO_COMPRA')
+                : ($esVenta ? 'ANTICIPO_CLIENTE' : 'ANTICIPO_PROVEEDOR');
+            $concepto = $this->conceptoRepo->buscarPorCodigo($empresaId, $conceptoCodigo);
+            if ($concepto === null) {
+                $concepto = $this->conceptoRepo->buscarPorCodigo($empresaId, $esVenta ? 'COBRO_VENTA' : 'PAGO_COMPRA');
+            }
+            if ($concepto === null) {
+                throw new DomainException('No existe el concepto de sistema ' . $conceptoCodigo . '.');
+            }
+
+            // Actualizar saldo de caja/banco UNA SOLA VEZ por el monto total del voucher
+            $nuevoSaldo = $esVenta
+                ? round($saldoCuenta + $montoTotal, 2)
+                : round($saldoCuenta - $montoTotal, 2);
+            $this->cuentaRepo->actualizarSaldo((int) $cuenta['id'], $empresaId, number_format($nuevoSaldo, 2, '.', ''), $usuarioId);
+
+            $anio = substr((string) $data['fecha_movimiento'], 0, 4);
+            $codigoMov = $this->movimientoRepo->generarSiguienteCodigo($empresaId, $anio);
+
+            $movId = $this->movimientoRepo->crearMovimiento([
+                'empresa_id'        => $empresaId,
+                'sucursal_id'       => $sucursalId,
+                'codigo_movimiento' => $codigoMov,
+                'idempotency_key'   => $idempotencyKey,
+                'cuenta_id'         => (int) $cuenta['id'],
+                'cuenta_destino_id' => null,
+                'concepto_id'       => (int) $concepto['id'],
+                'tercero_id'        => $terceroId,
+                'tipo_movimiento'   => $tipoMov,
+                'metodo_pago'       => $data['metodo_pago'],
+                'moneda'            => $moneda,
+                'monto'             => number_format($montoTotal, 2, '.', ''),
+                'fecha_movimiento'  => $data['fecha_movimiento'],
+                'numero_operacion'  => $data['numero_operacion'] ?? null,
+                'voucher_path'      => $voucherPath,
+                'observaciones'     => $data['observaciones'] ?? null,
+                'origen'            => $data['origen'] ?? 'MANUAL',
+                'estado'            => 'CONFIRMADO',
+                'created_by'        => $usuarioId,
+            ]);
+
+            foreach ($aplicacionesPlan as $ap) {
+                $this->movimientoRepo->crearAplicacion(
+                    $empresaId,
+                    $movId,
+                    $esVenta ? 'VENTA' : 'COMPRA',
+                    $ap['documento_id'],
+                    number_format($ap['monto'], 2, '.', ''),
+                    (string) $data['fecha_movimiento'],
+                    $usuarioId
+                );
+                $this->recalcularDocumento($empresaId, $esVenta ? 'VENTA' : 'COMPRA', $ap['documento_id'], $usuarioId);
+            }
+
+            $anticipoId = null;
+            $montoExcedente = max(0.0, round($remanente, 2));
+            if ($montoExcedente > 0) {
+                $fmtExc = number_format($montoExcedente, 2, '.', '');
+                $anticipoId = $this->movimientoRepo->crearAnticipo([
+                    'empresa_id'           => $empresaId,
+                    'sucursal_id'          => $sucursalId,
+                    'tercero_id'           => $terceroId,
+                    'tipo'                 => $tipoAnticipo,
+                    'moneda'               => $moneda,
+                    'movimiento_origen_id' => $movId,
+                    'monto_original'       => $fmtExc,
+                    'monto_disponible'     => $fmtExc,
+                    'created_by'           => $usuarioId,
+                ]);
+            }
+
+            $this->pdo->commit();
+
+            $this->auditLogger->registrar(
+                $esVenta ? 'COBRAR_VENTA_TESORERIA' : 'PAGAR_COMPRA_TESORERIA',
+                'tesoreria_movimientos',
+                $movId,
+                null,
+                [
+                    'codigo_movimiento' => $codigoMov,
+                    'tercero_id'        => $terceroId,
+                    'cuenta_id'         => (int) $cuenta['id'],
+                    'moneda'            => $moneda,
+                    'monto'             => $montoTotal,
+                    'documentos'        => count($aplicacionesPlan),
+                    'anticipo_generado' => $montoExcedente,
+                    'modo'              => 'FIFO',
+                ],
+                $usuarioId,
+                $empresaId
+            );
+
+            $msg = sprintf(
+                '%s %s registrado por %s %s (%d doc. amortizados).',
+                $esVenta ? 'Cobro' : 'Pago',
+                $codigoMov,
+                $moneda,
+                number_format($montoTotal, 2),
+                count($aplicacionesPlan)
+            );
+            if ($montoExcedente > 0) {
+                $msg .= sprintf(' Excedente guardado como saldo a favor: %s %s.', $moneda, number_format($montoExcedente, 2));
+            }
+
+            return [
+                'ok'      => true,
+                'message' => $msg,
+                'errors'  => [],
+                'data'    => [
+                    'id'                => $movId,
+                    'codigo_movimiento' => $codigoMov,
+                    'aplicaciones'      => $aplicacionesPlan,
+                    'anticipo_id'       => $anticipoId,
+                    'excedente'         => $montoExcedente,
+                ],
+            ];
+        } catch (DomainException $e) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            return [
+                'ok'      => false,
+                'message' => $e->getMessage(),
+                'errors'  => ['monto' => $e->getMessage()],
+                'data'    => [],
+            ];
+        } catch (PDOException $e) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            if ($idempotencyKey !== null && $e->getCode() === '23000') {
+                $existente = $this->movimientoRepo->buscarPorIdempotencyKey($empresaId, $idempotencyKey);
+                if ($existente !== null) {
+                    return [
+                        'ok'      => true,
+                        'message' => sprintf('%s %s ya fue registrado previamente.', $esVenta ? 'Cobro' : 'Pago', (string) $existente['codigo_movimiento']),
+                        'errors'  => [],
+                        'data'    => ['id' => (int) $existente['id'], 'codigo_movimiento' => (string) $existente['codigo_movimiento'], 'duplicado' => true],
+                    ];
+                }
+            }
+            throw $e;
         } catch (Throwable $e) {
             if ($this->pdo->inTransaction()) {
                 $this->pdo->rollBack();

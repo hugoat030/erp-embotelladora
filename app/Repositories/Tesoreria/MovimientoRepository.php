@@ -300,21 +300,30 @@ class MovimientoRepository extends BaseRepository
         return (int) $this->pdo->lastInsertId();
     }
 
-    public function crearAplicacion(int $empresaId, int $movimientoId, string $tipoDoc, int $docId, string $montoAplicado): void
-    {
+    public function crearAplicacion(
+        int $empresaId,
+        int $movimientoId,
+        string $tipoDoc,
+        int $docId,
+        string $montoAplicado,
+        ?string $fechaAplicacion = null,
+        ?int $createdBy = null
+    ): void {
         $stmt = $this->pdo->prepare(
             "INSERT INTO tesoreria_movimiento_aplicaciones (
-                empresa_id, movimiento_id, documento_tipo, documento_id, monto_aplicado, estado
+                empresa_id, movimiento_id, documento_tipo, documento_id, monto_aplicado, fecha_aplicacion, estado, created_by
              ) VALUES (
-                :empresa_id, :movimiento_id, :documento_tipo, :documento_id, :monto_aplicado, 'ACTIVO'
+                :empresa_id, :movimiento_id, :documento_tipo, :documento_id, :monto_aplicado, :fecha_aplicacion, 'ACTIVO', :created_by
              )"
         );
         $stmt->execute([
-            ':empresa_id'     => $empresaId,
-            ':movimiento_id'  => $movimientoId,
-            ':documento_tipo' => $tipoDoc,
-            ':documento_id'   => $docId,
-            ':monto_aplicado' => $montoAplicado,
+            ':empresa_id'       => $empresaId,
+            ':movimiento_id'    => $movimientoId,
+            ':documento_tipo'   => $tipoDoc,
+            ':documento_id'     => $docId,
+            ':monto_aplicado'   => $montoAplicado,
+            ':fecha_aplicacion' => $fechaAplicacion ?? date('Y-m-d H:i:s'),
+            ':created_by'       => $createdBy,
         ]);
     }
 
@@ -339,10 +348,16 @@ class MovimientoRepository extends BaseRepository
 
         $stmtApl = $this->pdo->prepare(
             "UPDATE tesoreria_movimiento_aplicaciones
-             SET estado = 'ANULADO'
-             WHERE movimiento_id = :movimiento_id AND empresa_id = :empresa_id"
+             SET estado = 'ANULADO',
+                 anulado_by = :anulado_by,
+                 anulado_at = NOW()
+             WHERE movimiento_id = :movimiento_id AND empresa_id = :empresa_id AND estado = 'ACTIVO'"
         );
-        $stmtApl->execute([':movimiento_id' => $id, ':empresa_id' => $empresaId]);
+        $stmtApl->execute([
+            ':anulado_by'    => $usuarioId,
+            ':movimiento_id' => $id,
+            ':empresa_id'    => $empresaId,
+        ]);
     }
 
     /**
@@ -385,6 +400,12 @@ class MovimientoRepository extends BaseRepository
         if ($terceroId > 0) {
             $where[] = 'v.tercero_id = :tercero_id';
             $params[':tercero_id'] = $terceroId;
+        }
+
+        $moneda = strtoupper(trim((string) ($filtros['moneda'] ?? '')));
+        if (in_array($moneda, ['PEN', 'USD'], true)) {
+            $where[] = 'v.moneda = :moneda';
+            $params[':moneda'] = $moneda;
         }
 
         $q = trim((string) ($filtros['q'] ?? ''));
@@ -516,10 +537,22 @@ class MovimientoRepository extends BaseRepository
             $where[] = '(c.total - c.monto_pagado) > 0';
         }
 
+        $condicionPago = strtoupper(trim((string) ($filtros['condicion_pago'] ?? '')));
+        if (in_array($condicionPago, ['CONTADO', 'CREDITO'], true)) {
+            $where[] = 'c.condicion_pago = :condicion_pago';
+            $params[':condicion_pago'] = $condicionPago;
+        }
+
         $terceroId = (int) ($filtros['tercero_id'] ?? 0);
         if ($terceroId > 0) {
             $where[] = 'c.tercero_id = :tercero_id';
             $params[':tercero_id'] = $terceroId;
+        }
+
+        $moneda = strtoupper(trim((string) ($filtros['moneda'] ?? '')));
+        if (in_array($moneda, ['PEN', 'USD'], true)) {
+            $where[] = 'c.moneda = :moneda';
+            $params[':moneda'] = $moneda;
         }
 
         $q = trim((string) ($filtros['q'] ?? ''));
@@ -582,6 +615,8 @@ class MovimientoRepository extends BaseRepository
             "SELECT
                 COALESCE(SUM(CASE WHEN moneda = 'PEN' THEN (total - monto_pagado) ELSE 0 END), 0) AS por_pagar_pen,
                 COALESCE(SUM(CASE WHEN moneda = 'USD' THEN (total - monto_pagado) ELSE 0 END), 0) AS por_pagar_usd,
+                COALESCE(SUM(CASE WHEN moneda = 'PEN' AND condicion_pago = 'CONTADO' THEN (total - monto_pagado) ELSE 0 END), 0) AS pago_contado_pen,
+                COALESCE(SUM(CASE WHEN moneda = 'PEN' AND condicion_pago = 'CREDITO' THEN (total - monto_pagado) ELSE 0 END), 0) AS cartera_credito_pen,
                 COALESCE(SUM(CASE WHEN moneda = 'PEN' AND fecha_vencimiento IS NOT NULL AND fecha_vencimiento < CURDATE() THEN (total - monto_pagado) ELSE 0 END), 0) AS vencido_pen
              FROM compras
              WHERE empresa_id = :empresa_id
@@ -599,9 +634,11 @@ class MovimientoRepository extends BaseRepository
             'rows' => $rows,
             'meta' => $meta,
             'kpis' => [
-                'por_pagar_pen' => (float) ($kpi['por_pagar_pen'] ?? 0),
-                'por_pagar_usd' => (float) ($kpi['por_pagar_usd'] ?? 0),
-                'vencido_pen'   => (float) ($kpi['vencido_pen'] ?? 0),
+                'por_pagar_pen'       => (float) ($kpi['por_pagar_pen'] ?? 0),
+                'por_pagar_usd'       => (float) ($kpi['por_pagar_usd'] ?? 0),
+                'pago_contado_pen'    => (float) ($kpi['pago_contado_pen'] ?? 0),
+                'cartera_credito_pen' => (float) ($kpi['cartera_credito_pen'] ?? 0),
+                'vencido_pen'         => (float) ($kpi['vencido_pen'] ?? 0),
             ],
         ];
     }
@@ -693,5 +730,454 @@ class MovimientoRepository extends BaseRepository
         ]);
 
         return (float) $stmt->fetchColumn();
+    }
+
+    /**
+     * Lista documentos abiertos (Ventas o Compras) de un tercero y moneda en estricto orden FIFO.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function listarDocumentosAbiertosFifo(
+        int $empresaId,
+        string $documentoTipo,
+        int $terceroId,
+        string $moneda,
+        bool $forUpdate = false
+    ): array {
+        $esVenta = strtoupper($documentoTipo) === 'VENTA';
+        $tabla = $esVenta ? 'ventas' : 'compras';
+        $colCodigo = $esVenta ? 'codigo_venta' : 'codigo_compra';
+        $lock = $forUpdate ? ' FOR UPDATE' : '';
+
+        $sql = "SELECT
+                    id,
+                    {$colCodigo} AS codigo_documento,
+                    serie_comprobante,
+                    numero_comprobante,
+                    tipo_comprobante,
+                    fecha_emision,
+                    fecha_vencimiento,
+                    condicion_pago,
+                    moneda,
+                    total,
+                    monto_pagado,
+                    (total - monto_pagado) AS saldo_pendiente,
+                    estado_pago,
+                    tercero_id
+                FROM {$tabla}
+                WHERE empresa_id = :empresa_id
+                  AND tercero_id = :tercero_id
+                  AND moneda = :moneda
+                  AND deleted_at IS NULL
+                  AND estado = 'CONFIRMADO'
+                  AND es_bonificacion = 0
+                  AND total > 0
+                  AND (total - monto_pagado) > 0
+                  AND estado_pago IN ('PENDIENTE', 'PARCIAL')
+                ORDER BY
+                    COALESCE(fecha_vencimiento, fecha_emision) ASC,
+                    fecha_emision ASC,
+                    id ASC{$lock}";
+
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute([
+            ':empresa_id' => $empresaId,
+            ':tercero_id' => $terceroId,
+            ':moneda'     => strtoupper(trim($moneda)),
+        ]);
+
+        return $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     */
+    public function crearAnticipo(array $data): int
+    {
+        $stmt = $this->pdo->prepare(
+            "INSERT INTO tesoreria_anticipos (
+                empresa_id, sucursal_id, tercero_id, tipo, moneda,
+                movimiento_origen_id, monto_original, monto_disponible, estado, created_by
+             ) VALUES (
+                :empresa_id, :sucursal_id, :tercero_id, :tipo, :moneda,
+                :movimiento_origen_id, :monto_original, :monto_disponible, 'DISPONIBLE', :created_by
+             )"
+        );
+        $stmt->execute([
+            ':empresa_id'           => $data['empresa_id'],
+            ':sucursal_id'          => $data['sucursal_id'],
+            ':tercero_id'           => $data['tercero_id'],
+            ':tipo'                 => $data['tipo'],
+            ':moneda'               => $data['moneda'],
+            ':movimiento_origen_id' => $data['movimiento_origen_id'],
+            ':monto_original'       => $data['monto_original'],
+            ':monto_disponible'     => $data['monto_disponible'],
+            ':created_by'           => $data['created_by'],
+        ]);
+
+        return (int) $this->pdo->lastInsertId();
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    public function buscarAnticipoPorMovimiento(int $empresaId, int $movimientoId, bool $forUpdate = false): ?array
+    {
+        $lock = $forUpdate ? ' FOR UPDATE' : '';
+        $stmt = $this->pdo->prepare(
+            "SELECT *
+             FROM tesoreria_anticipos
+             WHERE empresa_id = :empresa_id
+               AND movimiento_origen_id = :movimiento_id
+               AND deleted_at IS NULL{$lock}"
+        );
+        $stmt->execute([
+            ':empresa_id'    => $empresaId,
+            ':movimiento_id' => $movimientoId,
+        ]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        return $row ?: null;
+    }
+
+    public function anularAnticipoPorMovimiento(int $empresaId, int $movimientoId, int $usuarioId, string $motivo): void
+    {
+        $stmt = $this->pdo->prepare(
+            "UPDATE tesoreria_anticipos
+             SET estado = 'ANULADO',
+                 monto_disponible = 0.00,
+                 anulado_by = :anulado_by,
+                 anulado_at = NOW(),
+                 motivo_anulacion = :motivo,
+                 updated_by = :updated_by
+             WHERE empresa_id = :empresa_id
+               AND movimiento_origen_id = :movimiento_id
+               AND deleted_at IS NULL
+               AND estado <> 'ANULADO'"
+        );
+        $stmt->execute([
+            ':anulado_by'    => $usuarioId,
+            ':motivo'        => $motivo,
+            ':updated_by'    => $usuarioId,
+            ':empresa_id'    => $empresaId,
+            ':movimiento_id' => $movimientoId,
+        ]);
+    }
+
+    /**
+     * @return array{pen: float, usd: float}
+     */
+    public function sumarAnticiposDisponibles(int $empresaId, string $tipo, ?int $terceroId = null): array
+    {
+        $where = [
+            'empresa_id = :empresa_id',
+            'tipo = :tipo',
+            "estado = 'DISPONIBLE'",
+            'deleted_at IS NULL',
+            'monto_disponible > 0',
+        ];
+        $params = [
+            ':empresa_id' => $empresaId,
+            ':tipo'       => strtoupper($tipo) === 'CXC' ? 'CXC' : 'CXP',
+        ];
+        if ($terceroId !== null && $terceroId > 0) {
+            $where[] = 'tercero_id = :tercero_id';
+            $params[':tercero_id'] = $terceroId;
+        }
+
+        $stmt = $this->pdo->prepare(
+            "SELECT
+                COALESCE(SUM(CASE WHEN moneda = 'PEN' THEN monto_disponible ELSE 0 END), 0) AS pen,
+                COALESCE(SUM(CASE WHEN moneda = 'USD' THEN monto_disponible ELSE 0 END), 0) AS usd
+             FROM tesoreria_anticipos
+             WHERE " . implode(' AND ', $where)
+        );
+        $stmt->execute($params);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC) ?: [];
+
+        return [
+            'pen' => (float) ($row['pen'] ?? 0),
+            'usd' => (float) ($row['usd'] ?? 0),
+        ];
+    }
+
+    /**
+     * Lista el historial de vouchers (1 fila por movimiento) para CxC o CxP, con desglose 1-a-N sin duplicar montos.
+     *
+     * @param array<string, mixed> $filtros
+     * @return array{rows: array<int, array<string, mixed>>, meta: array<string, int>, resumen: array<string, float>}
+     */
+    public function listarHistorialVouchers(int $empresaId, string $documentoTipo, array $filtros, int $page, int $perPage): array
+    {
+        $esVenta = strtoupper($documentoTipo) === 'VENTA';
+        $pag = $this->normalizarPaginacion($page, $perPage);
+        $conceptos = $esVenta ? "'COBRO_VENTA', 'ANTICIPO_CLIENTE'" : "'PAGO_COMPRA', 'ANTICIPO_PROVEEDOR'";
+
+        $where = [
+            'm.empresa_id = :empresa_id',
+            'm.deleted_at IS NULL',
+            "(con.codigo IN ({$conceptos}) OR EXISTS (
+                SELECT 1 FROM tesoreria_movimiento_aplicaciones ax
+                WHERE ax.empresa_id = m.empresa_id AND ax.movimiento_id = m.id AND ax.documento_tipo = :doc_tipo
+            ))",
+        ];
+        $params = [
+            ':empresa_id' => $empresaId,
+            ':doc_tipo'   => $esVenta ? 'VENTA' : 'COMPRA',
+        ];
+
+        $q = trim((string) ($filtros['q'] ?? ''));
+        if ($q !== '') {
+            $where[] = "(m.codigo_movimiento LIKE :q
+                OR COALESCE(m.numero_operacion, '') LIKE :q
+                OR COALESCE(m.observaciones, '') LIKE :q
+                OR COALESCE(t.nombre_completo, '') LIKE :q
+                OR COALESCE(t.razon_social, '') LIKE :q
+                OR COALESCE(t.numero_documento, '') LIKE :q)";
+            $params[':q'] = '%' . $q . '%';
+        }
+
+        $terceroId = (int) ($filtros['tercero_id'] ?? 0);
+        if ($terceroId > 0) {
+            $where[] = 'm.tercero_id = :tercero_id';
+            $params[':tercero_id'] = $terceroId;
+        }
+
+        $moneda = strtoupper(trim((string) ($filtros['moneda'] ?? '')));
+        if (in_array($moneda, ['PEN', 'USD'], true)) {
+            $where[] = 'm.moneda = :moneda';
+            $params[':moneda'] = $moneda;
+        }
+
+        $estado = strtoupper(trim((string) ($filtros['estado'] ?? '')));
+        if (in_array($estado, ['CONFIRMADO', 'ANULADO'], true)) {
+            $where[] = 'm.estado = :estado';
+            $params[':estado'] = $estado;
+        }
+
+        $fechaDesde = trim((string) ($filtros['fecha_desde'] ?? ''));
+        if ($fechaDesde !== '') {
+            $where[] = 'DATE(m.fecha_movimiento) >= :fecha_desde';
+            $params[':fecha_desde'] = $fechaDesde;
+        }
+
+        $fechaHasta = trim((string) ($filtros['fecha_hasta'] ?? ''));
+        if ($fechaHasta !== '') {
+            $where[] = 'DATE(m.fecha_movimiento) <= :fecha_hasta';
+            $params[':fecha_hasta'] = $fechaHasta;
+        }
+
+        $whereSql = implode(' AND ', $where);
+        $joins = 'LEFT JOIN tesoreria_cuentas co ON co.id = m.cuenta_id
+                  LEFT JOIN tesoreria_conceptos con ON con.id = m.concepto_id
+                  LEFT JOIN terceros t ON t.id = m.tercero_id
+                  LEFT JOIN tesoreria_anticipos ant ON ant.movimiento_origen_id = m.id AND ant.deleted_at IS NULL
+                  LEFT JOIN usuarios uc ON uc.id = m.created_by';
+
+        $stmtCount = $this->pdo->prepare("SELECT COUNT(*) FROM tesoreria_movimientos m {$joins} WHERE {$whereSql}");
+        $stmtCount->execute($params);
+        $total = (int) $stmtCount->fetchColumn();
+        $meta = $this->construirMetaPaginacion($pag['page'], $pag['per_page'], $total);
+        $offset = ($meta['page'] - 1) * $meta['per_page'];
+
+        $sql = "SELECT
+                    m.id,
+                    m.codigo_movimiento,
+                    m.fecha_movimiento,
+                    m.tipo_movimiento,
+                    m.metodo_pago,
+                    m.moneda,
+                    m.monto,
+                    m.numero_operacion,
+                    m.voucher_path,
+                    m.observaciones,
+                    m.estado,
+                    m.motivo_anulacion,
+                    m.anulado_at,
+                    m.tercero_id,
+                    co.nombre AS cuenta_nombre,
+                    con.codigo AS concepto_codigo,
+                    con.nombre AS concepto_nombre,
+                    COALESCE(NULLIF(t.nombre_completo, ''), t.razon_social) AS tercero_nombre,
+                    COALESCE(t.numero_documento, t.codigo_interno) AS tercero_documento,
+                    uc.usuario AS creado_por_usuario,
+                    ant.id AS anticipo_id,
+                    COALESCE(ant.monto_original, 0) AS anticipo_original,
+                    COALESCE(ant.monto_disponible, 0) AS anticipo_disponible,
+                    ant.estado AS anticipo_estado
+                FROM tesoreria_movimientos m
+                {$joins}
+                WHERE {$whereSql}
+                ORDER BY m.fecha_movimiento DESC, m.id DESC
+                LIMIT :limit OFFSET :offset";
+
+        $stmt = $this->pdo->prepare($sql);
+        foreach ($params as $key => $val) {
+            $stmt->bindValue($key, $val);
+        }
+        $stmt->bindValue(':limit', $meta['per_page'], PDO::PARAM_INT);
+        $stmt->bindValue(':offset', $offset, PDO::PARAM_INT);
+        $stmt->execute();
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+
+        // Cargar todas las aplicaciones de la página en una sola consulta (sin N+1)
+        if (!empty($rows)) {
+            $ids = array_map(static fn (array $r): int => (int) $r['id'], $rows);
+            $placeholders = implode(',', array_fill(0, count($ids), '?'));
+            $stmtApl = $this->pdo->prepare(
+                "SELECT
+                    a.id,
+                    a.movimiento_id,
+                    a.documento_tipo,
+                    a.documento_id,
+                    a.monto_aplicado,
+                    COALESCE(a.fecha_aplicacion, a.created_at) AS fecha_aplicacion,
+                    a.estado,
+                    CASE
+                        WHEN a.documento_tipo = 'VENTA' THEN v.codigo_venta
+                        WHEN a.documento_tipo = 'COMPRA' THEN c.codigo_compra
+                        ELSE ''
+                    END AS documento_codigo,
+                    CASE
+                        WHEN a.documento_tipo = 'VENTA' THEN CONCAT_WS('-', v.serie_comprobante, v.numero_comprobante)
+                        WHEN a.documento_tipo = 'COMPRA' THEN CONCAT_WS('-', c.serie_comprobante, c.numero_comprobante)
+                        ELSE ''
+                    END AS comprobante
+                 FROM tesoreria_movimiento_aplicaciones a
+                 LEFT JOIN ventas v ON a.documento_tipo = 'VENTA' AND v.id = a.documento_id AND v.empresa_id = a.empresa_id
+                 LEFT JOIN compras c ON a.documento_tipo = 'COMPRA' AND c.id = a.documento_id AND c.empresa_id = a.empresa_id
+                 WHERE a.empresa_id = ?
+                   AND a.movimiento_id IN ({$placeholders})
+                 ORDER BY a.movimiento_id ASC, a.id ASC"
+            );
+            $stmtApl->execute(array_merge([$empresaId], $ids));
+            $aplPorMov = [];
+            foreach ($stmtApl->fetchAll(PDO::FETCH_ASSOC) ?: [] as $ap) {
+                $mid = (int) $ap['movimiento_id'];
+                $aplPorMov[$mid][] = $ap;
+            }
+
+            foreach ($rows as &$r) {
+                $mid = (int) $r['id'];
+                $lista = $aplPorMov[$mid] ?? [];
+                $r['aplicaciones'] = $lista;
+                $r['total_aplicado'] = array_reduce(
+                    $lista,
+                    static fn (float $acc, array $a): float => $acc + ((string) $a['estado'] === 'ACTIVO' ? (float) $a['monto_aplicado'] : 0.0),
+                    0.0
+                );
+            }
+            unset($r);
+        }
+
+        $stmtSum = $this->pdo->prepare(
+            "SELECT
+                COALESCE(SUM(CASE WHEN m.estado = 'CONFIRMADO' AND m.moneda = 'PEN' THEN m.monto ELSE 0 END), 0) AS total_pen,
+                COALESCE(SUM(CASE WHEN m.estado = 'CONFIRMADO' AND m.moneda = 'USD' THEN m.monto ELSE 0 END), 0) AS total_usd
+             FROM tesoreria_movimientos m
+             {$joins}
+             WHERE {$whereSql}"
+        );
+        $stmtSum->execute($params);
+        $res = $stmtSum->fetch(PDO::FETCH_ASSOC) ?: [];
+
+        return [
+            'rows'    => $rows,
+            'meta'    => $meta,
+            'resumen' => [
+                'total_pen' => (float) ($res['total_pen'] ?? 0),
+                'total_usd' => (float) ($res['total_usd'] ?? 0),
+            ],
+        ];
+    }
+
+    /**
+     * Lista los vouchers (sin duplicar) que han amortizado un documento específico (VENTA o COMPRA),
+     * incluyendo el desglose completo de todos los comprobantes que ese mismo voucher amortizó.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function listarVouchersPorDocumento(int $empresaId, string $documentoTipo, int $documentoId): array
+    {
+        $tipo = strtoupper($documentoTipo) === 'VENTA' ? 'VENTA' : 'COMPRA';
+        $sql = "SELECT
+                    m.id,
+                    m.codigo_movimiento,
+                    m.fecha_movimiento,
+                    m.metodo_pago,
+                    m.moneda,
+                    m.monto,
+                    m.numero_operacion,
+                    m.voucher_path,
+                    m.observaciones,
+                    m.estado,
+                    m.motivo_anulacion,
+                    m.anulado_at,
+                    co.nombre AS cuenta_nombre,
+                    a.monto_aplicado AS monto_aplicado_doc,
+                    COALESCE(a.fecha_aplicacion, a.created_at) AS fecha_aplicacion,
+                    a.estado AS estado_aplicacion,
+                    COALESCE(ant.monto_original, 0) AS anticipo_original,
+                    COALESCE(ant.monto_disponible, 0) AS anticipo_disponible,
+                    ant.estado AS anticipo_estado
+                FROM tesoreria_movimiento_aplicaciones a
+                INNER JOIN tesoreria_movimientos m ON m.id = a.movimiento_id AND m.empresa_id = a.empresa_id
+                LEFT JOIN tesoreria_cuentas co ON co.id = m.cuenta_id
+                LEFT JOIN tesoreria_anticipos ant ON ant.movimiento_origen_id = m.id AND ant.deleted_at IS NULL
+                WHERE a.empresa_id = :empresa_id
+                  AND a.documento_tipo = :documento_tipo
+                  AND a.documento_id = :documento_id
+                  AND m.deleted_at IS NULL
+                ORDER BY m.fecha_movimiento DESC, m.id DESC";
+
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute([
+            ':empresa_id'     => $empresaId,
+            ':documento_tipo' => $tipo,
+            ':documento_id'   => $documentoId,
+        ]);
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+
+        if (!empty($rows)) {
+            $movIds = array_values(array_unique(array_map(static fn (array $r): int => (int) $r['id'], $rows)));
+            $placeholders = implode(',', array_fill(0, count($movIds), '?'));
+            $stmtDes = $this->pdo->prepare(
+                "SELECT
+                    a.movimiento_id,
+                    a.documento_tipo,
+                    a.documento_id,
+                    a.monto_aplicado,
+                    COALESCE(a.fecha_aplicacion, a.created_at) AS fecha_aplicacion,
+                    a.estado,
+                    CASE
+                        WHEN a.documento_tipo = 'VENTA' THEN v.codigo_venta
+                        WHEN a.documento_tipo = 'COMPRA' THEN c.codigo_compra
+                        ELSE ''
+                    END AS documento_codigo,
+                    CASE
+                        WHEN a.documento_tipo = 'VENTA' THEN CONCAT_WS('-', v.serie_comprobante, v.numero_comprobante)
+                        WHEN a.documento_tipo = 'COMPRA' THEN CONCAT_WS('-', c.serie_comprobante, c.numero_comprobante)
+                        ELSE ''
+                    END AS comprobante
+                 FROM tesoreria_movimiento_aplicaciones a
+                 LEFT JOIN ventas v ON a.documento_tipo = 'VENTA' AND v.id = a.documento_id AND v.empresa_id = a.empresa_id
+                 LEFT JOIN compras c ON a.documento_tipo = 'COMPRA' AND c.id = a.documento_id AND c.empresa_id = a.empresa_id
+                 WHERE a.empresa_id = ?
+                   AND a.movimiento_id IN ({$placeholders})
+                 ORDER BY a.movimiento_id ASC, a.id ASC"
+            );
+            $stmtDes->execute(array_merge([$empresaId], $movIds));
+            $desPorMov = [];
+            foreach ($stmtDes->fetchAll(PDO::FETCH_ASSOC) ?: [] as $d) {
+                $desPorMov[(int) $d['movimiento_id']][] = $d;
+            }
+
+            foreach ($rows as &$r) {
+                $r['desglose'] = $desPorMov[(int) $r['id']] ?? [];
+            }
+            unset($r);
+        }
+
+        return $rows;
     }
 }

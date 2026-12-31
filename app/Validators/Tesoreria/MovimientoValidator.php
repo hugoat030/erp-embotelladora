@@ -209,6 +209,89 @@ class MovimientoValidator
         ];
     }
 
+    /**
+     * Valida el registro de un voucher único por tercero y moneda con aplicación FIFO automática.
+     *
+     * @param array<string, mixed> $input
+     * @param array<string, mixed> $voucherFile
+     * @return array{ok: bool, errors: array<string, string>, data: array<string, mixed>}
+     */
+    public function validarVoucherFifo(array $input, array $voucherFile = []): array
+    {
+        $errors = [];
+
+        $terceroId = (int) ($input['tercero_id'] ?? 0);
+        if ($terceroId <= 0) {
+            $errors['tercero_id'] = 'Debes seleccionar el tercero.';
+        }
+
+        $cuentaId = (int) ($input['cuenta_id'] ?? 0);
+        if ($cuentaId <= 0) {
+            $errors['cuenta_id'] = 'Debes seleccionar la caja o cuenta bancaria.';
+        }
+
+        $moneda = TextNormalizer::upper($input['moneda'] ?? '');
+        if (!in_array($moneda, ['PEN', 'USD'], true)) {
+            $errors['moneda'] = 'Debes seleccionar una moneda válida (PEN o USD).';
+        }
+
+        $monto = round((float) ($input['monto'] ?? 0), 2);
+        if ($monto <= 0) {
+            $errors['monto'] = 'El monto del voucher debe ser mayor a 0.00.';
+        }
+
+        $metodo = TextNormalizer::upper($input['metodo_pago'] ?? 'EFECTIVO');
+        if (!in_array($metodo, self::METODOS, true)) {
+            $errors['metodo_pago'] = 'Método de pago inválido.';
+        } elseif ($metodo !== 'EFECTIVO') {
+            $errUpload = (int) ($voucherFile['error'] ?? UPLOAD_ERR_NO_FILE);
+            if ($errUpload === UPLOAD_ERR_NO_FILE) {
+                $errors['voucher'] = 'Debes adjuntar el voucher o comprobante de pago para este método.';
+            }
+        }
+
+        $fecha = trim((string) ($input['fecha_movimiento'] ?? ''));
+        if ($fecha === '') {
+            $fecha = date('Y-m-d H:i:s');
+        } elseif (preg_match('/^\d{4}-\d{2}-\d{2}$/', $fecha)) {
+            $fecha .= ' ' . date('H:i:s');
+        } elseif (preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/', $fecha)) {
+            $fecha = str_replace('T', ' ', $fecha) . ':00';
+        } elseif (!preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2})?$/', $fecha)) {
+            $errors['fecha_movimiento'] = 'Formato de fecha y hora inválido.';
+        } elseif (strlen($fecha) === 16) {
+            $fecha .= ':00';
+        }
+
+        $numOp = TextNormalizer::upper($input['numero_operacion'] ?? '');
+        if (mb_strlen($numOp) > 60) {
+            $errors['numero_operacion'] = 'El número de operación no puede exceder 60 caracteres.';
+        }
+
+        $obs = trim((string) ($input['observaciones'] ?? ''));
+
+        $idempotencyKey = trim((string) ($input['idempotency_key'] ?? ''));
+        if ($idempotencyKey !== '' && (mb_strlen($idempotencyKey) > 64 || !preg_match('/^[A-Za-z0-9\-_]+$/', $idempotencyKey))) {
+            $errors['idempotency_key'] = 'Clave de idempotencia inválida.';
+        }
+
+        return [
+            'ok'     => empty($errors),
+            'errors' => $errors,
+            'data'   => [
+                'tercero_id'       => $terceroId,
+                'cuenta_id'        => $cuentaId,
+                'moneda'           => $moneda,
+                'monto'            => $monto,
+                'metodo_pago'      => $metodo,
+                'fecha_movimiento' => $fecha,
+                'numero_operacion' => $numOp !== '' ? $numOp : null,
+                'observaciones'    => $obs !== '' ? $obs : null,
+                'idempotency_key'  => $idempotencyKey !== '' ? $idempotencyKey : null,
+            ],
+        ];
+    }
+
     public function validarAnulacion(array $input): array
     {
         $errors = [];
