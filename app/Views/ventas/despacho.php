@@ -77,6 +77,52 @@ foreach ($detalles as $d) {
 }
 $esMultiAlmacen = count($gruposAlmacen) > 1;
 
+$agruparPorPresentacion = static function (array $items) : array {
+    $grupos = [];
+    foreach ($items as $d) {
+        $nom = trim((string) ($d['item_nombre'] ?? ''));
+        if (preg_match('/(\d+(?:[.,]\d+)?\s*(?:ML|L|LT|LTS|G|GR|KG|OZ|CC)(?:\s*[X×]\s*\d+)?)/iu', $nom, $m)) {
+            $pres = mb_strtoupper(trim((string) preg_replace('/\s+/', ' ', $m[1])), 'UTF-8');
+            $pres = str_replace(['×', ' X ', 'X'], ['X', ' X ', ' X '], $pres);
+            $pres = trim((string) preg_replace('/\s+/', ' ', $pres));
+            $pres = (string) preg_replace('/(\d)\s+(ML|L|LT|LTS|G|GR|KG|OZ|CC)\b/iu', '$1$2', $pres);
+            $orden = 500000;
+            if (preg_match('/^(\d+(?:[.,]\d+)?)(ML|L|LT|LTS|G|GR|KG|OZ|CC)/i', $pres, $um)) {
+                $val = (float) str_replace(',', '.', $um[1]);
+                $u = strtoupper($um[2]);
+                $orden = in_array($u, ['L', 'LT', 'LTS', 'KG'], true) ? $val * 1000 : $val;
+            }
+        } else {
+            $pres = 'OTROS / VARIOS';
+            $orden = 999999;
+        }
+        if (!isset($grupos[$pres])) {
+            $grupos[$pres] = [
+                'label'    => $pres,
+                'orden'    => $orden,
+                'subtotal' => 0.0,
+                'items'    => [],
+            ];
+        }
+        $grupos[$pres]['items'][] = $d;
+        $grupos[$pres]['subtotal'] += (float) ($d['cantidad'] ?? 0) + (float) ($d['cantidad_bonificada'] ?? 0);
+    }
+
+    foreach ($grupos as &$g) {
+        usort($g['items'], static fn (array $a, array $b): int => strcasecmp((string) ($a['item_nombre'] ?? ''), (string) ($b['item_nombre'] ?? '')));
+    }
+    unset($g);
+
+    uasort($grupos, static function (array $a, array $b): int {
+        if ($a['orden'] !== $b['orden']) {
+            return $a['orden'] <=> $b['orden'];
+        }
+        return strcasecmp($a['label'], $b['label']);
+    });
+
+    return $grupos;
+};
+
 $etiquetaCopia = static function (int $num): string {
     return match ($num) {
         1 => 'COPIA 1 — CHOFER',
@@ -430,8 +476,8 @@ $etiquetaCopia = static function (int $num): string {
                     </tr>
                 </thead>
                 <tbody>
+                    <?php $colSpan = $es80mm ? 2 : 3; $rowNum = 0; ?>
                     <?php if ($esMultiAlmacen): ?>
-                        <?php $colSpan = $es80mm ? 2 : 3; $rowNum = 0; ?>
                         <?php foreach ($gruposAlmacen as $grupo): ?>
                             <tr class="pdf-group-row">
                                 <td colspan="<?= $colSpan ?>">
@@ -443,7 +489,47 @@ $etiquetaCopia = static function (int $num): string {
                                     </table>
                                 </td>
                             </tr>
-                            <?php foreach ($grupo['items'] as $d): ?>
+                            <?php foreach ($agruparPorPresentacion($grupo['items']) as $grupoPres): ?>
+                                <tr style="background: #f1f5f9; border-top: 1px solid #cbd5e1; border-bottom: 1px solid #cbd5e1;">
+                                    <td colspan="<?= $colSpan ?>" style="padding: 3px 6px; font-size: <?= $es80mm ? '7.5pt' : '8pt' ?>; font-weight: bold;">
+                                        <table>
+                                            <tr>
+                                                <td style="border: none; padding: 0; font-weight: bold;"><?= $esc((string) $grupoPres['label']) ?></td>
+                                                <td style="border: none; padding: 0; text-align: right; font-weight: bold;" class="pdf-mono">Subtotal: <?= $esc($fmtCant((float) $grupoPres['subtotal'])) ?></td>
+                                            </tr>
+                                        </table>
+                                    </td>
+                                </tr>
+                                <?php foreach ($grupoPres['items'] as $d): ?>
+                                    <?php
+                                    $rowNum++;
+                                    $cant = (float) $d['cantidad'];
+                                    $bonif = (float) ($d['cantidad_bonificada'] ?? 0);
+                                    $fisica = $cant + $bonif;
+                                    ?>
+                                    <tr>
+                                        <?php if (!$es80mm): ?>
+                                            <td class="pdf-center pdf-mono"><?= $rowNum ?></td>
+                                        <?php endif; ?>
+                                        <td><strong><?= $esc((string) $d['item_nombre']) ?></strong></td>
+                                        <td class="pdf-num pdf-mono"><strong><?= $esc($fmtCant($fisica)) ?></strong></td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            <?php endforeach; ?>
+                        <?php endforeach; ?>
+                    <?php else: ?>
+                        <?php foreach ($agruparPorPresentacion($detalles) as $grupoPres): ?>
+                            <tr style="background: #f1f5f9; border-top: 1px solid #cbd5e1; border-bottom: 1px solid #cbd5e1;">
+                                <td colspan="<?= $colSpan ?>" style="padding: 3px 6px; font-size: <?= $es80mm ? '7.5pt' : '8pt' ?>; font-weight: bold;">
+                                    <table>
+                                        <tr>
+                                            <td style="border: none; padding: 0; font-weight: bold;"><?= $esc((string) $grupoPres['label']) ?></td>
+                                            <td style="border: none; padding: 0; text-align: right; font-weight: bold;" class="pdf-mono">Subtotal: <?= $esc($fmtCant((float) $grupoPres['subtotal'])) ?></td>
+                                        </tr>
+                                    </table>
+                                </td>
+                            </tr>
+                            <?php foreach ($grupoPres['items'] as $d): ?>
                                 <?php
                                 $rowNum++;
                                 $cant = (float) $d['cantidad'];
@@ -454,29 +540,10 @@ $etiquetaCopia = static function (int $num): string {
                                     <?php if (!$es80mm): ?>
                                         <td class="pdf-center pdf-mono"><?= $rowNum ?></td>
                                     <?php endif; ?>
-                                    <td>
-                                        <strong><?= $esc((string) $d['item_nombre']) ?></strong>
-                                    </td>
+                                    <td><strong><?= $esc((string) $d['item_nombre']) ?></strong></td>
                                     <td class="pdf-num pdf-mono"><strong><?= $esc($fmtCant($fisica)) ?></strong></td>
                                 </tr>
                             <?php endforeach; ?>
-                        <?php endforeach; ?>
-                    <?php else: ?>
-                        <?php foreach ($detalles as $idx => $d): ?>
-                            <?php
-                            $cant = (float) $d['cantidad'];
-                            $bonif = (float) ($d['cantidad_bonificada'] ?? 0);
-                            $fisica = $cant + $bonif;
-                            ?>
-                            <tr>
-                                <?php if (!$es80mm): ?>
-                                    <td class="pdf-center pdf-mono"><?= $idx + 1 ?></td>
-                                <?php endif; ?>
-                                <td>
-                                    <strong><?= $esc((string) $d['item_nombre']) ?></strong>
-                                </td>
-                                <td class="pdf-num pdf-mono"><strong><?= $esc($fmtCant($fisica)) ?></strong></td>
-                            </tr>
                         <?php endforeach; ?>
                     <?php endif; ?>
                 </tbody>
