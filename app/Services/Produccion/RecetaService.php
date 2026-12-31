@@ -67,6 +67,9 @@ class RecetaService
             'rendimiento_cantidad'      => (float) $r['rendimiento_cantidad'],
             'rendimiento_unidad_abrev'  => (string) $r['rendimiento_unidad_abrev'],
             'rendimiento_cantidad_base' => (float) $r['rendimiento_cantidad_base'],
+            'tiempo_estimado_minutos'   => $r['tiempo_estimado_minutos'] !== null ? (int) $r['tiempo_estimado_minutos'] : null,
+            'tiempo_estimado_base'      => (string) ($r['tiempo_estimado_base'] ?? 'LOTE'),
+            'item_controla_lote'        => (bool) ($r['item_controla_lote'] ?? false),
             'item_unidad_base_abrev'    => (string) $r['item_unidad_base_abrev'],
             'insumos_count'             => (int) ($r['insumos_count'] ?? 0),
             'envases_count'             => (int) ($r['envases_count'] ?? 0),
@@ -138,6 +141,7 @@ class RecetaService
                 'cantidad_base'        => (float) $l['cantidad_base'],
                 'porcentaje_merma'     => (float) $l['porcentaje_merma'],
                 'es_envase_retornable' => (bool) $l['es_envase_retornable'],
+                'controla_lote'        => (bool) ($l['item_controla_lote'] ?? false),
                 'costo_referencial'    => (float) $l['item_costo_referencial'],
                 'notas'                => (string) ($l['notas'] ?? ''),
                 'unidades'             => $unidades,
@@ -156,6 +160,7 @@ class RecetaService
                     'item_sku'                   => (string) $receta['item_sku'],
                     'item_nombre'                => (string) $receta['item_nombre'],
                     'item_tipo'                  => (string) $receta['item_tipo'],
+                    'item_controla_lote'         => (bool) ($receta['item_controla_lote'] ?? false),
                     'item_unidades'              => $unidadesPt,
                     'version'                    => (int) $receta['version'],
                     'es_vigente'                 => (bool) $receta['es_vigente'],
@@ -164,6 +169,8 @@ class RecetaService
                     'rendimiento_item_unidad_id' => $receta['rendimiento_item_unidad_id'] !== null ? (int) $receta['rendimiento_item_unidad_id'] : null,
                     'rendimiento_unidad_abrev'   => (string) $receta['rendimiento_unidad_abrev'],
                     'rendimiento_cantidad_base'  => (float) $receta['rendimiento_cantidad_base'],
+                    'tiempo_estimado_minutos'    => $receta['tiempo_estimado_minutos'] !== null ? (int) $receta['tiempo_estimado_minutos'] : null,
+                    'tiempo_estimado_base'       => (string) ($receta['tiempo_estimado_base'] ?? 'LOTE'),
                     'item_unidad_base_abrev'     => (string) $receta['item_unidad_base_abrev'],
                     'receta_origen_id'           => $receta['receta_origen_id'] !== null ? (int) $receta['receta_origen_id'] : null,
                     'receta_origen_codigo'       => (string) ($receta['receta_origen_codigo'] ?? ''),
@@ -199,6 +206,9 @@ class RecetaService
             'rendimiento_cantidad'      => (float) $r['rendimiento_cantidad'],
             'rendimiento_unidad_abrev'  => (string) $r['rendimiento_unidad_abrev'],
             'rendimiento_cantidad_base' => (float) $r['rendimiento_cantidad_base'],
+            'tiempo_estimado_minutos'   => $r['tiempo_estimado_minutos'] !== null ? (int) $r['tiempo_estimado_minutos'] : null,
+            'tiempo_estimado_base'      => (string) ($r['tiempo_estimado_base'] ?? 'LOTE'),
+            'item_controla_lote'        => (bool) ($r['item_controla_lote'] ?? false),
             'item_unidad_base_abrev'    => (string) $r['item_unidad_base_abrev'],
             'insumos_count'             => (int) ($r['insumos_count'] ?? 0),
         ], $filas);
@@ -210,7 +220,7 @@ class RecetaService
      */
     public function crear(int $empresaId, array $data, int $actorId): array
     {
-        if ($this->repository->existeCodigo($empresaId, (string) $data['codigo'])) {
+        if ((string) $data['codigo'] !== '' && $this->repository->existeCodigo($empresaId, (string) $data['codigo'])) {
             return [
                 'ok'      => false,
                 'message' => 'Ya existe una receta con este código.',
@@ -228,6 +238,21 @@ class RecetaService
         $this->pdo->beginTransaction();
         try {
             $version = $this->repository->obtenerSiguienteVersion($empresaId, (int) $preparado['item_id']);
+            if ($preparado['codigo'] === '') {
+                $baseSku = preg_replace('/[^A-Z0-9._-]+/', '', strtoupper((string) $preparado['item_sku'])) ?: ('IT' . $preparado['item_id']);
+                $sufijo = $version > 1 ? '-V' . $version : '';
+                $codigoAuto = substr('REC-' . $baseSku, 0, max(1, 40 - strlen($sufijo))) . $sufijo;
+                $intento = 1;
+                while ($this->repository->existeCodigo($empresaId, $codigoAuto) && $intento < 50) {
+                    $suf = '-V' . ($version + $intento);
+                    $codigoAuto = substr('REC-' . $baseSku, 0, max(1, 40 - strlen($suf))) . $suf;
+                    $intento++;
+                }
+                $preparado['codigo'] = $codigoAuto;
+            }
+            if ($preparado['nombre'] === '') {
+                $preparado['nombre'] = mb_strtoupper(trim((string) $preparado['item_nombre']), 'UTF-8');
+            }
             if ($preparado['es_vigente'] && $preparado['estado'] === 'ACTIVO') {
                 $this->repository->desmarcarVigentePorItem($empresaId, (int) $preparado['item_id']);
             }
@@ -243,6 +268,8 @@ class RecetaService
                 'rendimiento_unidad_id'      => $preparado['rendimiento_unidad_id'],
                 'rendimiento_item_unidad_id' => $preparado['rendimiento_item_unidad_id'],
                 'rendimiento_cantidad_base'  => number_format((float) $preparado['rendimiento_cantidad_base'], 4, '.', ''),
+                'tiempo_estimado_minutos'    => $preparado['tiempo_estimado_minutos'],
+                'tiempo_estimado_base'       => $preparado['tiempo_estimado_base'],
                 'descripcion'                => $preparado['descripcion'],
                 'estado'                     => $preparado['estado'],
                 'created_by'                 => $actorId,
@@ -296,7 +323,8 @@ class RecetaService
 
         $refs = $this->repository->contarReferencias($id, $empresaId);
         $codigoActual = (string) $actual['codigo'];
-        if ($refs['total'] > 0 && (string) $data['codigo'] !== $codigoActual) {
+        $codigoSolicitado = (string) $data['codigo'] !== '' ? (string) $data['codigo'] : $codigoActual;
+        if ($refs['total'] > 0 && $codigoSolicitado !== $codigoActual) {
             return [
                 'ok'      => false,
                 'message' => 'El código está bloqueado porque esta receta ya tiene versiones derivadas u órdenes vinculadas.',
@@ -304,14 +332,18 @@ class RecetaService
                 'data'    => [],
             ];
         }
-        if ($this->repository->existeCodigo($empresaId, (string) $data['codigo'], $id)) {
+        if ($this->repository->existeCodigo($empresaId, $codigoSolicitado, $id)) {
             return ['ok' => false, 'message' => 'Este código de receta ya está en uso.', 'errors' => ['codigo' => 'Código duplicado.'], 'data' => []];
         }
+        $data['codigo'] = $codigoSolicitado;
 
         try {
             $preparado = $this->prepararYValidarReceta($empresaId, $data);
         } catch (DomainException $e) {
             return ['ok' => false, 'message' => $e->getMessage(), 'errors' => ['lineas' => $e->getMessage()], 'data' => []];
+        }
+        if ($preparado['nombre'] === '') {
+            $preparado['nombre'] = mb_strtoupper(trim((string) $preparado['item_nombre']), 'UTF-8');
         }
 
         $this->pdo->beginTransaction();
@@ -329,6 +361,8 @@ class RecetaService
                 'rendimiento_unidad_id'      => $preparado['rendimiento_unidad_id'],
                 'rendimiento_item_unidad_id' => $preparado['rendimiento_item_unidad_id'],
                 'rendimiento_cantidad_base'  => number_format((float) $preparado['rendimiento_cantidad_base'], 4, '.', ''),
+                'tiempo_estimado_minutos'    => $preparado['tiempo_estimado_minutos'],
+                'tiempo_estimado_base'       => $preparado['tiempo_estimado_base'],
                 'descripcion'                => $preparado['descripcion'],
                 'updated_by'                 => $actorId,
             ]);
@@ -421,6 +455,8 @@ class RecetaService
                 'rendimiento_unidad_id'      => (int) $origen['rendimiento_unidad_id'],
                 'rendimiento_item_unidad_id' => $origen['rendimiento_item_unidad_id'] !== null ? (int) $origen['rendimiento_item_unidad_id'] : null,
                 'rendimiento_cantidad_base'  => (string) $origen['rendimiento_cantidad_base'],
+                'tiempo_estimado_minutos'    => $origen['tiempo_estimado_minutos'] !== null ? (int) $origen['tiempo_estimado_minutos'] : null,
+                'tiempo_estimado_base'       => (string) ($origen['tiempo_estimado_base'] ?? 'LOTE'),
                 'receta_origen_id'           => $origenId,
                 'descripcion'                => $origen['descripcion'],
                 'estado'                     => empty($lineasOrigen) ? 'INACTIVO' : 'ACTIVO',
@@ -814,10 +850,14 @@ class RecetaService
             'codigo'                     => (string) $data['codigo'],
             'nombre'                     => (string) $data['nombre'],
             'item_id'                    => (int) $itemPt['id'],
+            'item_sku'                   => (string) $itemPt['sku'],
+            'item_nombre'                => (string) $itemPt['nombre'],
             'rendimiento_cantidad'       => $rendCant,
             'rendimiento_unidad_id'      => $convRend['unidad_id'],
             'rendimiento_item_unidad_id' => $convRend['origen'] === 'ITEM' ? $data['rendimiento_item_unidad_id'] : null,
             'rendimiento_cantidad_base'  => $rendBase,
+            'tiempo_estimado_minutos'    => $data['tiempo_estimado_minutos'] ?? null,
+            'tiempo_estimado_base'       => (string) ($data['tiempo_estimado_base'] ?? 'LOTE'),
             'es_vigente'                 => $esVigente,
             'estado'                     => $estado,
             'descripcion'                => $data['descripcion'],

@@ -48,15 +48,11 @@ if (rootEl) {
     const tcWrap = document.getElementById('cmpTcWrap');
     const inputTc = document.getElementById('cmp_tc');
     const selectModoIgv = document.getElementById('cmp_modo_igv');
-    const chkEsBonif = document.getElementById('cmp_es_bonificacion');
-    const motivoBonifWrap = document.getElementById('cmpMotivoBonifWrap');
-    const inputMotivoBonif = document.getElementById('cmp_motivo_bonificacion');
     const colPrecioLabel = document.getElementById('cmpColPrecioLabel');
     const thLote = document.getElementById('cmpThLote');
     const lineasBody = document.getElementById('cmpLineasBody');
     const btnAgregarLinea = document.getElementById('btnAgregarLineaCompra');
     const errorBox = document.getElementById('cmpLineasErrorBox');
-    const totalLineasEl = document.getElementById('cmpTotalLineas');
     const subtotalWrap = document.getElementById('cmpSubtotalWrap');
     const igvWrapSummary = document.getElementById('cmpIgvWrapSummary');
     const subtotalNetoEl = document.getElementById('cmpSubtotalNeto');
@@ -69,7 +65,6 @@ if (rootEl) {
     const modalDet = modalDetEl ? new window.bootstrap.Modal(modalDetEl) : null;
     const detTitulo = document.getElementById('cmpDetTitulo');
     const detBody = document.getElementById('cmpDetBody');
-    const btnDetImprimir = document.getElementById('btnCompraDetImprimir');
 
     // Modal Imprimir
     const modalPrintEl = document.getElementById('modalCompraPrint');
@@ -291,20 +286,6 @@ if (rootEl) {
         }
     }
 
-    function actualizarBonificacionUi() {
-        const activo = Boolean(chkEsBonif?.checked);
-        motivoBonifWrap?.classList.toggle('d-none', !activo);
-        if (!activo && inputMotivoBonif) {
-            inputMotivoBonif.value = '';
-            inputMotivoBonif.classList.remove('is-invalid');
-        }
-    }
-
-    chkEsBonif?.addEventListener('change', () => {
-        isDirty = true;
-        actualizarBonificacionUi();
-    });
-
     function itemDuplicadoEnOtraLinea(trActual, itemId, optMeta = null) {
         if (!itemId || Number(itemId) <= 0) return false;
         const loteActual = (trActual.querySelector('[data-cmp-field="lote_codigo"]')?.value || '').trim().toUpperCase();
@@ -517,9 +498,6 @@ if (rootEl) {
             if (subEl) subEl.textContent = formatMoneyMoneda(totalLinea, moneda);
         });
 
-        if (totalLineasEl) {
-            totalLineasEl.textContent = `${rows.length} ${rows.length === 1 ? 'línea' : 'líneas'}`;
-        }
         if (subtotalNetoEl) subtotalNetoEl.textContent = formatMoneyMoneda(subtotalDoc, moneda);
         if (igvMontoEl) igvMontoEl.textContent = formatMoneyMoneda(igvDoc, moneda);
         if (totalDocEl) totalDocEl.textContent = formatMoneyMoneda(totalDoc, moneda);
@@ -1279,7 +1257,6 @@ if (rootEl) {
             form.reset();
             clearErrors();
             document.getElementById('cmp_id').value = String(c.id);
-            document.getElementById('cmp_almacen_destino_id').value = c.almacen_destino_id ? String(c.almacen_destino_id) : '';
             document.getElementById('cmp_fecha_emision').value = c.fecha_emision;
             if (selectMoneda) selectMoneda.value = c.moneda || 'PEN';
             if (inputTc) inputTc.value = Number(c.tipo_cambio_snapshot || 1).toFixed(4);
@@ -1287,9 +1264,6 @@ if (rootEl) {
             document.getElementById('cmp_nro_guia_referencia').value = c.nro_guia_referencia || '';
             if (selectModoIgv) selectModoIgv.value = c.modo_igv;
             document.getElementById('cmp_observaciones').value = c.observaciones || '';
-            if (chkEsBonif) chkEsBonif.checked = Boolean(c.es_bonificacion);
-            if (inputMotivoBonif) inputMotivoBonif.value = c.motivo_bonificacion || '';
-            actualizarBonificacionUi();
 
             if (tsModalProveedor) {
                 tsModalProveedor.clear(true);
@@ -1325,8 +1299,6 @@ if (rootEl) {
         if (selectMoneda) selectMoneda.value = 'PEN';
         if (inputTc) inputTc.value = '1.0000';
         actualizarMonedaUi();
-        if (chkEsBonif) chkEsBonif.checked = false;
-        actualizarBonificacionUi();
         if (tsModalProveedor) tsModalProveedor.clear(true);
         limpiarLineasModal();
         agregarLineaCompra();
@@ -1349,15 +1321,12 @@ if (rootEl) {
         const payload = {
             id,
             tercero_id: Number(selectProveedor.value || 0),
-            almacen_destino_id: Number(document.getElementById('cmp_almacen_destino_id').value || 0),
             fecha_emision: document.getElementById('cmp_fecha_emision').value,
             moneda: selectMoneda?.value || 'PEN',
             tipo_cambio_snapshot: Number(inputTc?.value || 1),
             nro_guia_referencia: document.getElementById('cmp_nro_guia_referencia').value.trim().toUpperCase(),
             modo_igv: selectModoIgv.value,
             observaciones: document.getElementById('cmp_observaciones').value.trim(),
-            es_bonificacion: Boolean(chkEsBonif?.checked),
-            motivo_bonificacion: chkEsBonif?.checked ? (inputMotivoBonif?.value || '').trim() : '',
             origen: origenInput?.value || 'MANUAL',
             lineas: leerLineasCompra(),
         };
@@ -1384,10 +1353,6 @@ if (rootEl) {
         }
     });
 
-    btnDetImprimir?.addEventListener('click', () => {
-        if (detalleActual) abrirModalImpresion(detalleActual.id, detalleActual.codigo_compra);
-    });
-
     tbody.addEventListener('click', async (event) => {
         const btn = event.target.closest('button[data-action]');
         if (!btn) return;
@@ -1404,10 +1369,6 @@ if (rootEl) {
             detalleActual = row;
             detTitulo.textContent = `Compra ${row.codigo_compra}`;
             detBody.innerHTML = '<div class="text-center py-4 small text-secondary">Cargando detalle...</div>';
-            if (btnDetImprimir) {
-                btnDetImprimir.classList.remove('d-none');
-                btnDetImprimir.classList.add('d-inline-flex');
-            }
             modalDet?.show();
 
             try {
@@ -1453,13 +1414,13 @@ if (rootEl) {
                         <table class="table table-sm table-bordered align-middle mb-0 small">
                             <thead class="table-light">
                                 <tr>
-                                    <th>Ítem</th>
+                                    <th style="min-width: 180px;">Ítem</th>
                                     <th>Almacén</th>
                                     <th>Unidad</th>
-                                    <th class="text-end">Cantidad</th>
-                                    <th class="text-end">Cant. Base</th>
-                                    <th class="text-end">Costo Base (Neto)</th>
-                                    <th class="text-end">Total Línea</th>
+                                    <th class="text-end text-nowrap">Cantidad</th>
+                                    <th class="text-end text-nowrap">Cant. Base</th>
+                                    <th class="text-end text-nowrap">Costo Base (Neto)</th>
+                                    <th class="text-end text-nowrap">Total Línea</th>
                                     <th>Lote / Venc.</th>
                                 </tr>
                             </thead>
@@ -1470,14 +1431,14 @@ if (rootEl) {
                                         : (Number(d.factor_conversion) !== 1 ? `${d.unidad_nombre} (×${d.factor_conversion})` : d.unidad_nombre);
                                     return `
                                         <tr>
-                                            <td><span class="erp-mono fw-semibold text-primary">${escapeHtml(d.sku)}</span> — ${escapeHtml(d.item_nombre)}</td>
+                                            <td style="min-width: 180px;"><div class="fw-semibold">${escapeHtml(d.item_nombre)}</div></td>
                                             <td class="small">${d.almacen_codigo ? escapeHtml(`${d.almacen_codigo} — ${d.almacen_nombre}`) : '—'}</td>
                                             <td>${escapeHtml(presTxt)}</td>
-                                            <td class="text-end erp-mono">${formatQty(d.cantidad)}</td>
-                                            <td class="text-end erp-mono fw-semibold">${formatQty(d.cantidad_base)} ${escapeHtml(d.unidad_base_abrev)}</td>
-                                            <td class="text-end erp-mono">${formatUnitCostPen(d.costo_unitario_base)}</td>
-                                            <td class="text-end erp-mono fw-semibold">${formatMoneyMoneda(d.total_linea, mon)}</td>
-                                            <td class="erp-mono text-secondary">${d.lote_codigo ? `${escapeHtml(d.lote_codigo)}${d.fecha_vencimiento ? ` · ${escapeHtml(formatDateUi(d.fecha_vencimiento))}` : ''}` : '—'}</td>
+                                            <td class="text-end erp-mono text-nowrap">${formatQty(d.cantidad)}</td>
+                                            <td class="text-end erp-mono fw-semibold text-nowrap">${formatQty(d.cantidad_base)} ${escapeHtml(d.unidad_base_abrev)}</td>
+                                            <td class="text-end erp-mono text-nowrap">${formatUnitCostPen(d.costo_unitario_base)}</td>
+                                            <td class="text-end erp-mono fw-semibold text-nowrap">${formatMoneyMoneda(d.total_linea, mon)}</td>
+                                            <td class="erp-mono text-secondary text-nowrap">${d.lote_codigo ? `${escapeHtml(d.lote_codigo)}${d.fecha_vencimiento ? ` · ${escapeHtml(formatDateUi(d.fecha_vencimiento))}` : ''}` : '—'}</td>
                                         </tr>
                                     `;
                                 }).join('')}

@@ -74,6 +74,8 @@ class RecetaRepository extends BaseRepository
                     r.rendimiento_unidad_id,
                     r.rendimiento_item_unidad_id,
                     r.rendimiento_cantidad_base,
+                    r.tiempo_estimado_minutos,
+                    r.tiempo_estimado_base,
                     r.receta_origen_id,
                     r.descripcion,
                     r.estado,
@@ -232,8 +234,11 @@ class RecetaRepository extends BaseRepository
                     r.es_vigente,
                     r.rendimiento_cantidad,
                     r.rendimiento_cantidad_base,
+                    r.tiempo_estimado_minutos,
+                    r.tiempo_estimado_base,
                     i.sku AS item_sku,
                     i.nombre AS item_nombre,
+                    i.controla_lote AS item_controla_lote,
                     u_rend.abreviatura AS rendimiento_unidad_abrev,
                     u_base.abreviatura AS item_unidad_base_abrev,
                     (SELECT COUNT(*) FROM receta_items ri WHERE ri.receta_id = r.id) AS insumos_count
@@ -325,12 +330,14 @@ class RecetaRepository extends BaseRepository
         $sql = 'INSERT INTO recetas (
                     empresa_id, item_id, codigo, nombre, version, es_vigente,
                     rendimiento_cantidad, rendimiento_unidad_id, rendimiento_item_unidad_id,
-                    rendimiento_cantidad_base, receta_origen_id, descripcion, estado,
+                    rendimiento_cantidad_base, tiempo_estimado_minutos, tiempo_estimado_base,
+                    receta_origen_id, descripcion, estado,
                     created_by, updated_by
                 ) VALUES (
                     :empresa_id, :item_id, :codigo, :nombre, :version, :es_vigente,
                     :rendimiento_cantidad, :rendimiento_unidad_id, :rendimiento_item_unidad_id,
-                    :rendimiento_cantidad_base, :receta_origen_id, :descripcion, :estado,
+                    :rendimiento_cantidad_base, :tiempo_estimado_minutos, :tiempo_estimado_base,
+                    :receta_origen_id, :descripcion, :estado,
                     :created_by, :updated_by
                 )';
 
@@ -346,6 +353,8 @@ class RecetaRepository extends BaseRepository
             'rendimiento_unidad_id'      => $data['rendimiento_unidad_id'],
             'rendimiento_item_unidad_id' => $data['rendimiento_item_unidad_id'],
             'rendimiento_cantidad_base'  => $data['rendimiento_cantidad_base'],
+            'tiempo_estimado_minutos'    => $data['tiempo_estimado_minutos'] ?? null,
+            'tiempo_estimado_base'       => $data['tiempo_estimado_base'] ?? 'LOTE',
             'receta_origen_id'           => $data['receta_origen_id'] ?? null,
             'descripcion'                => $data['descripcion'],
             'estado'                     => $data['estado'] ?? 'ACTIVO',
@@ -370,6 +379,8 @@ class RecetaRepository extends BaseRepository
                     rendimiento_unidad_id = :rendimiento_unidad_id,
                     rendimiento_item_unidad_id = :rendimiento_item_unidad_id,
                     rendimiento_cantidad_base = :rendimiento_cantidad_base,
+                    tiempo_estimado_minutos = :tiempo_estimado_minutos,
+                    tiempo_estimado_base = :tiempo_estimado_base,
                     descripcion = :descripcion,
                     updated_by = :updated_by
                 WHERE id = :id
@@ -386,6 +397,8 @@ class RecetaRepository extends BaseRepository
             'rendimiento_unidad_id'      => $data['rendimiento_unidad_id'],
             'rendimiento_item_unidad_id' => $data['rendimiento_item_unidad_id'],
             'rendimiento_cantidad_base'  => $data['rendimiento_cantidad_base'],
+            'tiempo_estimado_minutos'    => $data['tiempo_estimado_minutos'] ?? null,
+            'tiempo_estimado_base'       => $data['tiempo_estimado_base'] ?? 'LOTE',
             'descripcion'                => $data['descripcion'],
             'updated_by'                 => $data['updated_by'],
             'id'                         => $id,

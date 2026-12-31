@@ -19,98 +19,10 @@ $icons = isset($icons) && is_array($icons) ? $icons : require dirname(__DIR__, 4
 
             <div class="modal-body">
                 <input type="hidden" id="recetaId" value="">
-
-                <!-- Panel colapsable de Asistencia IA (Human-in-the-Loop, solo borrador) -->
-                <div
-                    class="border rounded-2 bg-body-tertiary mb-3"
-                    id="recIaPanelWrap"
-                    data-ia-enabled="<?= !empty($iaEnabled) ? '1' : '0' ?>"
-                    data-ia-max-mb="<?= (int) ($iaMaxImageMb ?? 4) ?>"
-                >
-                    <button
-                        type="button"
-                        class="btn btn-sm w-100 d-flex align-items-center justify-content-between px-3 py-2 text-start fw-semibold"
-                        data-bs-toggle="collapse"
-                        data-bs-target="#recIaCollapse"
-                        aria-expanded="false"
-                        aria-controls="recIaCollapse"
-                    >
-                        <span class="d-inline-flex align-items-center gap-2 text-primary">
-                            <i class="<?= htmlspecialchars($icons['ia'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
-                            <span>Prellenar receta con IA (texto, voz o foto de ficha)</span>
-                        </span>
-                        <span class="small text-secondary"><?= !empty($iaEnabled) ? 'Opcional' : 'Deshabilitado' ?></span>
-                    </button>
-
-                    <div class="collapse border-top px-3 py-2" id="recIaCollapse">
-                        <div class="row g-2 align-items-start">
-                            <div class="col-12 col-lg-7">
-                                <textarea
-                                    class="form-control form-control-sm"
-                                    id="recIaTexto"
-                                    rows="2"
-                                    maxlength="4000"
-                                    placeholder="Ej: Receta Agua 625ml, rinde 1 und: 1 botella PET 17.7g, 1 tapa azul (2% merma), 1 etiqueta..."
-                                ></textarea>
-                                <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
-                                    <button type="button" class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1" id="btnDictarRecIa">
-                                        <i class="<?= htmlspecialchars($icons['microfono'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
-                                        <span>Dictar</span>
-                                    </button>
-                                    <button type="button" class="btn btn-sm btn-outline-secondary" id="btnLimpiarRecIa">Limpiar</button>
-                                    <button type="button" class="btn btn-sm btn-primary d-inline-flex align-items-center gap-1 ms-auto" id="btnExtraerRecIa" <?= empty($iaEnabled) ? 'disabled' : '' ?>>
-                                        <i class="<?= htmlspecialchars($icons['ia'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
-                                        <span>Extraer borrador</span>
-                                    </button>
-                                </div>
-                            </div>
-                            <div class="col-12 col-lg-5">
-                                <label class="form-label small text-secondary mb-1" for="recIaArchivo">Foto o PDF de ficha técnica (máx. <?= (int) ($iaMaxImageMb ?? 4) ?> MB)</label>
-                                <input class="form-control form-control-sm" type="file" id="recIaArchivo" accept="image/jpeg,image/png,image/webp,application/pdf">
-                                <div class="small text-secondary mt-1 d-none" id="recIaArchivoInfo"></div>
-                            </div>
-                        </div>
-                        <div class="small mt-2 d-none" id="recIaStatusBox"></div>
-                        <div class="alert alert-warning py-2 px-3 small mt-2 mb-0 d-none" id="recIaAvisoBox"></div>
-                    </div>
-                </div>
+                <input type="hidden" id="recetaCodigo" name="codigo" value="">
+                <input type="hidden" id="recetaNombre" name="nombre" value="">
 
                 <div class="row g-3 align-items-end mb-3">
-                    <div class="col-12 col-sm-4 col-lg-3">
-                        <label for="recetaCodigo" class="form-label small fw-semibold mb-1">Código <span class="text-danger">*</span></label>
-                        <input
-                            type="text"
-                            class="form-control text-uppercase erp-mono"
-                            id="recetaCodigo"
-                            name="codigo"
-                            maxlength="40"
-                            placeholder="REC-AGUA-20L"
-                            required
-                        >
-                        <div class="invalid-feedback" data-error-for="codigo"></div>
-                    </div>
-
-                    <div class="col-12 col-sm-8 col-lg-5">
-                        <label for="recetaNombre" class="form-label small fw-semibold mb-1">Nombre de la receta <span class="text-danger">*</span></label>
-                        <input
-                            type="text"
-                            class="form-control text-uppercase"
-                            id="recetaNombre"
-                            name="nombre"
-                            maxlength="150"
-                            placeholder="ENVASADO BIDÓN 20L ESTÁNDAR"
-                            required
-                        >
-                        <div class="invalid-feedback" data-error-for="nombre"></div>
-                    </div>
-
-                    <div class="col-12 col-lg-4">
-                        <div class="form-check form-switch mb-2">
-                            <input class="form-check-input" type="checkbox" id="recetaEsVigente" name="es_vigente" checked>
-                            <label class="form-check-label small fw-semibold" for="recetaEsVigente">Marcar como versión vigente</label>
-                        </div>
-                    </div>
-
                     <div class="col-12 col-lg-6">
                         <label for="recetaItemId" class="form-label small fw-semibold mb-1">Producto terminado / semielaborado <span class="text-danger">*</span></label>
                         <select class="form-select" id="recetaItemId" name="item_id" required>
@@ -140,6 +52,36 @@ $icons = isset($icons) && is_array($icons) ? $icons : require dirname(__DIR__, 4
                             <option value="">Selecciona...</option>
                         </select>
                         <div class="invalid-feedback" data-error-for="rendimiento_unidad_id"></div>
+                    </div>
+
+                    <div class="col-6 col-lg-3">
+                        <label for="recetaTiempoMin" class="form-label small fw-semibold mb-1">Tiempo estimado (min)</label>
+                        <input
+                            type="number"
+                            class="form-control erp-mono text-end"
+                            id="recetaTiempoMin"
+                            name="tiempo_estimado_minutos"
+                            step="1"
+                            min="1"
+                            max="10080"
+                            placeholder="Ej. 30"
+                        >
+                        <div class="invalid-feedback" data-error-for="tiempo_estimado_minutos"></div>
+                    </div>
+
+                    <div class="col-6 col-lg-3">
+                        <label for="recetaTiempoBase" class="form-label small fw-semibold mb-1">Calculado por</label>
+                        <select class="form-select" id="recetaTiempoBase" name="tiempo_estimado_base">
+                            <option value="LOTE" selected>Por lote</option>
+                            <option value="UNIDAD_BASE">Por unidad base</option>
+                        </select>
+                    </div>
+
+                    <div class="col-12 col-lg-6">
+                        <div class="form-check form-switch mb-2">
+                            <input class="form-check-input" type="checkbox" id="recetaEsVigente" name="es_vigente" checked>
+                            <label class="form-check-label small fw-semibold" for="recetaEsVigente">Marcar como versión vigente</label>
+                        </div>
                     </div>
 
                     <div class="col-12">

@@ -241,32 +241,17 @@ $comprasIaMaxImageMb = isset($comprasIaMaxImageMb) ? max(1, (int) $comprasIaMaxI
                     <div class="alert alert-warning py-2 px-3 small mb-3 d-none" id="cmpIaAvisoBox" role="alert"></div>
                 <?php endif; ?>
 
-                <div class="row g-3 mb-3">
-                    <div class="col-12 col-md-5">
-                        <label for="cmp_tercero_id" class="form-label small fw-semibold">
+                <div class="row g-3 align-items-start mb-3">
+                    <div class="col-12 col-md-9">
+                        <label for="cmp_tercero_id" class="form-label small fw-semibold mb-1">
                             Proveedor <span class="text-danger">*</span>
                         </label>
                         <select class="form-select" id="cmp_tercero_id" name="tercero_id" required></select>
                         <div class="invalid-feedback" data-error-for="tercero_id"></div>
                     </div>
 
-                    <div class="col-12 col-md-4">
-                        <label for="cmp_almacen_destino_id" class="form-label small fw-semibold">
-                            Almacén destino (ingreso a Kardex)
-                        </label>
-                        <select class="form-select" id="cmp_almacen_destino_id" name="almacen_destino_id">
-                            <option value="">Selecciona almacén (oblig. si hay stock)...</option>
-                            <?php foreach ($almacenesPermitidos as $alm): ?>
-                                <option value="<?= (int) $alm['id'] ?>">
-                                    <?= htmlspecialchars((string) $alm['codigo'] . ' — ' . (string) $alm['nombre'], ENT_QUOTES, 'UTF-8') ?>
-                                </option>
-                            <?php endforeach; ?>
-                        </select>
-                        <div class="invalid-feedback" data-error-for="almacen_destino_id"></div>
-                    </div>
-
-                    <div class="col-12 col-md-3">
-                        <label for="cmp_fecha_emision" class="form-label small fw-semibold">
+                    <div class="col-6 col-md-3">
+                        <label for="cmp_fecha_emision" class="form-label small fw-semibold mb-1">
                             Fecha de emisión <span class="text-danger">*</span>
                         </label>
                         <input type="date" class="form-control erp-mono" id="cmp_fecha_emision" name="fecha_emision" required>
@@ -311,21 +296,6 @@ $comprasIaMaxImageMb = isset($comprasIaMaxImageMb) ? max(1, (int) $comprasIaMaxI
                         <input type="text" class="form-control" id="cmp_observaciones" name="observaciones" maxlength="1000" placeholder="Notas opcionales">
                         <div class="invalid-feedback" data-error-for="observaciones"></div>
                     </div>
-
-                    <div class="col-12">
-                        <div class="d-flex flex-wrap align-items-center gap-3">
-                            <div class="form-check form-switch mb-0">
-                                <input class="form-check-input" type="checkbox" role="switch" id="cmp_es_bonificacion" name="es_bonificacion" value="1">
-                                <label class="form-check-label small fw-semibold" for="cmp_es_bonificacion">
-                                    Es bonificación / donación (sin deuda en CxP)
-                                </label>
-                            </div>
-                            <div class="flex-grow-1 d-none" id="cmpMotivoBonifWrap" style="min-width: 240px;">
-                                <input type="text" class="form-control form-control-sm" id="cmp_motivo_bonificacion" name="motivo_bonificacion" maxlength="255" placeholder="Motivo obligatorio (ej. Muestra o donación del proveedor)">
-                                <div class="invalid-feedback" data-error-for="motivo_bonificacion"></div>
-                            </div>
-                        </div>
-                    </div>
                 </div>
 
                 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
@@ -359,7 +329,6 @@ $comprasIaMaxImageMb = isset($comprasIaMaxImageMb) ? max(1, (int) $comprasIaMaxI
                             <div class="small text-secondary" id="cmpLineasErrorBox"></div>
                         </div>
                         <div class="d-flex flex-wrap align-items-center gap-3">
-                            <span class="badge bg-light text-secondary border erp-mono" id="cmpTotalLineas">1 línea</span>
                             <span class="small text-secondary" id="cmpSubtotalWrap">Subtotal neto: <strong class="erp-mono text-dark" id="cmpSubtotalNeto">S/ 0.00</strong></span>
                             <span class="small text-secondary" id="cmpIgvWrapSummary">IGV: <strong class="erp-mono text-dark" id="cmpIgvMonto">S/ 0.00</strong></span>
                             <span class="small text-secondary">Total: <span class="h6 fw-bold erp-mono mb-0 text-primary" id="cmpTotalDoc">S/ 0.00</span></span>

@@ -8,7 +8,6 @@ import { renderIcon } from '../core/icons.js';
 import { createRemoteSelect } from '../core/select.js';
 import { createServerTable, escapeHtml } from '../core/table.js';
 import { confirmarAccion, mostrarToast } from '../core/ui.js';
-import { createProduccionIAController } from './produccion_ia.js';
 
 const appEl = document.getElementById('erpRecetasApp');
 if (appEl) {
@@ -46,6 +45,8 @@ function initRecetasApp(root) {
     const recetaItemSelectEl = document.getElementById('recetaItemId');
     const recetaRendCantEl = document.getElementById('recetaRendimientoCantidad');
     const recetaRendUnidadEl = document.getElementById('recetaRendimientoUnidad');
+    const recetaTiempoMinEl = document.getElementById('recetaTiempoMin');
+    const recetaTiempoBaseEl = document.getElementById('recetaTiempoBase');
     const recetaDescripcionEl = document.getElementById('recetaDescripcion');
     const recetaLineasBody = document.getElementById('recetaLineasBody');
     const recetaLineasResumen = document.getElementById('recetaLineasResumen');
@@ -69,33 +70,6 @@ function initRecetasApp(root) {
     let simRecetaSelect = null;
 
     const unsaved = formReceta ? trackUnsavedChanges(formReceta) : null;
-
-    const iaRecetaController = createProduccionIAController({
-        baseUrl,
-        endpoint: '/produccion/recetas/ia/extraer',
-        prefix: 'recIa',
-        onApplySuggestion: async (data) => {
-            if (data.codigo && !recetaCodigoEl.readOnly) recetaCodigoEl.value = data.codigo;
-            if (data.nombre) recetaNombreEl.value = data.nombre;
-            if (data.rendimiento_cantidad) recetaRendCantEl.value = String(data.rendimiento_cantidad);
-            if (data.descripcion) recetaDescripcionEl.value = data.descripcion;
-
-            if (data.item_id && ptSelect) {
-                ptSelect.addOption({
-                    value: String(data.item_id),
-                    label: data.item_nombre,
-                    unidades: data.item_unidades || [],
-                });
-                ptSelect.setValue(String(data.item_id), true);
-                poblarUnidadesRendimiento(data.item_unidades || []);
-            }
-
-            if (Array.isArray(data.lineas) && data.lineas.length > 0) {
-                limpiarLineas();
-                data.lineas.forEach((ln) => agregarLineaReceta(ln, false));
-            }
-        },
-    });
 
     function destroyTomSelect(el) {
         if (el && el.tomselect) {
@@ -416,8 +390,10 @@ function initRecetasApp(root) {
         recetaLineasError.textContent = '';
         formReceta.reset();
         recetaIdEl.value = '';
-        iaRecetaController.setVisible(true);
-        iaRecetaController.reset();
+        recetaCodigoEl.value = '';
+        recetaNombreEl.value = '';
+        if (recetaTiempoMinEl) recetaTiempoMinEl.value = '';
+        if (recetaTiempoBaseEl) recetaTiempoBaseEl.value = 'LOTE';
         recetaCodigoEl.readOnly = false;
         recetaEsVigenteEl.checked = true;
         modalRecetaTitulo.textContent = 'Nueva receta BOM';
@@ -442,13 +418,13 @@ function initRecetasApp(root) {
         const lineas = res.data.lineas || [];
 
         recetaIdEl.value = String(r.id);
-        iaRecetaController.setVisible(false);
-        iaRecetaController.reset();
         recetaCodigoEl.value = r.codigo;
         recetaCodigoEl.readOnly = Number(r.referencias_total || 0) > 0;
         recetaNombreEl.value = r.nombre;
         recetaEsVigenteEl.checked = Boolean(r.es_vigente);
         recetaRendCantEl.value = String(r.rendimiento_cantidad);
+        if (recetaTiempoMinEl) recetaTiempoMinEl.value = r.tiempo_estimado_minutos ?? '';
+        if (recetaTiempoBaseEl) recetaTiempoBaseEl.value = r.tiempo_estimado_base || 'LOTE';
         recetaDescripcionEl.value = r.descripcion || '';
         modalRecetaTitulo.textContent = `Editar receta ${r.codigo} (v${r.version})`;
 
@@ -513,6 +489,8 @@ function initRecetasApp(root) {
             rendimiento_cantidad: recetaRendCantEl.value,
             rendimiento_unidad_id: Number(uRendOpt?.dataset?.unidadId || 0),
             rendimiento_item_unidad_id: uRendOpt?.dataset?.itemUnidadId ? Number(uRendOpt.dataset.itemUnidadId) : null,
+            tiempo_estimado_minutos: recetaTiempoMinEl?.value ?? '',
+            tiempo_estimado_base: recetaTiempoBaseEl?.value ?? 'LOTE',
             es_vigente: recetaEsVigenteEl.checked,
             descripcion: recetaDescripcionEl.value,
             lineas: leerLineasFormulario(),

@@ -22,15 +22,15 @@ class RecetaValidator
         }
 
         $codigo = TextNormalizer::upper($input['codigo'] ?? '');
-        if ($codigo === '' || mb_strlen($codigo) > 40) {
-            $errors['codigo'] = 'El código es obligatorio (máx. 40 caracteres).';
-        } elseif (!preg_match('/^[A-Z0-9._-]+$/', $codigo)) {
+        if ($codigo !== '' && mb_strlen($codigo) > 40) {
+            $errors['codigo'] = 'El código no puede superar 40 caracteres.';
+        } elseif ($codigo !== '' && !preg_match('/^[A-Z0-9._-]+$/', $codigo)) {
             $errors['codigo'] = 'El código solo permite letras, números, punto, guión y guión bajo.';
         }
 
         $nombre = TextNormalizer::upper($input['nombre'] ?? '');
-        if ($nombre === '' || mb_strlen($nombre) > 150) {
-            $errors['nombre'] = 'El nombre de la receta es obligatorio (máx. 150 caracteres).';
+        if ($nombre !== '' && mb_strlen($nombre) > 150) {
+            $errors['nombre'] = 'El nombre de la receta no puede superar 150 caracteres.';
         }
 
         $itemId = (int) ($input['item_id'] ?? 0);
@@ -51,6 +51,18 @@ class RecetaValidator
         $rendimientoItemUnidadId = isset($input['rendimiento_item_unidad_id']) && (int) $input['rendimiento_item_unidad_id'] > 0
             ? (int) $input['rendimiento_item_unidad_id']
             : null;
+
+        $tiempoRaw = $input['tiempo_estimado_minutos'] ?? null;
+        $tiempoEstimadoMin = null;
+        if ($tiempoRaw !== null && trim((string) $tiempoRaw) !== '') {
+            if (!is_numeric($tiempoRaw) || (int) $tiempoRaw <= 0 || (int) $tiempoRaw > 10080) {
+                $errors['tiempo_estimado_minutos'] = 'El tiempo estimado debe estar entre 1 y 10080 minutos.';
+            } else {
+                $tiempoEstimadoMin = (int) $tiempoRaw;
+            }
+        }
+        $tiempoBaseRaw = strtoupper(trim((string) ($input['tiempo_estimado_base'] ?? 'LOTE')));
+        $tiempoEstimadoBase = in_array($tiempoBaseRaw, ['LOTE', 'UNIDAD_BASE'], true) ? $tiempoBaseRaw : 'LOTE';
 
         $esVigente = !empty($input['es_vigente']);
         $descripcion = trim((string) ($input['descripcion'] ?? ''));
@@ -140,6 +152,8 @@ class RecetaValidator
                 'rendimiento_cantidad'       => $rendimientoCantidad ?? 0.0,
                 'rendimiento_unidad_id'      => $rendimientoUnidadId,
                 'rendimiento_item_unidad_id' => $rendimientoItemUnidadId,
+                'tiempo_estimado_minutos'    => $tiempoEstimadoMin,
+                'tiempo_estimado_base'       => $tiempoEstimadoBase,
                 'es_vigente'                 => $esVigente,
                 'estado'                     => $estado,
                 'descripcion'                => $descripcion !== '' ? $descripcion : null,

@@ -111,16 +111,9 @@ $almacenes = isset($almacenes) && is_array($almacenes) ? $almacenes : [];
                     </div>
 
                     <?php $almDefOp = (int) ($almacenDefaultId ?? 0); ?>
-                    <div class="col-12 col-sm-6 col-lg-3">
-                        <label for="opAlmacenOrigenId" class="form-label small fw-semibold mb-1">Almacén origen (por defecto) <span class="text-danger">*</span></label>
-                        <select class="form-select" id="opAlmacenOrigenId" name="almacen_origen_id" required>
-                            <?php foreach ($almacenes as $alm): ?>
-                                <option value="<?= (int) $alm['id'] ?>" <?= (int) $alm['id'] === $almDefOp ? 'selected' : '' ?>><?= htmlspecialchars((string) $alm['nombre'], ENT_QUOTES, 'UTF-8') ?></option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
+                    <input type="hidden" id="opAlmacenOrigenId" name="almacen_origen_id" value="<?= $almDefOp ?>">
 
-                    <div class="col-12 col-sm-6 col-lg-3">
+                    <div class="col-12 col-sm-6 col-lg-4">
                         <label for="opAlmacenDestinoId" class="form-label small fw-semibold mb-1">Almacén destino (PT) <span class="text-danger">*</span></label>
                         <select class="form-select" id="opAlmacenDestinoId" name="almacen_destino_id" required>
                             <?php foreach ($almacenes as $alm): ?>
@@ -129,12 +122,12 @@ $almacenes = isset($almacenes) && is_array($almacenes) ? $almacenes : [];
                         </select>
                     </div>
 
-                    <div class="col-6 col-lg-3">
+                    <div class="col-6 col-lg-4 d-none" id="opLotePtWrap">
                         <label for="opLotePt" class="form-label small fw-semibold mb-1">Lote PT</label>
                         <input type="text" class="form-control text-uppercase erp-mono" id="opLotePt" name="lote_codigo_pt" maxlength="60" placeholder="L-20261229-01">
                     </div>
 
-                    <div class="col-6 col-lg-3">
+                    <div class="col-6 col-lg-4 d-none" id="opFechaVencPtWrap">
                         <label for="opFechaVencPt" class="form-label small fw-semibold mb-1">Vencimiento PT</label>
                         <input type="date" class="form-control" id="opFechaVencPt" name="fecha_vencimiento_pt">
                     </div>
@@ -159,7 +152,7 @@ $almacenes = isset($almacenes) && is_array($almacenes) ? $almacenes : [];
                                     <th style="min-width: 150px;">Almacén</th>
                                     <th style="min-width: 90px;">Unidad</th>
                                     <th class="text-end" style="width: 115px;">Cant. real</th>
-                                    <th style="min-width: 135px;">Lote insumo</th>
+                                    <th class="d-none" id="opThLoteInsumo" style="min-width: 135px;">Lote insumo</th>
                                     <th class="text-center" style="width: 85px;">Merma ref.</th>
                                 </tr>
                             </thead>

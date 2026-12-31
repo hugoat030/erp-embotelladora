@@ -35,11 +35,11 @@ $almacenes = isset($almacenes) && is_array($almacenes) ? $almacenes : [];
                             <?php endforeach; ?>
                         </select>
                     </div>
-                    <div class="col-6 col-lg-3">
+                    <div class="col-6 col-lg-3 d-none" id="confOpLotePtWrap">
                         <label for="confOpLotePt" class="form-label small fw-semibold mb-1">Lote PT</label>
                         <input type="text" class="form-control text-uppercase erp-mono" id="confOpLotePt" maxlength="60" placeholder="L-20261229-01">
                     </div>
-                    <div class="col-6 col-lg-3">
+                    <div class="col-6 col-lg-3 d-none" id="confOpFechaVencPtWrap">
                         <label for="confOpFechaVencPt" class="form-label small fw-semibold mb-1">Vencimiento PT</label>
                         <input type="date" class="form-control" id="confOpFechaVencPt">
                     </div>
@@ -52,8 +52,8 @@ $almacenes = isset($almacenes) && is_array($almacenes) ? $almacenes : [];
                                 <th>Material / Envase</th>
                                 <th style="min-width: 150px;">Almacén</th>
                                 <th class="text-end" style="width: 120px;">Cant. real</th>
-                                <th style="min-width: 140px;">Lote</th>
-                                <th style="width: 145px;">Vencimiento</th>
+                                <th class="d-none" id="confOpThLote" style="min-width: 140px;">Lote</th>
+                                <th class="d-none" id="confOpThVenc" style="width: 145px;">Vencimiento</th>
                             </tr>
                         </thead>
                         <tbody id="confOpLineasBody"></tbody>

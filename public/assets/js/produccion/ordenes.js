@@ -50,6 +50,9 @@ function initOrdenesApp(root) {
     const opAlmDestEl = document.getElementById('opAlmacenDestinoId');
     const opLotePtEl = document.getElementById('opLotePt');
     const opFVencPtEl = document.getElementById('opFechaVencPt');
+    const opLotePtWrap = document.getElementById('opLotePtWrap');
+    const opFechaVencPtWrap = document.getElementById('opFechaVencPtWrap');
+    const opThLoteInsumo = document.getElementById('opThLoteInsumo');
     const opObsEl = document.getElementById('opObservaciones');
     const opLineasBody = document.getElementById('opLineasBody');
     const opLineasResumen = document.getElementById('opLineasResumen');
@@ -64,6 +67,10 @@ function initOrdenesApp(root) {
     const confAlmDestEl = document.getElementById('confOpAlmDest');
     const confLotePtEl = document.getElementById('confOpLotePt');
     const confFVencPtEl = document.getElementById('confOpFechaVencPt');
+    const confLotePtWrap = document.getElementById('confOpLotePtWrap');
+    const confFVencPtWrap = document.getElementById('confOpFechaVencPtWrap');
+    const confThLote = document.getElementById('confOpThLote');
+    const confThVenc = document.getElementById('confOpThVenc');
     const confLineasBody = document.getElementById('confOpLineasBody');
     const btnEjecutarConf = document.getElementById('btnEjecutarConfirmarOp');
 
@@ -74,7 +81,33 @@ function initOrdenesApp(root) {
     let detalleOrdenActualId = 0;
 
     let recetaSelect = null;
+    let recetaMetaActual = null;
     let lineasBorradorCache = [];
+
+    function aplicarVisibilidadLotePt(controlaLote) {
+        const show = Boolean(controlaLote);
+        opLotePtWrap?.classList.toggle('d-none', !show);
+        opFechaVencPtWrap?.classList.toggle('d-none', !show);
+        if (!show) {
+            if (opLotePtEl) opLotePtEl.value = '';
+            if (opFVencPtEl) opFVencPtEl.value = '';
+        }
+    }
+
+    function recalcularHoraFinEstimada() {
+        const tMin = Number(recetaMetaActual?.tiempo_estimado_minutos || 0);
+        if (tMin <= 0 || !opHoraIniEl?.value) return;
+        const m = /^(\d{2}):(\d{2})/.exec(opHoraIniEl.value);
+        if (!m) return;
+        const lotes = Math.max(0.01, Number(opCantLotesEl.value || 1));
+        const rendBase = Math.max(0.0001, Number(recetaMetaActual?.rendimiento_cantidad_base || 1));
+        const base = recetaMetaActual?.tiempo_estimado_base === 'UNIDAD_BASE' ? 'UNIDAD_BASE' : 'LOTE';
+        const durMin = Math.max(1, Math.round(base === 'UNIDAD_BASE' ? tMin * rendBase * lotes : tMin * lotes));
+        const totalMin = (Number(m[1]) * 60 + Number(m[2]) + durMin) % (24 * 60);
+        const hh = String(Math.floor(totalMin / 60)).padStart(2, '0');
+        const mm = String(totalMin % 60).padStart(2, '0');
+        if (opHoraFinEl) opHoraFinEl.value = `${hh}:${mm}`;
+    }
 
     const iaController = createProduccionIAController({
         baseUrl,
@@ -236,6 +269,10 @@ function initOrdenesApp(root) {
             notificar(res?.message || 'No se pudo cargar la receta.', 'error');
             return;
         }
+        const rMeta = res.data.receta || {};
+        recetaMetaActual = rMeta;
+        aplicarVisibilidadLotePt(Boolean(rMeta.item_controla_lote));
+        recalcularHoraFinEstimada();
         const lotes = Math.max(0.01, Number(opCantLotesEl.value || 1));
         const almDefault = Number(opAlmOrigEl.value || almacenDefaultId || 0);
         lineasBorradorCache = (res.data.lineas || []).map((l) => ({
@@ -248,6 +285,7 @@ function initOrdenesApp(root) {
             item_unidad_id: l.item_unidad_id,
             unidad_abrev: l.unidad_abrev,
             es_envase_retornable: Boolean(l.es_envase_retornable),
+            controla_lote: Boolean(l.controla_lote),
             porcentaje_merma_ref: Number(l.porcentaje_merma || 0),
             cantidad_por_lote: Number(l.cantidad_requerida || 0),
             cantidad_teorica_base: Number(l.cantidad_base || 0) * lotes,
@@ -260,6 +298,8 @@ function initOrdenesApp(root) {
 
     function renderLineasOrden() {
         opLineasResumen.textContent = `${lineasBorradorCache.length} líneas`;
+        const mostrarColLote = lineasBorradorCache.some((l) => !l.es_envase_retornable && Boolean(l.controla_lote));
+        opThLoteInsumo?.classList.toggle('d-none', !mostrarColLote);
         opLineasBody.innerHTML = lineasBorradorCache.map((l, idx) => `
             <tr data-idx="${idx}">
                 <td>
@@ -269,7 +309,7 @@ function initOrdenesApp(root) {
                 <td><select class="form-select form-select-sm js-op-alm">${optionsAlmacenesHtml(l.almacen_id)}</select></td>
                 <td class="erp-mono small">${escapeHtml(l.unidad_abrev)}</td>
                 <td><input type="number" class="form-control form-control-sm erp-mono text-end js-op-cant" step="0.0001" min="0.0001" value="${l.cantidad_real_ingresada}" onfocus="this.select()"></td>
-                <td><input type="text" class="form-control form-control-sm text-uppercase erp-mono js-op-lote" maxlength="60" placeholder="${l.es_envase_retornable ? 'No aplica' : 'Opcional'}" value="${escapeHtml(l.lote_codigo || '')}" ${l.es_envase_retornable ? 'disabled' : ''}></td>
+                ${mostrarColLote ? `<td><input type="text" class="form-control form-control-sm text-uppercase erp-mono js-op-lote" maxlength="60" placeholder="${!l.controla_lote || l.es_envase_retornable ? '—' : 'Lote'}" value="${escapeHtml(l.lote_codigo || '')}" ${!l.controla_lote || l.es_envase_retornable ? 'disabled' : ''}></td>` : ''}
                 <td class="text-center erp-mono small">${l.es_envase_retornable ? '—' : `${formatQty(l.porcentaje_merma_ref, 2)}%`}</td>
             </tr>
         `).join('');
@@ -285,7 +325,10 @@ function initOrdenesApp(root) {
             });
             renderLineasOrden();
         }
+        recalcularHoraFinEstimada();
     });
+
+    opHoraIniEl?.addEventListener('change', recalcularHoraFinEstimada);
 
     opAlmOrigEl?.addEventListener('change', () => {
         const alm = Number(opAlmOrigEl.value || 0) || almacenDefaultId;
@@ -309,6 +352,8 @@ function initOrdenesApp(root) {
             opAlmDestEl.value = String(almacenDefaultId);
         }
         opLineasError.textContent = '';
+        recetaMetaActual = null;
+        aplicarVisibilidadLotePt(false);
         lineasBorradorCache = [];
         renderLineasOrden();
         document.getElementById('modalOrdenProdTitulo').textContent = 'Nueva orden de producción';
@@ -420,6 +465,8 @@ function initOrdenesApp(root) {
             opAlmDestEl.value = String(orden.almacen_destino_id);
             opLotePtEl.value = orden.lote_codigo_pt || '';
             opFVencPtEl.value = orden.fecha_vencimiento_pt || '';
+            aplicarVisibilidadLotePt(Boolean(orden.item_controla_lote));
+            recetaMetaActual = null;
             opObsEl.value = orden.observaciones || '';
             document.getElementById('modalOrdenProdTitulo').textContent = `Editar ${orden.codigo_orden}`;
             initRecetaSelect();
@@ -436,17 +483,28 @@ function initOrdenesApp(root) {
             document.getElementById('confirmarOpTitulo').textContent = `Confirmar ${orden.codigo_orden}`;
             confCantProdEl.value = String(orden.cantidad_producida_base ?? orden.cantidad_planificada_base);
             confAlmDestEl.value = String(orden.almacen_destino_id);
-            confLotePtEl.value = orden.lote_codigo_pt || '';
-            confFVencPtEl.value = orden.fecha_vencimiento_pt || '';
-            confLineasBody.innerHTML = consumos.map((c) => `
+            const ptControlaLote = Boolean(orden.item_controla_lote);
+            confLotePtWrap?.classList.toggle('d-none', !ptControlaLote);
+            confFVencPtWrap?.classList.toggle('d-none', !ptControlaLote);
+            confLotePtEl.value = ptControlaLote ? (orden.lote_codigo_pt || '') : '';
+            confFVencPtEl.value = ptControlaLote ? (orden.fecha_vencimiento_pt || '') : '';
+
+            const mostrarColsLote = consumos.some((c) => !c.es_envase_retornable && Boolean(c.controla_lote));
+            confThLote?.classList.toggle('d-none', !mostrarColsLote);
+            confThVenc?.classList.toggle('d-none', !mostrarColsLote);
+
+            confLineasBody.innerHTML = consumos.map((c) => {
+                const lineLote = !c.es_envase_retornable && Boolean(c.controla_lote);
+                return `
                 <tr data-cid="${c.id}">
                     <td>${escapeHtml(c.item_nombre)} ${c.es_envase_retornable ? '<span class="badge erp-badge-info">LLENADO</span>' : ''}</td>
                     <td><select class="form-select form-select-sm js-c-alm">${optionsAlmacenesHtml(c.almacen_id)}</select></td>
                     <td><input type="number" class="form-control form-control-sm erp-mono text-end js-c-cant" step="0.0001" min="0.0001" value="${c.cantidad_real_ingresada}"></td>
-                    <td><input type="text" class="form-control form-control-sm text-uppercase erp-mono js-c-lote" value="${escapeHtml(c.lote_codigo || '')}" ${c.es_envase_retornable ? 'disabled' : ''}></td>
-                    <td><input type="date" class="form-control form-control-sm js-c-fvenc" value="${escapeHtml(c.fecha_vencimiento || '')}" ${c.es_envase_retornable ? 'disabled' : ''}></td>
+                    ${mostrarColsLote ? `<td><input type="text" class="form-control form-control-sm text-uppercase erp-mono js-c-lote" value="${lineLote ? escapeHtml(c.lote_codigo || '') : ''}" ${lineLote ? '' : 'disabled'}></td>` : ''}
+                    ${mostrarColsLote ? `<td><input type="date" class="form-control form-control-sm js-c-fvenc" value="${lineLote ? escapeHtml(c.fecha_vencimiento || '') : ''}" ${lineLote ? '' : 'disabled'}></td>` : ''}
                 </tr>
-            `).join('');
+            `;
+            }).join('');
             modalConf?.show();
         } else if (action === 'anular') {
             const r = await window.Swal?.fire({
