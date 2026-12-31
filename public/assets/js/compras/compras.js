@@ -1227,7 +1227,6 @@ if (rootEl) {
                         <div class="small fw-medium">${almLabel}</div>
                         ${kxTxt ? `<div class="small erp-mono text-success">${renderIcon('kardex', 'me-1')}${escapeHtml(kxTxt)}</div>` : ''}
                     </td>
-                    <td class="text-center erp-mono fw-semibold">${Number(item.total_items)}</td>
                     <td class="text-end erp-mono fw-bold text-dark text-nowrap">
                         ${formatMoneyMoneda(item.total, item.moneda || 'PEN')}
                         ${(item.moneda || 'PEN') === 'USD' ? `<div class="small fw-normal text-muted">${formatMoneyPen(item.total_pen || 0)}</div>` : ''}
