@@ -57,54 +57,6 @@ $clienteNombrePdf = TextNormalizer::abreviarRazonSocial((string) $venta['cliente
 $docTipo = $esBorrador ? 'PROFORMA / COTIZACIÓN' : 'NOTA DE VENTA';
 $docNumero = (string) $venta['codigo_venta'];
 $docEstado = $esBorrador ? '' : (string) $venta['estado'];
-
-$agruparPorPresentacion = static function (array $items) : array {
-    $grupos = [];
-    foreach ($items as $d) {
-        $nom = trim((string) ($d['item_nombre'] ?? ''));
-        if (preg_match('/(\d+(?:[.,]\d+)?\s*(?:ML|L|LT|LTS|G|GR|KG|OZ|CC)(?:\s*[X×]\s*\d+)?)/iu', $nom, $m)) {
-            $pres = mb_strtoupper(trim((string) preg_replace('/\s+/', ' ', $m[1])), 'UTF-8');
-            $pres = str_replace(['×', ' X ', 'X'], ['X', ' X ', ' X '], $pres);
-            $pres = trim((string) preg_replace('/\s+/', ' ', $pres));
-            $pres = (string) preg_replace('/(\d)\s+(ML|L|LT|LTS|G|GR|KG|OZ|CC)\b/iu', '$1$2', $pres);
-            $orden = 500000;
-            if (preg_match('/^(\d+(?:[.,]\d+)?)(ML|L|LT|LTS|G|GR|KG|OZ|CC)/i', $pres, $um)) {
-                $val = (float) str_replace(',', '.', $um[1]);
-                $u = strtoupper($um[2]);
-                $orden = in_array($u, ['L', 'LT', 'LTS', 'KG'], true) ? $val * 1000 : $val;
-            }
-        } else {
-            $pres = 'OTROS / VARIOS';
-            $orden = 999999;
-        }
-        if (!isset($grupos[$pres])) {
-            $grupos[$pres] = [
-                'label'    => $pres,
-                'orden'    => $orden,
-                'subtotal' => 0.0,
-                'items'    => [],
-            ];
-        }
-        $grupos[$pres]['items'][] = $d;
-        $grupos[$pres]['subtotal'] += (float) ($d['cantidad'] ?? 0);
-    }
-
-    foreach ($grupos as &$g) {
-        usort($g['items'], static fn (array $a, array $b): int => strcasecmp((string) ($a['item_nombre'] ?? ''), (string) ($b['item_nombre'] ?? '')));
-    }
-    unset($g);
-
-    uasort($grupos, static function (array $a, array $b): int {
-        if ($a['orden'] !== $b['orden']) {
-            return $a['orden'] <=> $b['orden'];
-        }
-        return strcasecmp($a['label'], $b['label']);
-    });
-
-    return $grupos;
-};
-
-$gruposPresentacion = $agruparPorPresentacion($detalles);
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -522,35 +474,20 @@ $gruposPresentacion = $agruparPorPresentacion($detalles);
                     </tr>
                 </thead>
                 <tbody>
-                    <?php
-                    $colSpanImp = $es80mm ? 3 : 5;
-                    $rowNumImp = 0;
-                    ?>
-                    <?php foreach ($gruposPresentacion as $grupoPres): ?>
-                        <tr style="background: #eef2f7; border-top: 1px solid #cbd5e1; border-bottom: 1px solid #cbd5e1;">
-                            <td colspan="<?= $colSpanImp ?>" style="padding: 3px 6px; font-size: <?= $es80mm ? '7.5pt' : '8pt' ?>; font-weight: bold; color: #0f4c81;">
-                                <table>
-                                    <tr>
-                                        <td style="border: none; padding: 0; font-weight: bold; color: #0f4c81;"><?= $esc((string) $grupoPres['label']) ?></td>
-                                        <td style="border: none; padding: 0; text-align: right; font-weight: bold; color: #0f4c81;" class="pdf-mono">Subtotal: <?= $esc($fmtCant((float) $grupoPres['subtotal'])) ?></td>
-                                    </tr>
-                                </table>
-                            </td>
+                    <?php $rowNumImp = 0; ?>
+                    <?php foreach ($detalles as $d): ?>
+                        <?php $rowNumImp++; ?>
+                        <tr>
+                            <?php if (!$es80mm): ?>
+                                <td class="pdf-center pdf-mono"><?= $rowNumImp ?></td>
+                            <?php endif; ?>
+                            <td><strong><?= $esc((string) $d['item_nombre']) ?></strong></td>
+                            <td class="pdf-num pdf-mono"><?= $esc($fmtCant((float) $d['cantidad'])) ?></td>
+                            <?php if (!$es80mm): ?>
+                                <td class="pdf-num pdf-mono"><?= $simbolo . number_format((float) $d['precio_unitario_ingresado'], 2) ?></td>
+                            <?php endif; ?>
+                            <td class="pdf-num pdf-mono"><strong><?= $simbolo . number_format((float) $d['total_linea'], 2) ?></strong></td>
                         </tr>
-                        <?php foreach ($grupoPres['items'] as $d): ?>
-                            <?php $rowNumImp++; ?>
-                            <tr>
-                                <?php if (!$es80mm): ?>
-                                    <td class="pdf-center pdf-mono"><?= $rowNumImp ?></td>
-                                <?php endif; ?>
-                                <td><strong><?= $esc((string) $d['item_nombre']) ?></strong></td>
-                                <td class="pdf-num pdf-mono"><?= $esc($fmtCant((float) $d['cantidad'])) ?></td>
-                                <?php if (!$es80mm): ?>
-                                    <td class="pdf-num pdf-mono"><?= $simbolo . number_format((float) $d['precio_unitario_ingresado'], 2) ?></td>
-                                <?php endif; ?>
-                                <td class="pdf-num pdf-mono"><strong><?= $simbolo . number_format((float) $d['total_linea'], 2) ?></strong></td>
-                            </tr>
-                        <?php endforeach; ?>
                     <?php endforeach; ?>
                 </tbody>
             </table>
