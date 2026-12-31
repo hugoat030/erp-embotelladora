@@ -57,6 +57,69 @@ $clienteNombrePdf = TextNormalizer::abreviarRazonSocial((string) $venta['cliente
 $docTipo = $esBorrador ? 'PROFORMA / COTIZACIÓN' : 'NOTA DE VENTA';
 $docNumero = (string) $venta['codigo_venta'];
 $docEstado = $esBorrador ? '' : (string) $venta['estado'];
+
+// Ordenamiento interno silencioso (sin imprimir encabezados ni subtotales en el papel):
+// 1° Familia comercial (Aguas -> Gaseosas/Colas/Guaraná -> Otros -> Envases)
+// 2° Presentación / volumen de menor a mayor (ej. 450ML -> 625ML -> 1L -> 3.1L -> 20L)
+// 3° Pack (X 15, X 6, etc.) y nombre alfabético
+$ordenarItemsComercial = static function (array $items): array {
+    $resolverClave = static function (array $d): array {
+        $nom = mb_strtoupper(trim((string) ($d['item_nombre'] ?? '')), 'UTF-8');
+        $cat = mb_strtoupper(trim((string) ($d['categoria_nombre'] ?? '')), 'UTF-8');
+        $ref = $cat . ' ' . $nom;
+
+        if (!empty($d['es_envase_retornable'])) {
+            $familia = 40;
+        } elseif (str_contains($ref, 'AGUA')) {
+            $familia = str_contains($ref, 'CON GAS') ? 11 : 10;
+        } elseif (
+            str_contains($ref, 'GASEOSA')
+            || preg_match('/\b(COLA|KOLA|GUARANA|GUARANÁ|SODA|GINGER)\b/u', $nom)
+        ) {
+            $familia = 20;
+        } else {
+            $familia = 30;
+        }
+
+        $volumenMl = 999999.0;
+        $packUnidades = 0;
+        if (preg_match('/(\d+(?:[.,]\d+)?)\s*(ML|CC|L|LT|LTS|GAL|G|GR|KG|OZ)\b(?:\s*[X×]\s*(\d+))?/iu', $nom, $m)) {
+            $val = (float) str_replace(',', '.', $m[1]);
+            $u = strtoupper($m[2]);
+            $volumenMl = match ($u) {
+                'L', 'LT', 'LTS', 'KG' => $val * 1000.0,
+                'GAL'                  => $val * 3785.0,
+                'OZ'                   => $val * 29.57,
+                default                => $val,
+            };
+            if (!empty($m[3])) {
+                $packUnidades = (int) $m[3];
+            }
+        }
+
+        return [$familia, $volumenMl, $packUnidades, $nom];
+    };
+
+    usort($items, static function (array $a, array $b) use ($resolverClave): int {
+        [$famA, $volA, $packA, $nomA] = $resolverClave($a);
+        [$famB, $volB, $packB, $nomB] = $resolverClave($b);
+
+        if ($famA !== $famB) {
+            return $famA <=> $famB;
+        }
+        if (abs($volA - $volB) > 0.001) {
+            return $volA <=> $volB;
+        }
+        if ($packA !== $packB) {
+            return $packA <=> $packB;
+        }
+        return strcmp($nomA, $nomB);
+    });
+
+    return $items;
+};
+
+$detalles = $ordenarItemsComercial($detalles);
 ?>
 <!DOCTYPE html>
 <html lang="es">

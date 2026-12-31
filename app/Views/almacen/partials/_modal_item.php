@@ -62,13 +62,14 @@ $categoriasActivas = isset($categoriasActivas) && is_array($categoriasActivas) ?
                             <label for="item_tipo_item" class="form-label small fw-semibold">
                                 Tipo industrial <span class="text-danger">*</span>
                             </label>
-                            <select class="form-select" id="item_tipo_item" name="tipo_item" required>
+                            <select class="form-select" id="item_tipo_item" name="tipo_item" aria-describedby="item_tipo_item_help" required>
                                 <?php foreach ($tiposItem as $clave => $meta): ?>
                                     <option value="<?= htmlspecialchars($clave, ENT_QUOTES, 'UTF-8') ?>">
                                         <?= htmlspecialchars((string) $meta['etiqueta'], ENT_QUOTES, 'UTF-8') ?>
                                     </option>
                                 <?php endforeach; ?>
                             </select>
+                            <div class="form-text small" id="item_tipo_item_help"></div>
                             <div class="invalid-feedback" data-error-for="tipo_item"></div>
                         </div>
 

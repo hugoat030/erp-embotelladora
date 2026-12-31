@@ -296,6 +296,7 @@ class VentaService
                     'item_id'                     => (int) $d['item_id'],
                     'sku'                         => (string) $d['sku'],
                     'item_nombre'                 => (string) $d['item_nombre'],
+                    'categoria_nombre'            => (string) ($d['categoria_nombre'] ?? ''),
                     'controla_lote'               => (bool) $d['controla_lote'],
                     'controla_stock'              => (bool) $d['controla_stock'],
                     'es_envase_retornable'        => (bool) ($d['es_envase_retornable'] ?? false),

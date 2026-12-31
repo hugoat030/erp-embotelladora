@@ -45,6 +45,7 @@ if (rootEl) {
     const btnGuardar = document.getElementById('btnGuardarItem');
     const inputSku = document.getElementById('item_sku');
     const selectTipo = document.getElementById('item_tipo_item');
+    const tipoHelpEl = document.getElementById('item_tipo_item_help');
     const selectUnidadBase = document.getElementById('item_unidad_base_id');
     const selectCategoriaModal = document.getElementById('item_categoria_id');
     const lblUnidadBaseConv = document.getElementById('lblUnidadBaseConv');
@@ -78,6 +79,17 @@ if (rootEl) {
         danger: 'erp-badge-danger',
         info: 'erp-badge-info',
         secondary: 'bg-light text-secondary border',
+    });
+
+    const TIPO_ITEM_HELP = Object.freeze({
+        MATERIA_PRIMA: 'Ingredientes que van dentro de la bebida (azúcar, esencias, CO₂, preservantes).',
+        MATERIAL_EMPAQUE: 'Botellas PET, tapas, etiquetas, bolsas termocontraíbles y precintos.',
+        SEMIELABORADO: 'Botellas sopladas o producto intermedio antes del empaquetado final.',
+        PRODUCTO_TERMINADO: 'Paquetes o recargas listos para la venta.',
+        ENVASE_RETORNABLE: 'Bidones de 20L u otros envases que retornan de clientes.',
+        INSUMO_GENERAL: 'Artículos de limpieza, mantenimiento o apoyo de planta (detergente, lubricantes, cinta).',
+        MERCADERIA: 'Productos comprados para reventa directa sin transformación.',
+        SERVICIO: 'Servicios externos o maquila sin control de stock físico.',
     });
 
     let isDirty = false;
@@ -152,23 +164,72 @@ if (rootEl) {
         });
     }
 
-    function sincronizarSwitchesPorTipo() {
+    function actualizarAyudaTipoItem() {
+        if (!tipoHelpEl) return;
+        const tipo = selectTipo?.value ?? '';
+        tipoHelpEl.textContent = TIPO_ITEM_HELP[tipo] ?? '';
+    }
+
+    function sincronizarSwitchesPorTipo({ aplicarSugeridos = false } = {}) {
         const tipo = selectTipo?.value ?? '';
         const chkStock = document.getElementById('item_controla_stock');
         const chkLote = document.getElementById('item_controla_lote');
         const chkRet = document.getElementById('item_es_envase_retornable');
+        const chkProd = document.getElementById('item_es_producido');
+        const chkComp = document.getElementById('item_es_comprable');
+        const chkVend = document.getElementById('item_es_vendible');
+
+        actualizarAyudaTipoItem();
 
         if (tipo === 'SERVICIO') {
             if (chkStock) { chkStock.checked = false; chkStock.disabled = true; }
             if (chkLote) { chkLote.checked = false; chkLote.disabled = true; }
             if (chkRet) { chkRet.checked = false; chkRet.disabled = true; }
-        } else {
-            if (chkStock) chkStock.disabled = tipo === 'ENVASE_RETORNABLE';
-            if (chkLote) chkLote.disabled = false;
-            if (chkRet) chkRet.disabled = tipo === 'ENVASE_RETORNABLE';
-            if (tipo === 'ENVASE_RETORNABLE') {
+            if (aplicarSugeridos) {
+                if (chkProd) chkProd.checked = false;
+                if (chkComp) chkComp.checked = false;
+                if (chkVend) chkVend.checked = true;
+            }
+            return;
+        }
+
+        if (chkStock) chkStock.disabled = tipo === 'ENVASE_RETORNABLE';
+        if (chkLote) chkLote.disabled = false;
+        if (chkRet) chkRet.disabled = tipo === 'ENVASE_RETORNABLE';
+
+        if (tipo === 'ENVASE_RETORNABLE') {
+            if (chkStock) chkStock.checked = true;
+            if (chkRet) chkRet.checked = true;
+            if (aplicarSugeridos) {
+                if (chkProd) chkProd.checked = false;
+                if (chkComp) chkComp.checked = true;
+                if (chkVend) chkVend.checked = false;
+            }
+            return;
+        }
+
+        if (aplicarSugeridos) {
+            if (chkRet) chkRet.checked = false;
+            if (tipo === 'MATERIAL_EMPAQUE' || tipo === 'MATERIA_PRIMA' || tipo === 'INSUMO_GENERAL') {
                 if (chkStock) chkStock.checked = true;
-                if (chkRet) chkRet.checked = true;
+                if (chkComp) chkComp.checked = true;
+                if (chkProd) chkProd.checked = false;
+                if (chkVend) chkVend.checked = false;
+            } else if (tipo === 'SEMIELABORADO') {
+                if (chkStock) chkStock.checked = true;
+                if (chkProd) chkProd.checked = true;
+                if (chkComp) chkComp.checked = false;
+                if (chkVend) chkVend.checked = false;
+            } else if (tipo === 'PRODUCTO_TERMINADO') {
+                if (chkStock) chkStock.checked = true;
+                if (chkProd) chkProd.checked = true;
+                if (chkVend) chkVend.checked = true;
+                if (chkComp) chkComp.checked = false;
+            } else if (tipo === 'MERCADERIA') {
+                if (chkStock) chkStock.checked = true;
+                if (chkComp) chkComp.checked = true;
+                if (chkVend) chkVend.checked = true;
+                if (chkProd) chkProd.checked = false;
             }
         }
     }
@@ -223,7 +284,7 @@ if (rootEl) {
     }
 
     selectUnidadBase?.addEventListener('change', actualizarLabelUnidadBase);
-    selectTipo?.addEventListener('change', sincronizarSwitchesPorTipo);
+    selectTipo?.addEventListener('change', () => sincronizarSwitchesPorTipo({ aplicarSugeridos: true }));
     btnAgregarConv?.addEventListener('click', () => {
         agregarFilaConversion();
         isDirty = true;
@@ -361,6 +422,7 @@ if (rootEl) {
         if (inputSku) inputSku.readOnly = false;
         if (selectUnidadBase) selectUnidadBase.disabled = false;
         resetSwitchesItem();
+        sincronizarSwitchesPorTipo({ aplicarSugeridos: true });
         renderEmptyConvRow();
         actualizarLabelUnidadBase();
         modalTitle.textContent = 'Nuevo ítem industrial';
@@ -455,6 +517,7 @@ if (rootEl) {
                 document.getElementById('item_es_producido').checked = Boolean(it.es_producido);
                 document.getElementById('item_es_comprable').checked = Boolean(it.es_comprable);
                 document.getElementById('item_es_vendible').checked = Boolean(it.es_vendible);
+                sincronizarSwitchesPorTipo({ aplicarSugeridos: false });
 
                 const tieneUso = Number(it.referencias_total ?? 0) > 0;
                 if (inputSku) inputSku.readOnly = tieneUso;

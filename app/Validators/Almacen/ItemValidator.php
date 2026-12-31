@@ -10,6 +10,7 @@ class ItemValidator
 {
     public const TIPOS_VALIDOS = [
         'MATERIA_PRIMA',
+        'MATERIAL_EMPAQUE',
         'SEMIELABORADO',
         'PRODUCTO_TERMINADO',
         'ENVASE_RETORNABLE',

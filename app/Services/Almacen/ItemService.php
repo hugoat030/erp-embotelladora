@@ -17,6 +17,7 @@ class ItemService
 {
     public const TIPO_ITEM_META = [
         'MATERIA_PRIMA'      => ['etiqueta' => 'Materia Prima', 'badge' => 'info'],
+        'MATERIAL_EMPAQUE'   => ['etiqueta' => 'Material de Empaque', 'badge' => 'warning'],
         'SEMIELABORADO'      => ['etiqueta' => 'Semielaborado / Soplado', 'badge' => 'warning'],
         'PRODUCTO_TERMINADO' => ['etiqueta' => 'Producto Terminado', 'badge' => 'success'],
         'ENVASE_RETORNABLE'  => ['etiqueta' => 'Envase Retornable', 'badge' => 'info'],

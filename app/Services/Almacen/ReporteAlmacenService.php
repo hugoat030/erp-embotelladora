@@ -70,12 +70,14 @@ class ReporteAlmacenService
             $pesoTotal = round($st * $pesoUnit, 4);
             $toneladas = round($pesoTotal / 1000, 4);
             $nivel = $min <= 0 ? 'SIN UMBRAL' : ($st <= 0 ? 'AGOTADO' : ($st <= $min ? 'STOCK MINIMO' : 'SALUDABLE'));
+            $tipoClave = (string) $r['tipo_item'];
+            $tipoEtiqueta = ItemService::TIPO_ITEM_META[$tipoClave]['etiqueta'] ?? $tipoClave;
             $rows[] = [
                 (string) $r['sucursal_nombre'],
                 (string) $r['almacen_codigo'] . ' - ' . (string) $r['almacen_nombre'],
                 (string) $r['sku'],
                 (string) $r['item_nombre'],
-                (string) $r['tipo_item'],
+                $tipoEtiqueta,
                 (string) $r['unidad_abrev'],
                 $st,
                 $min,
