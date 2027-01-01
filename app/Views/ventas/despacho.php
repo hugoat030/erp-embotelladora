@@ -542,12 +542,14 @@ $etiquetaCopia = static function (int $num): string {
                 </tbody>
             </table>
 
-            <?php if ($observaciones !== ''): ?>
-                <div class="pdf-obs-box">
+            <div class="pdf-obs-box">
+                <?php if ($observaciones !== ''): ?>
                     <div class="pdf-obs-title">Observaciones de Entrega / Despacho</div>
                     <div><?= nl2br($esc($observaciones)) ?></div>
-                </div>
-            <?php endif; ?>
+                <?php else: ?>
+                    <div><strong>Observaciones:</strong> Ninguna</div>
+                <?php endif; ?>
+            </div>
         </div>
 
         <?php if ($es80mm && !$esUltimaCopia): ?>

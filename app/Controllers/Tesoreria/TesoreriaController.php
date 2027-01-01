@@ -9,6 +9,7 @@ use App\Core\View;
 use App\Repositories\Tesoreria\ConceptoRepository;
 use App\Repositories\Tesoreria\CuentaRepository;
 use App\Repositories\Tesoreria\MovimientoRepository;
+use App\Services\Seguridad\AuditLogger;
 use App\Services\Tesoreria\CuentaService;
 use App\Services\Tesoreria\TesoreriaService;
 use App\Validators\Tesoreria\CuentaValidator;
@@ -108,6 +109,126 @@ class TesoreriaController
         }
     }
 
+    public function conceptos(): void
+    {
+        View::renderWithLayout('tesoreria/conceptos', [
+            'pageTitle'   => 'Conceptos de Tesorería',
+            'breadcrumbs' => [
+                ['etiqueta' => 'Tesorería'],
+                ['etiqueta' => 'Conceptos'],
+            ],
+            'pageStyles'  => ['/assets/css/almacen/almacen.css'],
+            'pageScripts' => ['/assets/js/tesoreria/conceptos.js'],
+        ]);
+    }
+
+    public function listarConceptos(): void
+    {
+        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+        $page = max(1, (int) ($_GET['page'] ?? 1));
+        $perPage = max(1, min(100, (int) ($_GET['per_page'] ?? 25)));
+        $filtros = [
+            'q'          => (string) ($_GET['q'] ?? ''),
+            'tipo_flujo' => (string) ($_GET['tipo_flujo'] ?? ''),
+            'estado'     => (string) ($_GET['estado'] ?? ''),
+        ];
+
+        try {
+            $res = (new \App\Services\Tesoreria\ConceptoService())->listarPaginado($empresaId, $filtros, $page, $perPage);
+            Response::json(true, 'Conceptos obtenidos correctamente.', ['items' => $res['rows']], [], $res['meta']);
+        } catch (Throwable $e) {
+            $this->logError('Error al listar conceptos: ' . $e->getMessage());
+            Response::json(false, 'No se pudo obtener el listado de conceptos.', [], [], null, 500);
+        }
+    }
+
+    public function obtenerConcepto(): void
+    {
+        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+        $id = (int) ($_GET['id'] ?? 0);
+        if ($id <= 0) {
+            Response::json(false, 'Identificador de concepto inválido.', [], [], null, 422);
+        }
+
+        try {
+            $res = (new \App\Services\Tesoreria\ConceptoService())->obtener($id, $empresaId);
+            Response::json($res['ok'], $res['message'], $res['data'], [], null, $res['ok'] ? 200 : 404);
+        } catch (Throwable $e) {
+            $this->logError('Error al obtener concepto: ' . $e->getMessage());
+            Response::json(false, 'No se pudo consultar el concepto.', [], [], null, 500);
+        }
+    }
+
+    public function crearConcepto(): void
+    {
+        $this->guardarConcepto(false);
+    }
+
+    public function editarConcepto(): void
+    {
+        $this->guardarConcepto(true);
+    }
+
+    public function estadoConcepto(): void
+    {
+        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+        $usuarioId = (int) ($_SESSION['user_id'] ?? 0);
+        $id = (int) ($_POST['id'] ?? 0);
+        $estado = (string) ($_POST['estado'] ?? '');
+
+        if ($id <= 0) {
+            Response::json(false, 'Identificador de concepto inválido.', [], [], null, 422);
+        }
+
+        try {
+            $res = (new \App\Services\Tesoreria\ConceptoService())->cambiarEstado($id, $empresaId, $estado, $usuarioId);
+            Response::json($res['ok'], $res['message'], $res['data'], [], null, $res['ok'] ? 200 : 422);
+        } catch (Throwable $e) {
+            $this->logError('Error al cambiar estado de concepto: ' . $e->getMessage());
+            Response::json(false, 'No se pudo cambiar el estado del concepto.', [], [], null, 500);
+        }
+    }
+
+    public function eliminarConcepto(): void
+    {
+        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+        $usuarioId = (int) ($_SESSION['user_id'] ?? 0);
+        $id = (int) ($_POST['id'] ?? 0);
+
+        if ($id <= 0) {
+            Response::json(false, 'Identificador de concepto inválido.', [], [], null, 422);
+        }
+
+        try {
+            $res = (new \App\Services\Tesoreria\ConceptoService())->eliminar($id, $empresaId, $usuarioId);
+            Response::json($res['ok'], $res['message'], $res['data'], [], null, $res['ok'] ? 200 : 422);
+        } catch (Throwable $e) {
+            $this->logError('Error al eliminar concepto: ' . $e->getMessage());
+            Response::json(false, 'No se pudo eliminar el concepto.', [], [], null, 500);
+        }
+    }
+
+    private function guardarConcepto(bool $esEdicion): void
+    {
+        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+        $usuarioId = (int) ($_SESSION['user_id'] ?? 0);
+        $val = (new \App\Validators\Tesoreria\ConceptoValidator())->validarGuardar($_POST, $esEdicion);
+        if (!$val['ok']) {
+            Response::json(false, $val['message'] ?? 'Revisa los datos del concepto.', [], $val['errors'], null, 422);
+        }
+
+        try {
+            $service = new \App\Services\Tesoreria\ConceptoService();
+            $res = $esEdicion
+                ? $service->editar($empresaId, $usuarioId, $val['data'])
+                : $service->crear($empresaId, $usuarioId, $val['data']);
+            Response::json($res['ok'], $res['message'], $res['data'], $res['errors'], null, $res['ok'] ? ($esEdicion ? 200 : 201) : 422);
+        } catch (Throwable $e) {
+            $this->logError('Error al guardar concepto: ' . $e->getMessage());
+            Response::json(false, 'No se pudo guardar el concepto.', [], [], null, 500);
+        }
+    }
+
     public function eliminarCuenta(): void
     {
         $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
@@ -154,6 +275,7 @@ class TesoreriaController
         $filtros = [
             'q'               => (string) ($_GET['q'] ?? ''),
             'cuenta_id'       => (int) ($_GET['cuenta_id'] ?? 0),
+            'concepto_id'     => (int) ($_GET['concepto_id'] ?? 0),
             'tipo_movimiento' => (string) ($_GET['tipo_movimiento'] ?? ''),
             'metodo_pago'     => (string) ($_GET['metodo_pago'] ?? ''),
             'estado'          => (string) ($_GET['estado'] ?? ''),
@@ -460,11 +582,35 @@ class TesoreriaController
     public function vouchersPorDocumento(): void
     {
         $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+        $usuarioId = (int) ($_SESSION['user_id'] ?? 0);
         $tipo = strtoupper(trim((string) ($_GET['tipo'] ?? '')));
         $docId = (int) ($_GET['documento_id'] ?? 0);
 
         if (!in_array($tipo, ['VENTA', 'COMPRA'], true) || $docId <= 0) {
             Response::json(false, 'Parámetros inválidos.', [], [], null, 422);
+        }
+
+        $permitidos = $tipo === 'VENTA'
+            ? ['ventas.ordenes.ver', 'tesoreria.cxc.ver', 'tesoreria.movimientos.ver']
+            : ['compras.ordenes.ver', 'tesoreria.cxp.ver', 'tesoreria.movimientos.ver'];
+
+        if (!$this->tieneAlgunPermiso($permitidos)) {
+            (new AuditLogger())->registrar(
+                'ACCESO_DENEGADO',
+                'seguridad',
+                $usuarioId > 0 ? $usuarioId : null,
+                null,
+                [
+                    'usuario'             => (string) ($_SESSION['user_usuario'] ?? ''),
+                    'metodo'              => 'GET',
+                    'ruta'                => '/tesoreria/documentos/vouchers',
+                    'tipo_documento'      => $tipo,
+                    'permisos_requeridos' => $permitidos,
+                ],
+                $usuarioId > 0 ? $usuarioId : null,
+                $empresaId
+            );
+            Response::json(false, 'No cuentas con permiso para consultar los vouchers de este documento.', [], [], null, 403);
         }
 
         try {
@@ -639,6 +785,25 @@ class TesoreriaController
             $this->logError('Error al guardar cuenta: ' . $e->getMessage());
             Response::json(false, 'Ocurrió un error al guardar la cuenta.', [], [], null, 500);
         }
+    }
+
+    /**
+     * @param array<int, string> $permisosRequeridos
+     */
+    private function tieneAlgunPermiso(array $permisosRequeridos): bool
+    {
+        if (isset($_SESSION['user_permissions']) && is_array($_SESSION['user_permissions'])) {
+            return !empty(array_intersect($permisosRequeridos, $_SESSION['user_permissions']));
+        }
+
+        $cargoCodigos = [];
+        if (isset($_SESSION['user_cargo_codigos']) && is_array($_SESSION['user_cargo_codigos'])) {
+            $cargoCodigos = array_map(static fn ($c): string => strtoupper((string) $c), $_SESSION['user_cargo_codigos']);
+        } elseif (!empty($_SESSION['user_cargo_codigo'])) {
+            $cargoCodigos = [strtoupper((string) $_SESSION['user_cargo_codigo'])];
+        }
+
+        return in_array('ADMIN', $cargoCodigos, true);
     }
 
     private function logError(string $mensaje): void

@@ -8,6 +8,10 @@ $icons = isset($icons) && is_array($icons) ? $icons : require dirname(__DIR__, 4
 $almacenesPermitidos = isset($almacenesPermitidos) && is_array($almacenesPermitidos) ? $almacenesPermitidos : [];
 /** @var array<string, array{etiqueta: string, badge: string}> $eventosMeta */
 $eventosMeta = isset($eventosMeta) && is_array($eventosMeta) ? $eventosMeta : [];
+/** @var callable(string): bool $tienePermiso */
+$puedeCrearEnvase = isset($tienePermiso) ? (bool) $tienePermiso('almacen.envases.crear') : false;
+$puedeEditarEnvase = isset($tienePermiso) ? (bool) $tienePermiso('almacen.envases.editar') : false;
+$eventosAjusteEstado = \App\Controllers\Almacen\EnvaseRetornableController::EVENTOS_AJUSTE_ESTADO;
 ?>
 <div class="modal fade" id="modalEnvaseEvento" tabindex="-1" aria-labelledby="modalEnvaseEventoTitle" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered">
@@ -29,6 +33,15 @@ $eventosMeta = isset($eventosMeta) && is_array($eventosMeta) ? $eventosMeta : []
                             </label>
                             <select class="form-select" id="env_tipo_evento" name="tipo_evento" required>
                                 <?php foreach ($eventosMeta as $clave => $meta): ?>
+                                    <?php
+                                    $esAjusteEstado = in_array($clave, $eventosAjusteEstado, true);
+                                    if ($esAjusteEstado && !$puedeEditarEnvase) {
+                                        continue;
+                                    }
+                                    if (!$esAjusteEstado && !$puedeCrearEnvase) {
+                                        continue;
+                                    }
+                                    ?>
                                     <option value="<?= htmlspecialchars($clave, ENT_QUOTES, 'UTF-8') ?>">
                                         <?= htmlspecialchars((string) $meta['etiqueta'], ENT_QUOTES, 'UTF-8') ?>
                                     </option>

@@ -25,12 +25,6 @@ $guardPost = static fn (string $permission): array => [
     [PermissionMiddleware::class, ['permission' => $permission]],
 ];
 
-$guardAuthGet = [
-    AuthMiddleware::class,
-    SessionTimeoutMiddleware::class,
-    ForcePasswordChangeMiddleware::class,
-];
-
 return [
     'GET' => [
         '/ventas' => [
@@ -91,11 +85,11 @@ return [
         ],
         '/ventas/listas-precios/reporte/pdf' => [
             'handler'    => [ListaPrecioController::class, 'reportePdf'],
-            'middleware' => $guardAuthGet,
+            'middleware' => $guardGet('ventas.listas_precios.exportar'),
         ],
         '/ventas/listas-precios/reporte/excel' => [
             'handler'    => [ListaPrecioController::class, 'reporteExcel'],
-            'middleware' => $guardAuthGet,
+            'middleware' => $guardGet('ventas.listas_precios.exportar'),
         ],
     ],
     'POST' => [

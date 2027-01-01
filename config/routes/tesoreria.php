@@ -38,6 +38,18 @@ return [
             'handler'    => [TesoreriaController::class, 'obtenerCuenta'],
             'middleware' => $guardGet('tesoreria.cuentas.ver'),
         ],
+        '/tesoreria/conceptos' => [
+            'handler'    => [TesoreriaController::class, 'conceptos'],
+            'middleware' => $guardGet('tesoreria.conceptos.ver'),
+        ],
+        '/tesoreria/conceptos/listar' => [
+            'handler'    => [TesoreriaController::class, 'listarConceptos'],
+            'middleware' => $guardGet('tesoreria.conceptos.ver'),
+        ],
+        '/tesoreria/conceptos/obtener' => [
+            'handler'    => [TesoreriaController::class, 'obtenerConcepto'],
+            'middleware' => $guardGet('tesoreria.conceptos.ver'),
+        ],
         '/tesoreria/movimientos' => [
             'handler'    => [TesoreriaController::class, 'movimientos'],
             'middleware' => $guardGet('tesoreria.movimientos.ver'),
@@ -106,7 +118,7 @@ return [
     'POST' => [
         '/tesoreria/tipo-cambio/guardar' => [
             'handler'    => [TesoreriaController::class, 'guardarTipoCambio'],
-            'middleware' => $guardPost('tesoreria.cuentas.editar'),
+            'middleware' => $guardPost('tesoreria.tipo_cambio.editar'),
         ],
         '/tesoreria/cuentas/crear' => [
             'handler'    => [TesoreriaController::class, 'crearCuenta'],
@@ -123,6 +135,22 @@ return [
         '/tesoreria/cuentas/eliminar' => [
             'handler'    => [TesoreriaController::class, 'eliminarCuenta'],
             'middleware' => $guardPost('tesoreria.cuentas.eliminar'),
+        ],
+        '/tesoreria/conceptos/crear' => [
+            'handler'    => [TesoreriaController::class, 'crearConcepto'],
+            'middleware' => $guardPost('tesoreria.conceptos.crear'),
+        ],
+        '/tesoreria/conceptos/editar' => [
+            'handler'    => [TesoreriaController::class, 'editarConcepto'],
+            'middleware' => $guardPost('tesoreria.conceptos.editar'),
+        ],
+        '/tesoreria/conceptos/estado' => [
+            'handler'    => [TesoreriaController::class, 'estadoConcepto'],
+            'middleware' => $guardPost('tesoreria.conceptos.estado'),
+        ],
+        '/tesoreria/conceptos/eliminar' => [
+            'handler'    => [TesoreriaController::class, 'eliminarConcepto'],
+            'middleware' => $guardPost('tesoreria.conceptos.eliminar'),
         ],
         '/tesoreria/movimientos/crear' => [
             'handler'    => [TesoreriaController::class, 'registrarMovimiento'],

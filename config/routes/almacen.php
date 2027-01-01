@@ -156,6 +156,14 @@ return [
             'handler'    => [ReporteAlmacenController::class, 'envasesPdf'],
             'middleware' => $guardGet('almacen.reportes.exportar'),
         ],
+        '/almacen/reportes/toma-fisica' => [
+            'handler'    => [ReporteAlmacenController::class, 'tomaFisicaImprimir'],
+            'middleware' => $guardGet('almacen.stock.exportar'),
+        ],
+        '/almacen/reportes/toma-fisica/excel' => [
+            'handler'    => [ReporteAlmacenController::class, 'tomaFisicaExcel'],
+            'middleware' => $guardGet('almacen.stock.exportar'),
+        ],
     ],
     'POST' => [
         // Unidades de Medida
@@ -218,10 +226,10 @@ return [
             'middleware' => $guardPost('almacen.kardex.anular'),
         ],
 
-        // Envases Retornables
+        // Envases Retornables (registrar valida en controlador crear vs editar según tipo_evento)
         '/almacen/envases/registrar' => [
             'handler'    => [EnvaseRetornableController::class, 'registrar'],
-            'middleware' => $guardPost('almacen.envases.crear'),
+            'middleware' => $guardPost('almacen.envases.ver'),
         ],
     ],
 ];

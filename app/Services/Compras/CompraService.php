@@ -109,6 +109,10 @@ class CompraService
             $items[] = [
                 'id'                  => (int) $row['id'],
                 'codigo_compra'       => (string) $row['codigo_compra'],
+                'tipo_compra'         => (string) ($row['tipo_compra'] ?? 'MERCADERIA'),
+                'concepto_id'         => $row['concepto_id'] !== null ? (int) $row['concepto_id'] : null,
+                'concepto_nombre'     => (string) ($row['concepto_nombre'] ?? ''),
+                'descripcion_gasto'   => (string) ($row['descripcion_gasto'] ?? ''),
                 'tipo_comprobante'    => $tipo,
                 'tipo_etiqueta'       => $tipo !== '' ? (self::TIPO_COMPROBANTE_META[$tipo] ?? $tipo) : 'Pendiente comprobante',
                 'comprobante_texto'   => $serieNum !== '' ? $serieNum : '—',
@@ -204,6 +208,10 @@ class CompraService
                 'compra' => [
                     'id'                   => (int) $row['id'],
                     'codigo_compra'        => (string) $row['codigo_compra'],
+                    'tipo_compra'          => (string) ($row['tipo_compra'] ?? 'MERCADERIA'),
+                    'concepto_id'          => $row['concepto_id'] !== null ? (int) $row['concepto_id'] : null,
+                    'concepto_nombre'      => (string) ($row['concepto_nombre'] ?? ''),
+                    'descripcion_gasto'    => (string) ($row['descripcion_gasto'] ?? ''),
                     'tercero_id'           => (int) $row['tercero_id'],
                     'proveedor_nombre'     => (string) $row['proveedor_nombre'],
                     'proveedor_documento'  => trim((string) ($row['proveedor_tipo_doc'] ?? '') . ' ' . (string) ($row['proveedor_documento'] ?? '')),
@@ -333,20 +341,69 @@ class CompraService
             $sucursalId = $this->resolverSucursalPrincipal($empresaId);
         }
 
-        try {
-            $preparado = $this->prepararLineasYTotales(
-                $empresaId,
-                $data['lineas'],
-                (string) $data['modo_igv'],
-                $almDestinoId
-            );
-        } catch (DomainException $e) {
-            return [
-                'ok'      => false,
-                'message' => $e->getMessage(),
-                'errors'  => ['lineas' => $e->getMessage()],
-                'data'    => [],
+        $tipoCompra = strtoupper(trim((string) ($data['tipo_compra'] ?? 'MERCADERIA')));
+        $esGastoServicio = $tipoCompra === 'GASTO_SERVICIO';
+
+        if ($esGastoServicio) {
+            $conceptoId = (int) ($data['concepto_id'] ?? 0);
+            $conceptoRepo = new \App\Repositories\Tesoreria\ConceptoRepository($this->pdo);
+            $concepto = $conceptoRepo->buscarPorId($conceptoId, $empresaId, true);
+            if ($concepto === null) {
+                return [
+                    'ok'      => false,
+                    'message' => 'El concepto de gasto seleccionado no existe o está inactivo.',
+                    'errors'  => ['concepto_id' => 'Concepto inválido.'],
+                    'data'    => [],
+                ];
+            }
+            if (!in_array((string) $concepto['tipo_flujo'], ['EGRESO', 'AMBOS'], true)) {
+                return [
+                    'ok'      => false,
+                    'message' => 'El concepto seleccionado no corresponde a un egreso o gasto.',
+                    'errors'  => ['concepto_id' => 'Debe ser un concepto de EGRESO.'],
+                    'data'    => [],
+                ];
+            }
+
+            $almDestinoId = null;
+            $sucursalId = $this->resolverSucursalPrincipal($empresaId);
+            $montoInput = round((float) ($data['monto_gasto'] ?? 0), 2);
+            $modoIgv = (string) $data['modo_igv'];
+            if ($modoIgv === 'INCLUYE_IGV') {
+                $totalG = $montoInput;
+                $subtotalG = round($totalG / (1 + self::IGV_TASA), 2);
+                $igvG = round($totalG - $subtotalG, 2);
+            } elseif ($modoIgv === 'MAS_IGV') {
+                $subtotalG = $montoInput;
+                $igvG = round($subtotalG * self::IGV_TASA, 2);
+                $totalG = round($subtotalG + $igvG, 2);
+            } else {
+                $subtotalG = $montoInput;
+                $igvG = 0.0;
+                $totalG = $subtotalG;
+            }
+            $preparado = [
+                'subtotal_neto' => $subtotalG,
+                'igv_monto'     => $igvG,
+                'total'         => $totalG,
+                'lineas'        => [],
             ];
+        } else {
+            try {
+                $preparado = $this->prepararLineasYTotales(
+                    $empresaId,
+                    $data['lineas'],
+                    (string) $data['modo_igv'],
+                    $almDestinoId
+                );
+            } catch (DomainException $e) {
+                return [
+                    'ok'      => false,
+                    'message' => $e->getMessage(),
+                    'errors'  => ['lineas' => $e->getMessage()],
+                    'data'    => [],
+                ];
+            }
         }
 
         $moneda = strtoupper(trim((string) ($data['moneda'] ?? 'PEN')));
@@ -503,8 +560,9 @@ class CompraService
             ];
         }
 
-        $detalles = $this->repository->listarDetalles($compraId, $empresaId);
-        if (empty($detalles)) {
+        $esGastoServicio = (string) ($compra['tipo_compra'] ?? 'MERCADERIA') === 'GASTO_SERVICIO';
+        $detalles = $esGastoServicio ? [] : $this->repository->listarDetalles($compraId, $empresaId);
+        if (!$esGastoServicio && empty($detalles)) {
             return ['ok' => false, 'message' => 'La compra no tiene líneas de detalle para confirmar.', 'data' => []];
         }
 
@@ -546,6 +604,9 @@ class CompraService
                 'compra' => [
                     'id'                       => (int) $compra['id'],
                     'codigo_compra'            => (string) $compra['codigo_compra'],
+                    'tipo_compra'              => (string) ($compra['tipo_compra'] ?? 'MERCADERIA'),
+                    'concepto_nombre'          => (string) ($compra['concepto_nombre'] ?? ''),
+                    'descripcion_gasto'        => (string) ($compra['descripcion_gasto'] ?? ''),
                     'estado'                   => (string) $compra['estado'],
                     'condicion_pago'           => strtoupper((string) ($compra['condicion_pago'] ?? 'CONTADO')),
                     'es_bonificacion'          => !empty($compra['es_bonificacion']),
@@ -642,8 +703,9 @@ class CompraService
             ];
         }
 
-        $detalles = $this->repository->listarDetalles($compraId, $empresaId);
-        if (empty($detalles)) {
+        $esGastoServicio = (string) ($compra['tipo_compra'] ?? 'MERCADERIA') === 'GASTO_SERVICIO';
+        $detalles = $esGastoServicio ? [] : $this->repository->listarDetalles($compraId, $empresaId);
+        if (!$esGastoServicio && empty($detalles)) {
             return ['ok' => false, 'message' => 'La compra no tiene líneas de detalle para confirmar.', 'data' => []];
         }
 
@@ -958,7 +1020,9 @@ class CompraService
                 count($kardexCodigos) > 1 ? 'Ingresos generados en Kardex' : 'Ingreso generado en Kardex',
                 $kardexCodigoTxt
             )
-            : sprintf('Compra %s (solo servicios) confirmada correctamente.', (string) $compra['codigo_compra']);
+            : ($esGastoServicio
+                ? sprintf('Gasto/servicio %s confirmado correctamente.', (string) $compra['codigo_compra'])
+                : sprintf('Compra %s (solo servicios) confirmada correctamente.', (string) $compra['codigo_compra']));
 
         if ($pagoRegistrado !== null) {
             $msg .= sprintf(

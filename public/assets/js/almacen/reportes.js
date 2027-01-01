@@ -103,6 +103,19 @@ if (rootEl) {
         return p.toString();
     }
 
+    function qsTomaFisica() {
+        const p = new URLSearchParams();
+        const alm = document.getElementById('repTfAlmacen')?.value;
+        const tipo = document.getElementById('repTfTipo')?.value;
+        const cat = document.getElementById('repTfCategoria')?.value;
+        const incCero = document.getElementById('repTfIncluirCero')?.checked;
+        if (alm) p.set('almacen_id', alm);
+        if (tipo) p.set('tipo_item', tipo);
+        if (cat) p.set('categoria_id', cat);
+        if (incCero) p.set('incluir_cero', '1');
+        return p.toString();
+    }
+
     function qsKardex() {
         const p = new URLSearchParams();
         const alm = document.getElementById('repKxAlmacen')?.value;
@@ -153,6 +166,12 @@ if (rootEl) {
             pdf: `${baseUrl}/almacen/reportes/stock/pdf`,
             buildQs: qsStock,
         },
+        toma_fisica: {
+            excel: `${baseUrl}/almacen/reportes/toma-fisica/excel`,
+            pdf: `${baseUrl}/almacen/reportes/toma-fisica`,
+            pdfLabel: 'Imprimir',
+            buildQs: qsTomaFisica,
+        },
         kardex: {
             excel: `${baseUrl}/almacen/reportes/kardex/excel`,
             pdf: `${baseUrl}/almacen/reportes/kardex/pdf`,
@@ -181,6 +200,10 @@ if (rootEl) {
 
         const puedeExportarCard = card.dataset.repCanExport !== '0';
         exportActionsWrap?.classList.toggle('d-none', !puedeExportarCard);
+        const pdfLabelSpan = btnModalPdf?.querySelector('span');
+        if (pdfLabelSpan) {
+            pdfLabelSpan.textContent = REPORT_ENDPOINTS[key]?.pdfLabel || 'PDF';
+        }
 
         modalEl?.querySelectorAll('[data-rep-pane]').forEach((pane) => {
             pane.classList.toggle('d-none', pane.dataset.repPane !== key);
@@ -261,6 +284,19 @@ if (rootEl) {
             if (alm && selAlm) selAlm.value = alm;
             if (tipo && selTipo) selTipo.value = tipo;
             if (nivel && selNivel) selNivel.value = nivel;
+        } else if (abrirKey === 'toma_fisica') {
+            const alm = params.get('almacen_id');
+            const tipo = params.get('tipo_item');
+            const cat = params.get('categoria_id');
+            const incCero = params.get('incluir_cero');
+            const selAlm = document.getElementById('repTfAlmacen');
+            const selTipo = document.getElementById('repTfTipo');
+            const selCat = document.getElementById('repTfCategoria');
+            const chkCero = document.getElementById('repTfIncluirCero');
+            if (alm && selAlm) selAlm.value = alm;
+            if (tipo && selTipo) selTipo.value = tipo;
+            if (cat && selCat) selCat.value = cat;
+            if (chkCero) chkCero.checked = incCero === '1' || incCero === 'true';
         } else if (abrirKey === 'kardex') {
             const alm = params.get('almacen_id');
             const desde = params.get('fecha_desde');

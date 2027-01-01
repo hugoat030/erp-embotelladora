@@ -32,6 +32,7 @@ if (rootEl) {
     const perPageSelect = document.getElementById('comprasPerPage');
     const searchInput = document.getElementById('comprasSearch');
     const filterProveedor = document.getElementById('comprasFilterProveedor');
+    const filterTipo = document.getElementById('comprasFilterTipo');
     const filterEstado = document.getElementById('comprasFilterEstado');
     const filterDesde = document.getElementById('comprasFilterDesde');
     const filterHasta = document.getElementById('comprasFilterHasta');
@@ -45,6 +46,16 @@ if (rootEl) {
     const modalTitleText = document.getElementById('modalCompraTitleText');
     const form = document.getElementById('formCompra');
     const selectProveedor = document.getElementById('cmp_tercero_id');
+    const selectTipoCompra = document.getElementById('cmp_tipo_compra');
+    const gastoWrap = document.getElementById('cmpGastoWrap');
+    const selectConceptoGasto = document.getElementById('cmp_concepto_id');
+    const inputDescGasto = document.getElementById('cmp_descripcion_gasto');
+    const inputMontoGasto = document.getElementById('cmp_monto_gasto');
+    const detalleTitleWrap = document.getElementById('cmpDetalleTitleWrap');
+    const detalleLineasWrap = document.getElementById('cmpDetalleLineasWrap');
+    const nroGuiaWrap = document.getElementById('cmpNroGuiaWrap');
+    const inputNroGuia = document.getElementById('cmp_nro_guia_referencia');
+    const observacionesWrap = document.getElementById('cmpObservacionesWrap');
     const selectMoneda = document.getElementById('cmp_moneda');
     const tcWrap = document.getElementById('cmpTcWrap');
     const inputTc = document.getElementById('cmp_tc');
@@ -431,6 +442,49 @@ if (rootEl) {
         selUnd.disabled = false;
     }
 
+    let modoIgvPrevMercaderia = 'INCLUYE_IGV';
+
+    function esGastoServicioModal() {
+        return String(selectTipoCompra?.value || 'MERCADERIA') === 'GASTO_SERVICIO';
+    }
+
+    function sincronizarTipoCompraModal(aplicarDefaultIgv = true) {
+        const esGasto = esGastoServicioModal();
+        gastoWrap?.classList.toggle('d-none', !esGasto);
+        detalleTitleWrap?.classList.toggle('d-none', esGasto);
+        detalleLineasWrap?.classList.toggle('d-none', esGasto);
+        nroGuiaWrap?.classList.toggle('d-none', esGasto);
+        if (observacionesWrap) {
+            observacionesWrap.classList.toggle('col-md-3', !esGasto);
+            observacionesWrap.classList.toggle('col-md-6', esGasto);
+        }
+        if (esGasto) {
+            if (inputNroGuia) inputNroGuia.value = '';
+            if (aplicarDefaultIgv && selectModoIgv) {
+                modoIgvPrevMercaderia = selectModoIgv.value || 'INCLUYE_IGV';
+                selectModoIgv.value = 'EXONERADO';
+            }
+            compraIaCtrl.setVisible(false);
+        } else {
+            if (aplicarDefaultIgv && selectModoIgv) {
+                selectModoIgv.value = modoIgvPrevMercaderia || 'INCLUYE_IGV';
+            }
+            if (!Number(document.getElementById('cmp_id')?.value || 0)) {
+                compraIaCtrl.setVisible(true);
+            }
+        }
+        recalcularTotales();
+    }
+
+    selectTipoCompra?.addEventListener('change', () => {
+        isDirty = true;
+        sincronizarTipoCompraModal(true);
+    });
+    inputMontoGasto?.addEventListener('input', () => {
+        isDirty = true;
+        recalcularTotales();
+    });
+
     function recalcularTotales() {
         const modoIgv = selectModoIgv?.value || 'INCLUYE_IGV';
         const moneda = selectMoneda?.value || 'PEN';
@@ -445,6 +499,31 @@ if (rootEl) {
         const esExonerado = modoIgv === 'EXONERADO';
         subtotalWrap?.classList.toggle('d-none', esExonerado);
         igvWrapSummary?.classList.toggle('d-none', esExonerado);
+
+        if (esGastoServicioModal()) {
+            const monto = Math.max(0, Number(inputMontoGasto?.value || 0));
+            let subG = 0;
+            let igvG = 0;
+            let totG = 0;
+            if (monto > 0) {
+                if (modoIgv === 'INCLUYE_IGV') {
+                    totG = Math.round(monto * 100) / 100;
+                    subG = Math.round((totG / 1.18) * 100) / 100;
+                    igvG = Math.round((totG - subG) * 100) / 100;
+                } else if (modoIgv === 'MAS_IGV') {
+                    subG = Math.round(monto * 100) / 100;
+                    igvG = Math.round(subG * 0.18 * 100) / 100;
+                    totG = Math.round((subG + igvG) * 100) / 100;
+                } else {
+                    subG = Math.round(monto * 100) / 100;
+                    totG = subG;
+                }
+            }
+            if (subtotalNetoEl) subtotalNetoEl.textContent = formatMoneyMoneda(subG, moneda);
+            if (igvMontoEl) igvMontoEl.textContent = formatMoneyMoneda(igvG, moneda);
+            if (totalDocEl) totalDocEl.textContent = formatMoneyMoneda(totG, moneda);
+            return;
+        }
 
         let subtotalDoc = 0;
         let igvDoc = 0;
@@ -776,6 +855,13 @@ if (rootEl) {
         let tieneError = false;
         let errorMsg = '';
 
+        if (confState.lineas.length === 0) {
+            confLineasBody.innerHTML = '<tr><td colspan="5" class="text-center py-3 small text-secondary">Gasto / Servicio sin ítems de almacén — <strong>No mueve Kardex</strong>.</td></tr>';
+            confAlert?.classList.add('d-none');
+            if (btnEjecutarConfirmar) btnEjecutarConfirmar.disabled = false;
+            return;
+        }
+
         confState.lineas.forEach((ln, idx) => {
             if (!ln.controla_stock) {
                 htmlRows.push(`
@@ -1104,6 +1190,7 @@ if (rootEl) {
         clearFiltersBtn: btnLimpiar,
         extraFilters: [
             { name: 'tercero_id', element: filterProveedor },
+            { name: 'tipo_compra', element: filterTipo },
             { name: 'estado', element: filterEstado },
             { name: 'fecha_desde', element: filterDesde },
             { name: 'fecha_hasta', element: filterHasta },
@@ -1224,8 +1311,8 @@ if (rootEl) {
                         ${guiaTxt}
                     </td>
                     <td>
-                        <div class="small fw-medium">${almLabel}</div>
-                        ${kxTxt ? `<div class="small erp-mono text-success">${renderIcon('kardex', 'me-1')}${escapeHtml(kxTxt)}</div>` : ''}
+                        <div class="small fw-medium">${item.tipo_compra === 'GASTO_SERVICIO' ? `<span class="badge bg-info-subtle text-info-emphasis me-1">Gasto / Servicio</span>${escapeHtml(item.concepto_nombre || '')}` : almLabel}</div>
+                        ${item.tipo_compra === 'GASTO_SERVICIO' && item.descripcion_gasto ? `<div class="small text-secondary text-truncate" style="max-width: 220px;" title="${escapeHtml(item.descripcion_gasto)}">${escapeHtml(item.descripcion_gasto)}</div>` : (kxTxt ? `<div class="small erp-mono text-success">${renderIcon('kardex', 'me-1')}${escapeHtml(kxTxt)}</div>` : '')}
                     </td>
                     <td class="text-end erp-mono fw-bold text-dark text-nowrap">
                         ${formatMoneyMoneda(item.total, item.moneda || 'PEN')}
@@ -1257,6 +1344,18 @@ if (rootEl) {
             form.reset();
             clearErrors();
             document.getElementById('cmp_id').value = String(c.id);
+            if (selectTipoCompra) selectTipoCompra.value = c.tipo_compra || 'MERCADERIA';
+            if (selectConceptoGasto) selectConceptoGasto.value = c.concepto_id ? String(c.concepto_id) : '';
+            if (inputDescGasto) inputDescGasto.value = c.descripcion_gasto || '';
+            if (inputMontoGasto) {
+                if (c.tipo_compra === 'GASTO_SERVICIO') {
+                    inputMontoGasto.value = c.modo_igv === 'MAS_IGV'
+                        ? Number(c.subtotal_neto || 0).toFixed(2)
+                        : Number(c.total || 0).toFixed(2);
+                } else {
+                    inputMontoGasto.value = '';
+                }
+            }
             document.getElementById('cmp_fecha_emision').value = c.fecha_emision;
             if (selectMoneda) selectMoneda.value = c.moneda || 'PEN';
             if (inputTc) inputTc.value = Number(c.tipo_cambio_snapshot || 1).toFixed(4);
@@ -1276,10 +1375,15 @@ if (rootEl) {
             }
 
             limpiarLineasModal();
-            for (const d of dets) {
-                await agregarLineaCompra(d);
+            if ((c.tipo_compra || 'MERCADERIA') !== 'GASTO_SERVICIO') {
+                modoIgvPrevMercaderia = c.modo_igv || 'INCLUYE_IGV';
+                for (const d of dets) {
+                    await agregarLineaCompra(d);
+                }
+            } else {
+                modoIgvPrevMercaderia = 'INCLUYE_IGV';
             }
-            recalcularTotales();
+            sincronizarTipoCompraModal(false);
             if (origenInput) origenInput.value = c.origen || 'MANUAL';
             compraIaCtrl.reset();
             compraIaCtrl.setVisible(false);
@@ -1295,14 +1399,20 @@ if (rootEl) {
         form.reset();
         clearErrors();
         document.getElementById('cmp_id').value = '';
+        if (selectTipoCompra) selectTipoCompra.value = 'MERCADERIA';
+        if (selectConceptoGasto) selectConceptoGasto.value = '';
+        if (inputDescGasto) inputDescGasto.value = '';
+        if (inputMontoGasto) inputMontoGasto.value = '';
         document.getElementById('cmp_fecha_emision').value = hoyIso();
         if (selectMoneda) selectMoneda.value = 'PEN';
         if (inputTc) inputTc.value = '1.0000';
+        modoIgvPrevMercaderia = 'INCLUYE_IGV';
+        if (selectModoIgv) selectModoIgv.value = 'INCLUYE_IGV';
         actualizarMonedaUi();
         if (tsModalProveedor) tsModalProveedor.clear(true);
         limpiarLineasModal();
         agregarLineaCompra();
-        recalcularTotales();
+        sincronizarTipoCompraModal(false);
         if (modalTitleText) modalTitleText.textContent = 'Nueva Compra (Borrador)';
         if (origenInput) origenInput.value = 'MANUAL';
         compraIaCtrl.reset();
@@ -1318,17 +1428,22 @@ if (rootEl) {
         const esEdicion = id > 0;
 
         // No enviar tipo/serie/numero_comprobante aquí para no sobrescribir datos completados vía "Completar Comprobante"
+        const esGasto = esGastoServicioModal();
         const payload = {
             id,
+            tipo_compra: esGasto ? 'GASTO_SERVICIO' : 'MERCADERIA',
+            concepto_id: esGasto ? Number(selectConceptoGasto?.value || 0) : null,
+            descripcion_gasto: esGasto ? String(inputDescGasto?.value || '').trim() : '',
+            monto_gasto: esGasto ? Number(inputMontoGasto?.value || 0) : 0,
             tercero_id: Number(selectProveedor.value || 0),
             fecha_emision: document.getElementById('cmp_fecha_emision').value,
             moneda: selectMoneda?.value || 'PEN',
             tipo_cambio_snapshot: Number(inputTc?.value || 1),
-            nro_guia_referencia: document.getElementById('cmp_nro_guia_referencia').value.trim().toUpperCase(),
+            nro_guia_referencia: esGasto ? '' : String(inputNroGuia?.value || '').trim().toUpperCase(),
             modo_igv: selectModoIgv.value,
             observaciones: document.getElementById('cmp_observaciones').value.trim(),
             origen: origenInput?.value || 'MANUAL',
-            lineas: leerLineasCompra(),
+            lineas: esGasto ? [] : leerLineasCompra(),
         };
 
         setBusy(true, esEdicion ? 'Actualizando...' : 'Guardando...');

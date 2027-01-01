@@ -6,6 +6,8 @@ declare(strict_types=1);
 $icons = isset($icons) && is_array($icons) ? $icons : require dirname(__DIR__, 3) . '/config/ui_icons.php';
 /** @var array<int, array<string, mixed>> $almacenesPermitidos */
 $almacenesPermitidos = isset($almacenesPermitidos) && is_array($almacenesPermitidos) ? $almacenesPermitidos : [];
+/** @var array<int, array<string, mixed>> $categoriasActivas */
+$categoriasActivas = isset($categoriasActivas) && is_array($categoriasActivas) ? $categoriasActivas : [];
 /** @var array<int, array<string, mixed>> $listasPreciosActivas */
 $listasPreciosActivas = isset($listasPreciosActivas) && is_array($listasPreciosActivas) ? $listasPreciosActivas : [];
 /** @var array<string, array{etiqueta: string, badge: string}> $tiposItem */
@@ -18,7 +20,7 @@ $puedeExportarAlmacen = isset($tienePermiso) ? (bool) $tienePermiso('almacen.rep
 $puedeExportarStock = isset($tienePermiso) ? ((bool) $tienePermiso('almacen.stock.exportar') || $puedeExportarAlmacen) : false;
 $puedeExportarKardex = isset($tienePermiso) ? ((bool) $tienePermiso('almacen.kardex.exportar') || $puedeExportarAlmacen) : false;
 $puedeExportarTarifario = isset($tienePermiso)
-    ? ((bool) $tienePermiso('ventas.listas_precios.ver') || (bool) $tienePermiso('ventas.ordenes.exportar') || $puedeExportarAlmacen)
+    ? ((bool) $tienePermiso('ventas.listas_precios.exportar') || (bool) $tienePermiso('ventas.ordenes.exportar') || $puedeExportarAlmacen)
     : false;
 $puedeExportar = $puedeExportarAlmacen || $puedeExportarStock || $puedeExportarKardex || $puedeExportarTarifario;
 
@@ -32,6 +34,17 @@ $catalogoReportes = [
         'descripcion'    => 'Existencias actuales por almacén, stock mínimo, costo promedio y valorización total en PEN.',
         'icono'          => $icons['stock'] ?? '',
         'icono_cls'      => 'is-success',
+        'activo'         => true,
+        'puede_exportar' => $puedeExportarStock,
+    ],
+    [
+        'key'            => 'toma_fisica',
+        'modulo'         => 'almacen',
+        'modulo_lbl'     => 'Almacén',
+        'titulo'         => 'Toma Física de Inventario',
+        'descripcion'    => 'Hoja imprimible para auditoría física agrupada por presentación, con espacio para conteo y diferencia.',
+        'icono'          => $icons['proforma'] ?? '',
+        'icono_cls'      => 'is-warning',
         'activo'         => true,
         'puede_exportar' => $puedeExportarStock,
     ],
@@ -289,6 +302,45 @@ $catalogoReportes = [
                                 <option value="MINIMO">En mínimo</option>
                                 <option value="AGOTADO">Agotados</option>
                             </select>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Filtros: Toma Física de Inventario -->
+                <div class="d-none" data-rep-pane="toma_fisica">
+                    <div class="row g-2">
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold mb-1" for="repTfAlmacen">Almacén</label>
+                            <select class="form-select form-select-sm" id="repTfAlmacen">
+                                <option value="">Todos los almacenes permitidos</option>
+                                <?php foreach ($almacenesPermitidos as $alm): ?>
+                                    <option value="<?= (int) $alm['id'] ?>"><?= htmlspecialchars((string) $alm['codigo'] . ' — ' . (string) $alm['nombre'], ENT_QUOTES, 'UTF-8') ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold mb-1" for="repTfTipo">Tipo de ítem</label>
+                            <select class="form-select form-select-sm" id="repTfTipo">
+                                <option value="">Todos</option>
+                                <?php foreach ($tiposItem as $clave => $meta): ?>
+                                    <option value="<?= htmlspecialchars($clave, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars((string) $meta['etiqueta'], ENT_QUOTES, 'UTF-8') ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold mb-1" for="repTfCategoria">Categoría</label>
+                            <select class="form-select form-select-sm" id="repTfCategoria">
+                                <option value="">Todas</option>
+                                <?php foreach ($categoriasActivas as $cat): ?>
+                                    <option value="<?= (int) $cat['id'] ?>"><?= htmlspecialchars((string) $cat['nombre'], ENT_QUOTES, 'UTF-8') ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div class="col-12 pt-1">
+                            <div class="form-check form-switch">
+                                <input class="form-check-input" type="checkbox" id="repTfIncluirCero">
+                                <label class="form-check-label small" for="repTfIncluirCero">Incluir ítems con stock en cero</label>
+                            </div>
                         </div>
                     </div>
                 </div>

@@ -27,6 +27,7 @@ class ReporteAlmacenController
                 ['etiqueta' => 'Centro de Reportes'],
             ],
             'almacenesPermitidos'  => $service->obtenerAlmacenesPermitidos($usuarioId, $empresaId),
+            'categoriasActivas'    => $service->obtenerCategoriasActivas($empresaId),
             'listasPreciosActivas' => (new ListaPrecioRepository())->listarActivas($empresaId),
             'tiposItem'            => ItemService::TIPO_ITEM_META,
             'tiposOperacion'       => KardexService::TIPO_OPERACION_META,
@@ -125,6 +126,52 @@ class ReporteAlmacenController
                 (int) ($_GET['almacen_id'] ?? 0)
             );
         }, 'application/pdf', false);
+    }
+
+    public function tomaFisicaImprimir(): void
+    {
+        try {
+            $filtros = [
+                'almacen_id'   => (int) ($_GET['almacen_id'] ?? 0),
+                'tipo_item'    => (string) ($_GET['tipo_item'] ?? ''),
+                'categoria_id' => (int) ($_GET['categoria_id'] ?? 0),
+                'incluir_cero' => !empty($_GET['incluir_cero']) && (string) $_GET['incluir_cero'] !== '0',
+            ];
+            $datos = (new ReporteAlmacenService())->obtenerDatosTomaFisica(
+                (int) ($_SESSION['empresa_id'] ?? 1),
+                (int) ($_SESSION['user_id'] ?? 0),
+                $filtros
+            );
+
+            View::render('almacen/toma_fisica_imprimir', $datos);
+        } catch (Throwable $e) {
+            $logDir = dirname(__DIR__, 3) . '/storage/logs';
+            if (!is_dir($logDir)) {
+                @mkdir($logDir, 0775, true);
+            }
+            @file_put_contents($logDir . '/app.log', sprintf('[%s] [REPORTES_ALMACEN] %s%s', date('Y-m-d H:i:s'), $e->getMessage(), PHP_EOL), FILE_APPEND | LOCK_EX);
+
+            http_response_code(500);
+            echo 'No se pudo generar la hoja de toma física de inventario.';
+            exit;
+        }
+    }
+
+    public function tomaFisicaExcel(): void
+    {
+        $this->descargar(function (): array {
+            $filtros = [
+                'almacen_id'   => (int) ($_GET['almacen_id'] ?? 0),
+                'tipo_item'    => (string) ($_GET['tipo_item'] ?? ''),
+                'categoria_id' => (int) ($_GET['categoria_id'] ?? 0),
+                'incluir_cero' => !empty($_GET['incluir_cero']) && (string) $_GET['incluir_cero'] !== '0',
+            ];
+            return (new ReporteAlmacenService())->exportarTomaFisicaExcel(
+                (int) ($_SESSION['empresa_id'] ?? 1),
+                (int) ($_SESSION['user_id'] ?? 0),
+                $filtros
+            );
+        }, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', true);
     }
 
     /**

@@ -98,13 +98,21 @@ $permisosUi = [
                     </select>
                 </div>
                 <div class="col-6 col-md-2">
+                    <select class="form-select form-select-sm" id="movFilterConcepto" aria-label="Filtrar por concepto">
+                        <option value="">Todos los conceptos</option>
+                        <?php foreach ($conceptos as $con): ?>
+                            <option value="<?= (int) $con['id'] ?>"><?= htmlspecialchars((string) $con['nombre'], ENT_QUOTES, 'UTF-8') ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="col-6 col-md-1">
                     <select class="form-select form-select-sm" id="movFilterEstado">
-                        <option value="">Todos los estados</option>
+                        <option value="">Estados</option>
                         <option value="CONFIRMADO">CONFIRMADO</option>
                         <option value="ANULADO">ANULADO</option>
                     </select>
                 </div>
-                <div class="col-6 col-md-3 d-flex gap-1 justify-content-end">
+                <div class="col-6 col-md-2 d-flex gap-1 justify-content-end">
                     <input type="date" class="form-control form-control-sm" id="movFilterDesde" title="Desde">
                     <input type="date" class="form-control form-control-sm" id="movFilterHasta" title="Hasta">
                     <button type="button" class="btn btn-sm btn-outline-secondary text-nowrap" id="btnLimpiarMov">

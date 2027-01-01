@@ -129,6 +129,12 @@ $permisosUi = [
 
                 <select class="form-select form-select-sm" id="comprasFilterProveedor" aria-label="Filtrar por proveedor"></select>
 
+                <select class="form-select form-select-sm w-auto" id="comprasFilterTipo" aria-label="Tipo">
+                    <option value="">Todos los tipos</option>
+                    <option value="MERCADERIA">Mercadería</option>
+                    <option value="GASTO_SERVICIO">Gasto / Servicio</option>
+                </select>
+
                 <select class="form-select form-select-sm w-auto" id="comprasFilterEstado" aria-label="Estado">
                     <option value="">Todos los estados</option>
                     <option value="BORRADOR">Borradores</option>

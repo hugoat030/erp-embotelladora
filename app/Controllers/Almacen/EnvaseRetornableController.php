@@ -7,11 +7,17 @@ namespace App\Controllers\Almacen;
 use App\Core\Response;
 use App\Core\View;
 use App\Services\Almacen\EnvaseRetornableService;
+use App\Services\Seguridad\AuditLogger;
 use App\Validators\Almacen\EnvaseRetornableValidator;
 use Throwable;
 
 class EnvaseRetornableController
 {
+    public const EVENTOS_AJUSTE_ESTADO = [
+        'LAVADO',
+        'MARCAR_DANADO',
+        'BAJA_DANADOS',
+    ];
     public function index(): void
     {
         $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
@@ -109,6 +115,38 @@ class EnvaseRetornableController
             Response::json(false, $val['message'] ?? 'Revisa los datos ingresados.', [], $val['errors'], null, 422);
         }
 
+        $tipoEvento = (string) ($val['data']['tipo_evento'] ?? '');
+        $esAjusteEstado = in_array($tipoEvento, self::EVENTOS_AJUSTE_ESTADO, true);
+        $permisoRequerido = $esAjusteEstado ? 'almacen.envases.editar' : 'almacen.envases.crear';
+
+        if (!$this->tienePermiso($permisoRequerido)) {
+            (new AuditLogger())->registrar(
+                'ACCESO_DENEGADO',
+                'seguridad',
+                $usuarioId > 0 ? $usuarioId : null,
+                null,
+                [
+                    'usuario'           => (string) ($_SESSION['user_usuario'] ?? ''),
+                    'metodo'            => 'POST',
+                    'ruta'              => '/almacen/envases/registrar',
+                    'tipo_evento'       => $tipoEvento,
+                    'permiso_requerido' => $permisoRequerido,
+                ],
+                $usuarioId > 0 ? $usuarioId : null,
+                $empresaId
+            );
+            Response::json(
+                false,
+                $esAjusteEstado
+                    ? 'No cuentas con permiso (almacen.envases.editar) para actualizar el estado operativo de envases.'
+                    : 'No cuentas con permiso (almacen.envases.crear) para registrar movimientos de envases.',
+                [],
+                ['tipo_evento' => 'Operación no autorizada para tu cargo.'],
+                null,
+                403
+            );
+        }
+
         try {
             $res = (new EnvaseRetornableService())->registrarEvento($empresaId, $usuarioId, $val['data']);
             if (!$res['ok']) {
@@ -133,6 +171,22 @@ class EnvaseRetornableController
             return is_array($decoded) ? $decoded : [];
         }
         return $_POST;
+    }
+
+    private function tienePermiso(string $permiso): bool
+    {
+        if (isset($_SESSION['user_permissions']) && is_array($_SESSION['user_permissions'])) {
+            return in_array($permiso, $_SESSION['user_permissions'], true);
+        }
+
+        $cargoCodigos = [];
+        if (isset($_SESSION['user_cargo_codigos']) && is_array($_SESSION['user_cargo_codigos'])) {
+            $cargoCodigos = array_map(static fn ($c): string => strtoupper((string) $c), $_SESSION['user_cargo_codigos']);
+        } elseif (!empty($_SESSION['user_cargo_codigo'])) {
+            $cargoCodigos = [strtoupper((string) $_SESSION['user_cargo_codigo'])];
+        }
+
+        return in_array('ADMIN', $cargoCodigos, true);
     }
 
     private function logError(string $message): void

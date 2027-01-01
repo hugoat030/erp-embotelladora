@@ -26,6 +26,11 @@ class CompraValidator
         'EXONERADO',
     ];
 
+    public const TIPOS_COMPRA = [
+        'MERCADERIA',
+        'GASTO_SERVICIO',
+    ];
+
     /**
      * @param array<string, mixed> $input
      * @return array{valid: bool, message?: string, errors: array<string, string>, data: array<string, mixed>}
@@ -44,8 +49,40 @@ class CompraValidator
             $errors['tercero_id'] = 'Selecciona el proveedor de la compra.';
         }
 
+        $tipoCompra = TextNormalizer::upper($input['tipo_compra'] ?? 'MERCADERIA');
+        if (!in_array($tipoCompra, self::TIPOS_COMPRA, true)) {
+            $errors['tipo_compra'] = 'Tipo de compra inválido.';
+            $tipoCompra = 'MERCADERIA';
+        }
+        $esGastoServicio = $tipoCompra === 'GASTO_SERVICIO';
+
+        $conceptoId = (int) ($input['concepto_id'] ?? 0);
+        $conceptoId = $conceptoId > 0 ? $conceptoId : null;
+        $descripcionGasto = TextNormalizer::clean($input['descripcion_gasto'] ?? '');
+        $montoGastoRaw = str_replace(',', '.', trim((string) ($input['monto_gasto'] ?? '')));
+        $montoGasto = 0.0;
+
+        if ($esGastoServicio) {
+            if ($conceptoId === null) {
+                $errors['concepto_id'] = 'Selecciona el concepto del gasto operativo.';
+            }
+            if ($descripcionGasto === '') {
+                $errors['descripcion_gasto'] = 'Describe brevemente el gasto o servicio.';
+            } elseif (mb_strlen($descripcionGasto, 'UTF-8') > 255) {
+                $errors['descripcion_gasto'] = 'La descripción no puede superar 255 caracteres.';
+            }
+            if ($montoGastoRaw === '' || !is_numeric($montoGastoRaw) || (float) $montoGastoRaw <= 0 || (float) $montoGastoRaw > 99999999.99) {
+                $errors['monto_gasto'] = 'Ingresa un monto de gasto mayor a 0.00.';
+            } else {
+                $montoGasto = round((float) $montoGastoRaw, 2);
+            }
+        } else {
+            $conceptoId = null;
+            $descripcionGasto = '';
+        }
+
         $almacenDestinoRaw = (int) ($input['almacen_destino_id'] ?? 0);
-        $almacenDestinoId = $almacenDestinoRaw > 0 ? $almacenDestinoRaw : null;
+        $almacenDestinoId = (!$esGastoServicio && $almacenDestinoRaw > 0) ? $almacenDestinoRaw : null;
 
         $hasComprobanteFields = array_key_exists('tipo_comprobante', $input)
             || array_key_exists('serie_comprobante', $input)
@@ -66,7 +103,7 @@ class CompraValidator
             $errors['numero_comprobante'] = 'El número de comprobante no puede superar 20 caracteres.';
         }
 
-        $nroGuia = TextNormalizer::upper($input['nro_guia_referencia'] ?? '');
+        $nroGuia = $esGastoServicio ? '' : TextNormalizer::upper($input['nro_guia_referencia'] ?? '');
         if ($nroGuia !== '' && mb_strlen($nroGuia, 'UTF-8') > 40) {
             $errors['nro_guia_referencia'] = 'La referencia de guía no puede superar 40 caracteres.';
         }
@@ -131,73 +168,75 @@ class CompraValidator
             $origen = 'MANUAL';
         }
 
-        $lineasRaw = $input['lineas'] ?? [];
-        if (is_string($lineasRaw)) {
-            $decoded = json_decode($lineasRaw, true);
-            $lineasRaw = is_array($decoded) ? $decoded : [];
-        }
-        if (!is_array($lineasRaw) || empty($lineasRaw)) {
-            $errors['lineas'] = 'Agrega al menos un ítem a la compra.';
-        }
-
         $lineas = [];
-        $paresVistos = [];
-        foreach ($lineasRaw as $idx => $ln) {
-            if (!is_array($ln)) {
-                continue;
+        if (!$esGastoServicio) {
+            $lineasRaw = $input['lineas'] ?? [];
+            if (is_string($lineasRaw)) {
+                $decoded = json_decode($lineasRaw, true);
+                $lineasRaw = is_array($decoded) ? $decoded : [];
             }
-            $nFila = $idx + 1;
-            $itemId = (int) ($ln['item_id'] ?? 0);
-            $unidadId = (int) ($ln['unidad_id'] ?? 0);
-            $itemUnidadRaw = (int) ($ln['item_unidad_id'] ?? 0);
-            $itemUnidadId = $itemUnidadRaw > 0 ? $itemUnidadRaw : null;
-            $cantStr = str_replace(',', '.', trim((string) ($ln['cantidad'] ?? '')));
-            $precioStr = str_replace(',', '.', trim((string) ($ln['precio_unitario'] ?? '0')));
-            $lote = TextNormalizer::upper($ln['lote_codigo'] ?? '');
-            $venc = trim((string) ($ln['fecha_vencimiento'] ?? ''));
-
-            if ($itemId <= 0) {
-                $errors['lineas'] = sprintf('Línea %d: selecciona un ítem válido.', $nFila);
-                break;
-            }
-            $parKey = $itemId . '|' . $lote;
-            if (isset($paresVistos[$parKey])) {
-                $errors['lineas'] = $lote !== ''
-                    ? sprintf('Línea %d: ya existe el mismo ítem con el lote %s; ajusta la cantidad en esa línea.', $nFila, $lote)
-                    : sprintf('Línea %d: el ítem ya está incluido en el documento; ajusta la cantidad o indica un lote distinto.', $nFila);
-                break;
-            }
-            $paresVistos[$parKey] = true;
-            if ($unidadId <= 0 && $itemUnidadId === null) {
-                $errors['lineas'] = sprintf('Línea %d: selecciona una unidad de medida.', $nFila);
-                break;
-            }
-            if ($cantStr === '' || !is_numeric($cantStr) || (float) $cantStr <= 0 || (float) $cantStr > 99999999.9999) {
-                $errors['lineas'] = sprintf('Línea %d: la cantidad debe ser mayor a 0.', $nFila);
-                break;
-            }
-            if ($precioStr === '' || !is_numeric($precioStr) || (float) $precioStr < 0 || (float) $precioStr > 99999999.9999) {
-                $errors['lineas'] = sprintf('Línea %d: el costo unitario base debe ser mayor o igual a 0.', $nFila);
-                break;
-            }
-            if ($lote !== '' && mb_strlen($lote) > 50) {
-                $errors['lineas'] = sprintf('Línea %d: el código de lote no puede superar 50 caracteres.', $nFila);
-                break;
-            }
-            if ($venc !== '' && !$this->esFechaValida($venc)) {
-                $errors['lineas'] = sprintf('Línea %d: fecha de vencimiento de lote inválida.', $nFila);
-                break;
+            if (!is_array($lineasRaw) || empty($lineasRaw)) {
+                $errors['lineas'] = 'Agrega al menos un ítem a la compra.';
             }
 
-            $lineas[] = [
-                'item_id'           => $itemId,
-                'unidad_id'         => $unidadId,
-                'item_unidad_id'    => $itemUnidadId,
-                'cantidad'          => round((float) $cantStr, 4),
-                'precio_unitario'   => round((float) $precioStr, 4),
-                'lote_codigo'       => $lote !== '' ? $lote : null,
-                'fecha_vencimiento' => $venc !== '' ? $venc : null,
-            ];
+            $paresVistos = [];
+            foreach ($lineasRaw as $idx => $ln) {
+                if (!is_array($ln)) {
+                    continue;
+                }
+                $nFila = $idx + 1;
+                $itemId = (int) ($ln['item_id'] ?? 0);
+                $unidadId = (int) ($ln['unidad_id'] ?? 0);
+                $itemUnidadRaw = (int) ($ln['item_unidad_id'] ?? 0);
+                $itemUnidadId = $itemUnidadRaw > 0 ? $itemUnidadRaw : null;
+                $cantStr = str_replace(',', '.', trim((string) ($ln['cantidad'] ?? '')));
+                $precioStr = str_replace(',', '.', trim((string) ($ln['precio_unitario'] ?? '0')));
+                $lote = TextNormalizer::upper($ln['lote_codigo'] ?? '');
+                $venc = trim((string) ($ln['fecha_vencimiento'] ?? ''));
+
+                if ($itemId <= 0) {
+                    $errors['lineas'] = sprintf('Línea %d: selecciona un ítem válido.', $nFila);
+                    break;
+                }
+                $parKey = $itemId . '|' . $lote;
+                if (isset($paresVistos[$parKey])) {
+                    $errors['lineas'] = $lote !== ''
+                        ? sprintf('Línea %d: ya existe el mismo ítem con el lote %s; ajusta la cantidad en esa línea.', $nFila, $lote)
+                        : sprintf('Línea %d: el ítem ya está incluido en el documento; ajusta la cantidad o indica un lote distinto.', $nFila);
+                    break;
+                }
+                $paresVistos[$parKey] = true;
+                if ($unidadId <= 0 && $itemUnidadId === null) {
+                    $errors['lineas'] = sprintf('Línea %d: selecciona una unidad de medida.', $nFila);
+                    break;
+                }
+                if ($cantStr === '' || !is_numeric($cantStr) || (float) $cantStr <= 0 || (float) $cantStr > 99999999.9999) {
+                    $errors['lineas'] = sprintf('Línea %d: la cantidad debe ser mayor a 0.', $nFila);
+                    break;
+                }
+                if ($precioStr === '' || !is_numeric($precioStr) || (float) $precioStr < 0 || (float) $precioStr > 99999999.9999) {
+                    $errors['lineas'] = sprintf('Línea %d: el costo unitario base debe ser mayor o igual a 0.', $nFila);
+                    break;
+                }
+                if ($lote !== '' && mb_strlen($lote) > 50) {
+                    $errors['lineas'] = sprintf('Línea %d: el código de lote no puede superar 50 caracteres.', $nFila);
+                    break;
+                }
+                if ($venc !== '' && !$this->esFechaValida($venc)) {
+                    $errors['lineas'] = sprintf('Línea %d: fecha de vencimiento de lote inválida.', $nFila);
+                    break;
+                }
+
+                $lineas[] = [
+                    'item_id'           => $itemId,
+                    'unidad_id'         => $unidadId,
+                    'item_unidad_id'    => $itemUnidadId,
+                    'cantidad'          => round((float) $cantStr, 4),
+                    'precio_unitario'   => round((float) $precioStr, 4),
+                    'lote_codigo'       => $lote !== '' ? $lote : null,
+                    'fecha_vencimiento' => $venc !== '' ? $venc : null,
+                ];
+            }
         }
 
         if (!empty($errors)) {
@@ -214,6 +253,10 @@ class CompraValidator
             'errors' => [],
             'data'   => [
                 'id'                     => $id,
+                'tipo_compra'            => $tipoCompra,
+                'concepto_id'            => $conceptoId,
+                'descripcion_gasto'      => $descripcionGasto !== '' ? $descripcionGasto : null,
+                'monto_gasto'            => $montoGasto,
                 'tercero_id'             => $terceroId,
                 'almacen_destino_id'     => $almacenDestinoId,
                 'has_comprobante_fields' => $hasComprobanteFields,
