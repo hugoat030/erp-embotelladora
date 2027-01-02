@@ -295,6 +295,18 @@
     color: var(--erp-text-muted);
 }
 
+.ts-dropdown.erp-ts-dropdown .optgroup-header.erp-ts-optgroup-header {
+    padding: 0.35rem 0.65rem;
+    font-size: var(--erp-font-size-xs);
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--erp-primary);
+    background-color: var(--erp-bg-surface-alt);
+    border-top: 1px solid var(--erp-border-color);
+    border-bottom: 1px solid var(--erp-border-color);
+}
+
 .erp-ts-option-title {
     font-weight: 500;
     line-height: 1.25;

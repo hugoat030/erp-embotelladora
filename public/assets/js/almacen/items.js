@@ -2,9 +2,9 @@
  * Módulo Almacén — Catálogo de Ítems, Conversiones y Categorías.
  */
 import { apiFetch } from '../core/api.js';
-import { formatQty } from '../core/formatters.js';
+import { abreviarRazonSocial, formatDateUi, formatMoneyPen, formatQty, formatUnitCostPen } from '../core/formatters.js';
 import { renderIcon } from '../core/icons.js';
-import { createSearchSelect, replaceSelectOptions } from '../core/select.js';
+import { createRemoteSelect, createSearchSelect, replaceSelectOptions } from '../core/select.js';
 import { createServerTable, escapeHtml } from '../core/table.js';
 import { confirmarAccion, mostrarAlerta, mostrarToast } from '../core/ui.js';
 
@@ -51,6 +51,20 @@ if (rootEl) {
     const lblUnidadBaseConv = document.getElementById('lblUnidadBaseConv');
     const convBody = document.getElementById('itemConversionesBody');
     const btnAgregarConv = document.getElementById('btnAgregarConversion');
+    const itemModalTabs = document.getElementById('itemModalTabs');
+    const btnTabItemDatos = document.getElementById('btnTabItemDatos');
+    const btnTabItemHistorial = document.getElementById('btnTabItemHistorial');
+    const itemHistTotalCount = document.getElementById('itemHistTotalCount');
+    const itemHistUltimoCosto = document.getElementById('itemHistUltimoCosto');
+    const itemHistMejorCosto = document.getElementById('itemHistMejorCosto');
+    const itemHistMejorProv = document.getElementById('itemHistMejorProv');
+    const itemHistState = document.getElementById('itemHistState');
+    const itemHistTableWrap = document.getElementById('itemHistTableWrap');
+    const itemHistThMillar = document.getElementById('itemHistThMillar');
+    const itemHistTableBody = document.getElementById('itemHistTableBody');
+    let convSeq = 0;
+    let histCargadoParaItemId = 0;
+    let modoSoloLectura = false;
 
     // Modal Categorías
     const modalCatEl = document.getElementById('modalCategorias');
@@ -234,19 +248,37 @@ if (rootEl) {
         }
     }
 
+    function limpiarInstanciasConversiones() {
+        convBody?.querySelectorAll('[data-conv-field="tercero_id"]').forEach((sel) => {
+            sel.tomselect?.destroy();
+        });
+    }
+
     function renderEmptyConvRow() {
+        limpiarInstanciasConversiones();
         convBody.innerHTML = `
             <tr id="itemConversionesEmpty">
-                <td colspan="3" class="text-center small text-muted py-2">
-                    Sin conversiones adicionales. Este ítem operará con su unidad base.
+                <td colspan="5" class="text-center small text-muted py-2">
+                    Sin presentaciones adicionales. Este ítem operará con su unidad base.
                 </td>
             </tr>
         `;
     }
 
+    function obtenerLabelUnidadBaseActual() {
+        const opt = selectUnidadBase?.selectedOptions?.[0];
+        return opt?.dataset?.abrev || 'und base';
+    }
+
     function agregarFilaConversion(data = {}) {
         const emptyRow = document.getElementById('itemConversionesEmpty');
         if (emptyRow) emptyRow.remove();
+
+        const seq = ++convSeq;
+        const convId = Number(data.id || 0);
+        const enUso = Boolean(data.en_uso) || Number(data.referencias_count || 0) > 0;
+        const refsCount = Number(data.referencias_count || 0);
+        const abrevBase = obtenerLabelUnidadBaseActual();
 
         const optionsHtml = [
             '<option value="">Seleccionar...</option>',
@@ -258,41 +290,275 @@ if (rootEl) {
 
         const tr = document.createElement('tr');
         tr.dataset.convRow = 'true';
+        if (convId > 0) tr.dataset.convId = String(convId);
+        if (enUso) {
+            tr.dataset.enUso = '1';
+            tr.dataset.refsCount = String(refsCount);
+        }
+
         tr.innerHTML = `
-            <td>
+            <td data-conv-col="unidad" data-label="Unidad alterna">
                 <select class="form-select form-select-sm" data-conv-field="unidad_id" required>${optionsHtml}</select>
             </td>
-            <td>
+            <td data-conv-col="factor" data-label="Equivale a (${escapeHtml(abrevBase)})">
                 <input type="number" step="0.0001" min="0.0001" class="form-control form-control-sm erp-mono text-end"
-                       data-conv-field="factor_conversion" value="${escapeHtml(data.factor_conversion ?? '')}" placeholder="Ej. 12" required>
+                       data-conv-field="factor_conversion" value="${escapeHtml(data.factor_conversion ?? '')}" placeholder="Ej. 5200" required>
             </td>
-            <td class="text-end">
-                <button type="button" class="btn btn-sm btn-outline-danger" data-remove-conv="true" title="Quitar conversión" aria-label="Quitar conversión">
+            <td data-conv-col="proveedor" data-label="Proveedor (opcional)">
+                <select class="form-select form-select-sm" data-conv-field="tercero_id" id="item_conv_prov_${seq}"></select>
+            </td>
+            <td data-conv-col="etiqueta" data-label="Alias / Presentación comercial">
+                <input type="text" maxlength="120" class="form-control form-control-sm text-uppercase"
+                       data-conv-field="etiqueta" value="${escapeHtml(data.etiqueta ?? '')}" placeholder="Ej. TAPA FENIX - CAJA X 5200">
+            </td>
+            <td class="text-end" data-conv-col="remove">
+                <button type="button" class="btn btn-sm ${enUso ? 'btn-outline-warning' : 'btn-outline-danger'}" data-remove-conv="true"
+                        title="${enUso ? 'Desactivar presentación (tiene historial)' : 'Quitar presentación'}"
+                        aria-label="Quitar presentación">
                     ${renderIcon('eliminar')}
                 </button>
             </td>
         `;
         convBody.appendChild(tr);
+
+        const selProv = tr.querySelector('[data-conv-field="tercero_id"]');
+        const tsProv = createRemoteSelect(selProv, {
+            endpoint: `${baseUrl}/directorio/terceros/buscar?rol=PROVEEDOR`,
+            placeholder: 'General (todos)...',
+            wrapperClass: 'erp-ts-modal-sm',
+            dropdownParent: 'body',
+            onChange: () => { isDirty = true; },
+        });
+
+        if (tsProv && Number(data.tercero_id || 0) > 0 && data.tercero_nombre) {
+            const optProv = {
+                value: String(data.tercero_id),
+                label: String(data.tercero_nombre),
+                sublabel: String(data.tercero_documento || ''),
+            };
+            tsProv.addOption(optProv);
+            tsProv.setValue(String(data.tercero_id), true);
+        }
+
+        if (modoSoloLectura) {
+            tr.querySelectorAll('input, select, button').forEach((el) => { el.disabled = true; });
+            tsProv?.disable();
+        }
+
+        return tr;
     }
 
     function leerConversiones() {
         const rows = convBody.querySelectorAll('tr[data-conv-row="true"]');
         return Array.from(rows).map((tr) => ({
+            id: Number(tr.dataset.convId || 0) || null,
+            tercero_id: Number(tr.querySelector('[data-conv-field="tercero_id"]')?.value || 0) || null,
             unidad_id: Number(tr.querySelector('[data-conv-field="unidad_id"]')?.value || 0),
+            etiqueta: (tr.querySelector('[data-conv-field="etiqueta"]')?.value ?? '').trim().toUpperCase(),
             factor_conversion: tr.querySelector('[data-conv-field="factor_conversion"]')?.value ?? '',
         }));
     }
 
-    selectUnidadBase?.addEventListener('change', actualizarLabelUnidadBase);
+    function formatUnitCostMoneda(val, moneda = 'PEN') {
+        const n = Number(val ?? 0);
+        if (!Number.isFinite(n)) return moneda === 'USD' ? 'US$ 0.0000' : 'S/ 0.0000';
+        if (String(moneda).toUpperCase() === 'USD') {
+            return `US$ ${n.toLocaleString('en-US', { minimumFractionDigits: 4, maximumFractionDigits: 4 })}`;
+        }
+        return formatUnitCostPen(n);
+    }
+
+    function formatMoneyMoneda2(val, moneda = 'PEN') {
+        const n = Number(val ?? 0);
+        if (!Number.isFinite(n)) return moneda === 'USD' ? 'US$ 0.00' : 'S/ 0.00';
+        if (String(moneda).toUpperCase() === 'USD') {
+            return `US$ ${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        }
+        return formatMoneyPen(n);
+    }
+
+    function resetearPanelHistorial() {
+        histCargadoParaItemId = 0;
+        if (itemHistTotalCount) itemHistTotalCount.textContent = '—';
+        if (itemHistUltimoCosto) itemHistUltimoCosto.textContent = '—';
+        if (itemHistMejorCosto) itemHistMejorCosto.textContent = '—';
+        if (itemHistMejorProv) itemHistMejorProv.textContent = '';
+        if (itemHistTableBody) itemHistTableBody.innerHTML = '';
+        itemHistTableWrap?.classList.add('d-none');
+        itemHistThMillar?.classList.add('d-none');
+        if (itemHistState) {
+            itemHistState.className = 'text-center small text-secondary py-4';
+            itemHistState.textContent = 'Selecciona la pestaña para consultar el historial comparativo de proveedores.';
+            itemHistState.classList.remove('d-none');
+        }
+    }
+
+    function activarTabItem(tabBtn) {
+        if (!tabBtn || !window.bootstrap?.Tab) return;
+        window.bootstrap.Tab.getOrCreateInstance(tabBtn).show();
+    }
+
+    function aplicarModoSoloLecturaModal(soloLectura) {
+        modoSoloLectura = soloLectura;
+        form?.querySelectorAll('#paneItemDatos input, #paneItemDatos select, #paneItemDatos textarea, #btnAgregarConversion').forEach((ctrl) => {
+            if (ctrl.id === 'item_id') return;
+            ctrl.disabled = soloLectura;
+            if (ctrl.tomselect) {
+                if (soloLectura) ctrl.tomselect.disable();
+                else ctrl.tomselect.enable();
+            }
+        });
+        btnGuardar?.classList.toggle('d-none', soloLectura);
+    }
+
+    async function cargarHistorialComparativoItem(itemId) {
+        if (!itemId || histCargadoParaItemId === itemId) return;
+        if (itemHistState) {
+            itemHistState.className = 'text-center small text-secondary py-4';
+            itemHistState.innerHTML = `${renderIcon('cargando', 'erp-spin me-1')}Cargando historial de compras confirmadas...`;
+            itemHistState.classList.remove('d-none');
+        }
+        itemHistTableWrap?.classList.add('d-none');
+
+        try {
+            const res = await apiFetch(`${baseUrl}/almacen/items/historial-compras?id=${itemId}`, { method: 'GET' });
+            if (!res.ok || !res.data) {
+                if (itemHistState) {
+                    itemHistState.className = 'text-center small text-danger py-4';
+                    itemHistState.textContent = res.message || 'No se pudo cargar el historial comparativo.';
+                }
+                return;
+            }
+
+            histCargadoParaItemId = itemId;
+            const d = res.data;
+            const rows = Array.isArray(d.items) ? d.items : [];
+            const resumen = d.resumen || {};
+            const abrevBase = d.item?.unidad_abrev || 'UND';
+            const mostrarMillar = Boolean(d.mostrar_millar);
+
+            if (itemHistTotalCount) itemHistTotalCount.textContent = String(resumen.total_compras ?? 0);
+            if (itemHistUltimoCosto) {
+                itemHistUltimoCosto.textContent = resumen.ultimo_costo_pen !== null && resumen.ultimo_costo_pen !== undefined
+                    ? `${formatUnitCostPen(resumen.ultimo_costo_pen)} / ${abrevBase}`
+                    : '—';
+            }
+            if (itemHistMejorCosto) {
+                itemHistMejorCosto.textContent = resumen.mejor_costo_pen !== null && resumen.mejor_costo_pen !== undefined
+                    ? `${formatUnitCostPen(resumen.mejor_costo_pen)} / ${abrevBase}`
+                    : '—';
+            }
+            if (itemHistMejorProv) {
+                const provMejor = abreviarRazonSocial(resumen.mejor_proveedor || '');
+                itemHistMejorProv.textContent = provMejor || '';
+                itemHistMejorProv.title = resumen.mejor_proveedor || '';
+            }
+
+            if (rows.length === 0) {
+                if (itemHistState) {
+                    itemHistState.className = 'text-center small text-muted py-4';
+                    itemHistState.textContent = 'Aún no existen compras confirmadas registradas para este ítem.';
+                }
+                return;
+            }
+
+            itemHistThMillar?.classList.toggle('d-none', !mostrarMillar);
+            const mejorPen = resumen.mejor_costo_pen !== null && resumen.mejor_costo_pen !== undefined
+                ? Number(resumen.mejor_costo_pen)
+                : null;
+
+            if (itemHistTableBody) {
+                itemHistTableBody.innerHTML = rows.map((r) => {
+                    const provRaw = String(r.proveedor_nombre || '');
+                    const provVis = abreviarRazonSocial(provRaw) || '—';
+                    const esMejor = !r.es_bonificacion && mejorPen !== null && r.costo_base_pen > 0 && Math.abs(Number(r.costo_base_pen) - mejorPen) < 0.00005;
+                    const mejorTag = esMejor ? ' <span class="badge erp-badge-success ms-1">Mejor</span>' : '';
+                    const precioTxt = r.es_bonificacion
+                        ? '<span class="badge erp-badge-info">Bonificación</span>'
+                        : `<span class="fw-semibold">${escapeHtml(formatUnitCostMoneda(r.precio_pagado, r.moneda))}</span> <span class="text-secondary">(${escapeHtml(r.modo_igv_corto)})</span>`;
+                    const costoBaseTxt = r.es_bonificacion
+                        ? '<span class="text-muted">—</span>'
+                        : `<span class="fw-bold ${esMejor ? 'text-success' : 'text-dark'}">${escapeHtml(formatUnitCostMoneda(r.costo_unitario_base, r.moneda))}</span> <span class="text-muted">/ ${escapeHtml(abrevBase)}</span>${mejorTag}${r.moneda === 'USD' ? `<div class="text-muted">≈ ${escapeHtml(formatUnitCostPen(r.costo_base_pen))}</div>` : ''}`;
+                    const millarCol = mostrarMillar
+                        ? `<td class="text-end erp-mono text-nowrap">${(!r.es_bonificacion && r.costo_millar !== null) ? `<span class="fw-semibold text-primary">${escapeHtml(formatMoneyMoneda2(r.costo_millar, r.moneda))}</span> <span class="text-muted">/ millar</span>` : '<span class="text-muted">—</span>'}</td>`
+                        : '';
+
+                    return `
+                        <tr>
+                            <td class="text-nowrap">
+                                <div class="erp-mono fw-semibold">${escapeHtml(formatDateUi(r.fecha_emision))}</div>
+                                <div class="erp-mono text-secondary">${escapeHtml(r.comprobante)}</div>
+                            </td>
+                            <td>
+                                <div class="fw-semibold text-dark" title="${escapeHtml(provRaw)}">${escapeHtml(provVis)}</div>
+                                <div class="erp-mono text-muted">${escapeHtml(r.proveedor_documento)}</div>
+                            </td>
+                            <td>
+                                <div class="fw-medium">${escapeHtml(r.presentacion)}</div>
+                                <div class="text-secondary erp-mono">Cant: ${escapeHtml(formatQty(r.cantidad))} (${escapeHtml(formatQty(r.cantidad_base))} ${escapeHtml(abrevBase)})</div>
+                            </td>
+                            <td class="text-end erp-mono text-nowrap">×${escapeHtml(formatQty(r.factor_conversion))}</td>
+                            <td class="text-end erp-mono text-nowrap">${precioTxt}</td>
+                            <td class="text-end erp-mono text-nowrap">${costoBaseTxt}</td>
+                            ${millarCol}
+                        </tr>
+                    `;
+                }).join('');
+            }
+
+            itemHistState?.classList.add('d-none');
+            itemHistTableWrap?.classList.remove('d-none');
+        } catch {
+            if (itemHistState) {
+                itemHistState.className = 'text-center small text-danger py-4';
+                itemHistState.textContent = 'Error de conexión al consultar el historial de proveedores.';
+            }
+        }
+    }
+
+    btnTabItemHistorial?.addEventListener('shown.bs.tab', () => {
+        const currentId = Number(document.getElementById('item_id')?.value || 0);
+        if (currentId > 0) {
+            cargarHistorialComparativoItem(currentId);
+        }
+    });
+
+    selectUnidadBase?.addEventListener('change', () => {
+        actualizarLabelUnidadBase();
+        const abrev = obtenerLabelUnidadBaseActual();
+        convBody?.querySelectorAll('td[data-conv-col="factor"]').forEach((td) => {
+            td.dataset.label = `Equivale a (${abrev})`;
+        });
+    });
     selectTipo?.addEventListener('change', () => sincronizarSwitchesPorTipo({ aplicarSugeridos: true }));
     btnAgregarConv?.addEventListener('click', () => {
-        agregarFilaConversion();
+        const nuevaTr = agregarFilaConversion();
         isDirty = true;
+        if (nuevaTr) {
+            nuevaTr.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            nuevaTr.querySelector('[data-conv-field="unidad_id"]')?.focus();
+        }
     });
-    convBody?.addEventListener('click', (event) => {
+    convBody?.addEventListener('click', async (event) => {
         const btn = event.target.closest('button[data-remove-conv="true"]');
-        if (!btn) return;
-        btn.closest('tr')?.remove();
+        if (!btn || modoSoloLectura) return;
+        const tr = btn.closest('tr');
+        if (!tr) return;
+
+        if (tr.dataset.enUso === '1') {
+            const ok = await confirmarAccion({
+                titulo: 'Presentación con historial',
+                texto: 'Esta presentación ya está referenciada en compras o recetas. Al guardar el ítem se desactivará automáticamente en lugar de eliminarse para conservar la trazabilidad histórica. ¿Deseas retirarla de las presentaciones activas?',
+                textoConfirmar: 'Sí, desactivar al guardar',
+                textoCancelar: 'Mantener',
+                icono: 'warning',
+                peligro: false,
+            });
+            if (!ok) return;
+        }
+
+        tr.querySelector('[data-conv-field="tercero_id"]')?.tomselect?.destroy();
+        tr.remove();
         if (!convBody.querySelector('tr[data-conv-row="true"]')) {
             renderEmptyConvRow();
         }
@@ -377,12 +643,17 @@ if (rootEl) {
             const stockBajo = item.controla_stock && item.stock_minimo > 0 && item.stock_total <= item.stock_minimo;
 
             const btns = [];
+            if (item.es_comprable) {
+                btns.push(`<button type="button" class="btn btn-outline-secondary erp-alm-action-btn" data-action="comparativo" data-id="${id}" title="Historial y comparativo de proveedores">${renderIcon('proveedor')}</button>`);
+            }
             if (perms.editar) {
-                btns.push(`<button type="button" class="btn btn-outline-primary erp-alm-action-btn" data-action="editar" data-id="${id}" title="Editar ítem y conversiones">${renderIcon('editar')}</button>`);
+                btns.push(`<button type="button" class="btn btn-outline-primary erp-alm-action-btn" data-action="editar" data-id="${id}" title="Editar ítem y presentaciones">${renderIcon('editar')}</button>`);
+            } else if (!item.es_comprable) {
+                btns.push(`<button type="button" class="btn btn-outline-secondary erp-alm-action-btn" data-action="ver" data-id="${id}" title="Ver ficha del ítem">${renderIcon('ver')}</button>`);
             }
             if (perms.estado) {
                 if (activo) {
-                    btns.push(`<button type="button" class="btn btn-outline-danger erp-alm-action-btn" data-action="estado" data-id="${id}" data-next="INACTIVO" title="Desactivar ítem">${renderIcon('inactivo')}</button>`);
+                    btns.push(`<button type="button" class="btn btn-outline-warning erp-alm-action-btn" data-action="estado" data-id="${id}" data-next="INACTIVO" title="Desactivar ítem">${renderIcon('inactivo')}</button>`);
                 } else {
                     btns.push(`<button type="button" class="btn btn-outline-success erp-alm-action-btn" data-action="estado" data-id="${id}" data-next="ACTIVO" title="Activar ítem">${renderIcon('activo')}</button>`);
                 }
@@ -416,8 +687,12 @@ if (rootEl) {
     });
 
     btnNuevo?.addEventListener('click', () => {
+        aplicarModoSoloLecturaModal(false);
         form.reset();
         clearErrors();
+        resetearPanelHistorial();
+        itemModalTabs?.classList.add('d-none');
+        activarTabItem(btnTabItemDatos);
         document.getElementById('item_id').value = '';
         if (inputSku) inputSku.readOnly = false;
         if (selectUnidadBase) selectUnidadBase.disabled = false;
@@ -487,7 +762,9 @@ if (rootEl) {
         const itemRow = cache.get(id);
         if (!itemRow) return;
 
-        if (btn.dataset.action === 'editar') {
+        if (btn.dataset.action === 'editar' || btn.dataset.action === 'comparativo' || btn.dataset.action === 'ver') {
+            const abrirEnComparativo = btn.dataset.action === 'comparativo';
+            const soloLectura = !perms.editar || btn.dataset.action === 'ver';
             try {
                 const res = await apiFetch(`${baseUrl}/almacen/items/detalle?id=${id}`, { method: 'GET' });
                 if (!res.ok || !res.data?.item) {
@@ -497,8 +774,11 @@ if (rootEl) {
                 const it = res.data.item;
                 const convs = Array.isArray(res.data.conversiones) ? res.data.conversiones : [];
 
+                aplicarModoSoloLecturaModal(false);
                 form.reset();
                 clearErrors();
+                resetearPanelHistorial();
+
                 document.getElementById('item_id').value = String(it.id);
                 document.getElementById('item_sku').value = it.sku;
                 document.getElementById('item_nombre').value = it.nombre;
@@ -518,15 +798,31 @@ if (rootEl) {
                 document.getElementById('item_es_comprable').checked = Boolean(it.es_comprable);
                 document.getElementById('item_es_vendible').checked = Boolean(it.es_vendible);
                 sincronizarSwitchesPorTipo({ aplicarSugeridos: false });
-
-                const tieneUso = Number(it.referencias_total ?? 0) > 0;
-                if (inputSku) inputSku.readOnly = tieneUso;
-                if (selectUnidadBase) selectUnidadBase.disabled = tieneUso;
+                actualizarLabelUnidadBase();
 
                 renderEmptyConvRow();
                 convs.forEach((c) => agregarFilaConversion(c));
-                actualizarLabelUnidadBase();
-                modalTitle.textContent = `Editar ítem — ${it.sku}`;
+
+                if (soloLectura) {
+                    aplicarModoSoloLecturaModal(true);
+                } else {
+                    const tieneUso = Number(it.referencias_total ?? 0) > 0;
+                    if (inputSku) inputSku.readOnly = tieneUso;
+                    if (selectUnidadBase) selectUnidadBase.disabled = tieneUso;
+                }
+
+                const mostrarPestanas = Boolean(it.es_comprable);
+                itemModalTabs?.classList.toggle('d-none', !mostrarPestanas);
+                if (mostrarPestanas && abrirEnComparativo) {
+                    activarTabItem(btnTabItemHistorial);
+                    cargarHistorialComparativoItem(Number(it.id));
+                } else {
+                    activarTabItem(btnTabItemDatos);
+                }
+
+                modalTitle.textContent = soloLectura
+                    ? `Ficha de ítem — ${it.sku}`
+                    : `Editar ítem — ${it.sku}`;
                 isDirty = false;
                 modal?.show();
             } catch {

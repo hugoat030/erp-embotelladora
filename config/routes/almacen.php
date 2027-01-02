@@ -67,6 +67,10 @@ return [
             'handler'    => [ItemController::class, 'detalle'],
             'middleware' => $guardGet('almacen.items.ver'),
         ],
+        '/almacen/items/historial-compras' => [
+            'handler'    => [ItemController::class, 'historialCompras'],
+            'middleware' => $guardGet('almacen.items.ver'),
+        ],
         // Selector remoto ligero accesible para cualquier usuario autenticado que opere Stock/Kardex/Envases/Reportes
         '/almacen/items/buscar' => [
             'handler'    => [ItemController::class, 'buscar'],

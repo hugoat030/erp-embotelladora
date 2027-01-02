@@ -6,7 +6,7 @@ import { apiFetch } from '../core/api.js';
 import { cargarAdjuntosEntidad, createAdjuntosController, renderListaAdjuntosHtml } from '../core/adjuntos.js';
 import { abreviarRazonSocial, formatDateUi, formatMoneyPen, formatQty, formatUnitCostPen } from '../core/formatters.js';
 import { renderIcon } from '../core/icons.js';
-import { createRemoteSelect } from '../core/select.js';
+import { createRemoteSelect, invalidateRemoteSelectCache } from '../core/select.js';
 import { createServerTable, escapeHtml } from '../core/table.js';
 import { confirmarAccion, mostrarAlerta, mostrarToast } from '../core/ui.js';
 import { createCompraIAController } from './compra_ia.js';
@@ -171,6 +171,10 @@ if (rootEl) {
                 const oEl = document.getElementById('cmp_observaciones');
                 if (oEl) oEl.value = String(data.observaciones);
             }
+
+            const provIaId = Number(data.tercero_id || selectProveedor?.value || 0);
+            await cargarUltimosPreciosProveedor(provIaId);
+
             if (Array.isArray(data.lineas) && data.lineas.length > 0) {
                 limpiarLineasModal();
                 for (const ln of data.lineas) {
@@ -201,7 +205,9 @@ if (rootEl) {
     let lineaSeq = 0;
     let confAsigSeq = 0;
     let detalleActual = null;
+    let proveedorPreloadToken = 0;
     const rowItemMeta = new WeakMap();
+    const ultimosPreciosProveedorMap = new Map();
 
     const confState = {
         compraId: 0,
@@ -232,6 +238,45 @@ if (rootEl) {
             return `$ ${num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
         }
         return formatMoneyPen(num);
+    }
+
+    function formatUnitPriceMoneda(val, moneda = 'PEN') {
+        const num = Number(val || 0);
+        if (String(moneda).toUpperCase() === 'USD') {
+            return `$ ${num.toLocaleString('en-US', { minimumFractionDigits: 4, maximumFractionDigits: 4 })}`;
+        }
+        return formatUnitCostPen(num);
+    }
+
+    function invalidarCacheSelectoresItemsModal() {
+        lineasBody?.querySelectorAll('[data-cmp-field="item_id"]').forEach((sel) => {
+            if (sel?.tomselect) {
+                invalidateRemoteSelectCache(sel.tomselect);
+            }
+        });
+    }
+
+    async function cargarUltimosPreciosProveedor(terceroId) {
+        const token = ++proveedorPreloadToken;
+        ultimosPreciosProveedorMap.clear();
+        invalidarCacheSelectoresItemsModal();
+
+        const provId = Number(terceroId || 0);
+        if (provId <= 0) return;
+
+        try {
+            const res = await apiFetch(`${baseUrl}/compras/ultimos-precios-proveedor?tercero_id=${provId}`, { method: 'GET' });
+            if (token !== proveedorPreloadToken || !res.ok) return;
+            const items = Array.isArray(res.data?.items) ? res.data.items : [];
+            items.forEach((it) => {
+                const itemId = Number(it.item_id || 0);
+                if (itemId > 0) {
+                    ultimosPreciosProveedorMap.set(itemId, it);
+                }
+            });
+        } catch {
+            // Degradación silenciosa al ingreso manual si falla la consulta histórica
+        }
     }
 
     function abrirModalImpresion(compraId, codigo = '') {
@@ -397,6 +442,7 @@ if (rootEl) {
             itemUnidadId: itemUndRaw !== '' ? Number(itemUndRaw) : null,
             factor: Number(opt.dataset.factor || 1),
             esBase: opt.dataset.esBase === '1',
+            abrev: opt.dataset.abrev || tr.dataset.unidadBaseAbrev || 'und',
         };
     }
 
@@ -411,14 +457,32 @@ if (rootEl) {
             return;
         }
 
-        const unidades = Array.isArray(itemOpt.unidades) ? itemOpt.unidades : [];
-        unidades.forEach((u) => {
+        const provActual = Number(selectProveedor?.value || 0);
+        const selConvId = selectedItemUnidadId ? Number(selectedItemUnidadId) : 0;
+        const rawUnidades = Array.isArray(itemOpt.unidades) ? itemOpt.unidades : [];
+        const unidadesFiltradas = rawUnidades
+            .filter((u) => {
+                if (u.es_base) return true;
+                if (selConvId > 0 && Number(u.item_unidad_id || 0) === selConvId) return true;
+                const uProv = u.tercero_id ? Number(u.tercero_id) : 0;
+                if (provActual > 0 && uProv > 0 && uProv !== provActual) return false;
+                return true;
+            })
+            .sort((a, b) => {
+                if (a.es_base !== b.es_base) return a.es_base ? -1 : 1;
+                const aMatch = provActual > 0 && Number(a.tercero_id || 0) === provActual ? 0 : 1;
+                const bMatch = provActual > 0 && Number(b.tercero_id || 0) === provActual ? 0 : 1;
+                return aMatch - bMatch;
+            });
+
+        unidadesFiltradas.forEach((u) => {
             const o = document.createElement('option');
             o.value = u.es_base ? 'BASE' : `CONV:${u.item_unidad_id}`;
             o.dataset.unidadId = String(u.unidad_id);
             o.dataset.itemUnidadId = u.item_unidad_id ? String(u.item_unidad_id) : '';
             o.dataset.factor = String(u.factor_conversion);
             o.dataset.esBase = u.es_base ? '1' : '0';
+            o.dataset.abrev = String(u.abreviatura || itemOpt.unidad_abrev || 'und');
 
             if (u.es_base) {
                 o.textContent = `${u.nombre} (${u.abreviatura})`;
@@ -439,6 +503,76 @@ if (rootEl) {
             selUnd.value = 'BASE';
         }
         selUnd.disabled = false;
+    }
+
+    function aplicarSugerenciaProveedorEnFila(tr, { cambiarUnidad = false, forzar = false } = {}) {
+        if (!forzar && tr.dataset.precioManual === '1') return;
+
+        const itemId = Number(tr.querySelector('[data-cmp-field="item_id"]')?.value || 0);
+        const precioInp = tr.querySelector('[data-cmp-field="precio_unitario"]');
+        if (itemId <= 0 || !precioInp) return;
+
+        const itemOpt = rowItemMeta.get(tr) || null;
+        const hist = ultimosPreciosProveedorMap.get(itemId) || null;
+        const selUnd = tr.querySelector('[data-cmp-field="unidad_id"]');
+        const monedaActual = String(selectMoneda?.value || 'PEN').toUpperCase();
+        const modoIgvActual = String(selectModoIgv?.value || 'INCLUYE_IGV');
+
+        if (hist) {
+            if (cambiarUnidad && selUnd && !selUnd.disabled) {
+                const targetConv = hist.item_unidad_id ? `CONV:${hist.item_unidad_id}` : '';
+                if (targetConv && selUnd.querySelector(`option[value="${targetConv}"]`)) {
+                    selUnd.value = targetConv;
+                } else if (!hist.item_unidad_id && Number(hist.unidad_id) === Number(itemOpt?.unidad_base_id || 0)) {
+                    selUnd.value = 'BASE';
+                } else {
+                    const matchOpt = Array.from(selUnd.options).find((o) => (
+                        Number(o.dataset.unidadId || 0) === Number(hist.unidad_id || 0)
+                        && Math.abs(Number(o.dataset.factor || 1) - Number(hist.factor_conversion || 1)) < 0.0001
+                    ));
+                    if (matchOpt) {
+                        selUnd.value = matchOpt.value;
+                    }
+                }
+            }
+
+            const monedaHist = String(hist.moneda || 'PEN').toUpperCase();
+            if (monedaHist !== monedaActual) {
+                if (forzar || tr.dataset.precioAuto === '1') {
+                    precioInp.value = '0.0000';
+                    tr.dataset.precioAuto = '1';
+                }
+                return;
+            }
+
+            const und = obtenerOpcionUnidadActiva(tr);
+            const factorActual = Math.max(0.0001, Number(und?.factor || 1));
+            const factorHist = Math.max(0.0001, Number(hist.factor_conversion || 1));
+            const modoIgvHist = String(hist.modo_igv || 'INCLUYE_IGV');
+            const tasaIgv = (Number(hist.igv_porcentaje || 18) || 18) / 100;
+            const actualIncluye = modoIgvActual === 'INCLUYE_IGV';
+            const histIncluye = modoIgvHist === 'INCLUYE_IGV';
+
+            let precioSugerido = 0;
+            if (Math.abs(factorActual - factorHist) < 0.00005 && actualIncluye === histIncluye) {
+                precioSugerido = Number(hist.precio_presentacion || 0);
+            } else {
+                const precioNetoPres = Number(hist.costo_base_sin_igv || 0) * factorActual;
+                precioSugerido = actualIncluye ? precioNetoPres * (1 + tasaIgv) : precioNetoPres;
+            }
+
+            precioInp.value = Math.max(0, precioSugerido).toFixed(4);
+            tr.dataset.precioAuto = '1';
+            return;
+        }
+
+        if (forzar || tr.dataset.precioAuto === '1') {
+            const und = obtenerOpcionUnidadActiva(tr);
+            const factorActual = Math.max(0.0001, Number(und?.factor || 1));
+            const costoRef = Number(itemOpt?.costo_referencial || 0);
+            precioInp.value = costoRef > 0 ? (costoRef * factorActual).toFixed(4) : '0.0000';
+            tr.dataset.precioAuto = '1';
+        }
     }
 
     let modoIgvPrevMercaderia = 'INCLUYE_IGV';
@@ -531,7 +665,8 @@ if (rootEl) {
 
         rows.forEach((tr) => {
             const und = obtenerOpcionUnidadActiva(tr);
-            const abrev = tr.dataset.unidadBaseAbrev || 'und';
+            const abrevBase = tr.dataset.unidadBaseAbrev || 'und';
+            const abrevPres = und?.abrev || abrevBase;
             const cant = Number(tr.querySelector('[data-cmp-field="cantidad"]')?.value || 0);
             const precio = Number(tr.querySelector('[data-cmp-field="precio_unitario"]')?.value || 0);
             const factor = und?.factor || 1;
@@ -540,17 +675,18 @@ if (rootEl) {
             let subLinea = 0;
             let igvLinea = 0;
             let totalLinea = 0;
-            if (cantBase > 0 && precio >= 0) {
+            if (cant > 0 && precio >= 0) {
+                const importeBruto = cant * precio;
                 if (modoIgv === 'INCLUYE_IGV') {
-                    totalLinea = Math.round(cantBase * precio * 100) / 100;
+                    totalLinea = Math.round(importeBruto * 100) / 100;
                     subLinea = Math.round((totalLinea / 1.18) * 100) / 100;
                     igvLinea = Math.round((totalLinea - subLinea) * 100) / 100;
                 } else if (modoIgv === 'MAS_IGV') {
-                    subLinea = Math.round(cantBase * precio * 100) / 100;
+                    subLinea = Math.round(importeBruto * 100) / 100;
                     igvLinea = Math.round(subLinea * 0.18 * 100) / 100;
                     totalLinea = Math.round((subLinea + igvLinea) * 100) / 100;
                 } else {
-                    subLinea = Math.round(cantBase * precio * 100) / 100;
+                    subLinea = Math.round(importeBruto * 100) / 100;
                     totalLinea = subLinea;
                 }
             }
@@ -562,7 +698,7 @@ if (rootEl) {
             const cantBaseEl = tr.querySelector('[data-cmp-cant-base]');
             if (cantBaseEl) {
                 if (und && !und.esBase && cant > 0) {
-                    cantBaseEl.textContent = `= ${formatQty(cantBase)} ${abrev}`;
+                    cantBaseEl.textContent = `= ${formatQty(cantBase)} ${abrevBase}`;
                 } else {
                     cantBaseEl.textContent = '';
                 }
@@ -570,7 +706,7 @@ if (rootEl) {
 
             const costoAbrevEl = tr.querySelector('[data-cmp-costo-abrev]');
             if (costoAbrevEl) {
-                costoAbrevEl.textContent = und ? `por ${abrev}` : '';
+                costoAbrevEl.textContent = und ? `por ${abrevPres}` : '';
             }
 
             const subEl = tr.querySelector('[data-cmp-subtotal]');
@@ -624,8 +760,22 @@ if (rootEl) {
         renumerarFilas();
 
         const selItem = tr.querySelector('[data-cmp-field="item_id"]');
+        const selUnd = tr.querySelector('[data-cmp-field="unidad_id"]');
+        const precioInp = tr.querySelector('[data-cmp-field="precio_unitario"]');
         const loteInp = tr.querySelector('[data-cmp-field="lote_codigo"]');
         const hintEl = tr.querySelector('[data-cmp-item-hint]');
+
+        selUnd?.addEventListener('change', () => {
+            if (tr.dataset.precioManual !== '1') {
+                aplicarSugerenciaProveedorEnFila(tr, { cambiarUnidad: false });
+            }
+            recalcularTotales();
+        });
+
+        precioInp?.addEventListener('input', () => {
+            tr.dataset.precioManual = '1';
+            tr.dataset.precioAuto = '0';
+        });
 
         const aplicarVisibilidadLote = (controlaLote) => {
             if (loteInp) {
@@ -640,6 +790,13 @@ if (rootEl) {
             placeholder: 'Buscar producto...',
             wrapperClass: 'erp-ts-modal-sm',
             dropdownParent: 'body',
+            getExtraParams: () => ({
+                tercero_id: Number(selectProveedor?.value || 0) || '',
+            }),
+            optgroups: [
+                { value: 'habituales', label: 'Habituales de este proveedor' },
+                { value: 'otros', label: 'Otros ítems' },
+            ],
             getExcludedValues: () => Array.from(obtenerIdsBloqueadosParaLinea(tr)).map(String),
             onChange: (val) => {
                 isDirty = true;
@@ -647,6 +804,9 @@ if (rootEl) {
                 rowItemMeta.set(tr, opt);
 
                 if (!opt) {
+                    tr.dataset.precioManual = '0';
+                    tr.dataset.precioAuto = '0';
+                    if (precioInp) precioInp.value = '0.0000';
                     poblarUnidadesLinea(tr, null);
                     if (hintEl) hintEl.textContent = '';
                     aplicarVisibilidadLote(false);
@@ -672,11 +832,9 @@ if (rootEl) {
                 }
 
                 tr.dataset.unidadBaseAbrev = opt.unidad_abrev || 'und';
+                tr.dataset.precioManual = '0';
                 poblarUnidadesLinea(tr, opt);
-                const precioInp = tr.querySelector('[data-cmp-field="precio_unitario"]');
-                if (precioInp && Number(precioInp.value || 0) === 0 && Number(opt.costo_referencial || 0) > 0) {
-                    precioInp.value = Number(opt.costo_referencial).toFixed(4);
-                }
+                aplicarSugerenciaProveedorEnFila(tr, { cambiarUnidad: true, forzar: true });
                 aplicarVisibilidadLote(Boolean(opt.controla_lote));
                 if (hintEl) {
                     hintEl.textContent = opt.sublabel || '';
@@ -702,7 +860,9 @@ if (rootEl) {
                 label: String(prefill.item_nombre),
                 sku: String(prefill.sku || ''),
                 sublabel: String(prefill.sku || ''),
+                unidad_base_id: Number(prefill.unidad_base_id || prefill.unidad_id || 0),
                 unidad_abrev: prefill.unidad_base_abrev || prefill.unidad_abrev || 'und',
+                costo_referencial: Number(prefill.costo_referencial || 0),
                 controla_lote: Boolean(prefill.controla_lote),
                 unidades: unidadesPrefill,
             };
@@ -714,6 +874,13 @@ if (rootEl) {
                 selectedItemUnidadId: prefill.item_unidad_id,
                 selectedUnidadId: prefill.unidad_id,
             });
+            if (prefill.precio_explicito === false) {
+                tr.dataset.precioManual = '0';
+                aplicarSugerenciaProveedorEnFila(tr, { cambiarUnidad: true, forzar: true });
+            } else {
+                tr.dataset.precioManual = '1';
+                tr.dataset.precioAuto = '0';
+            }
             aplicarVisibilidadLote(found.controla_lote);
             if (hintEl) hintEl.textContent = found.sublabel || '';
             recalcularTotales();
@@ -748,16 +915,45 @@ if (rootEl) {
         placeholder: 'Buscar proveedor por RUC o nombre...',
         wrapperClass: 'erp-ts-modal-single',
         dropdownParent: 'body',
-        onChange: () => { isDirty = true; },
+        onChange: async (val) => {
+            isDirty = true;
+            await cargarUltimosPreciosProveedor(Number(val || 0));
+            const rows = lineasBody?.querySelectorAll('tr[data-cmp-row]') ?? [];
+            rows.forEach((tr) => {
+                const itemOpt = rowItemMeta.get(tr);
+                if (!itemOpt) return;
+                const undActual = obtenerOpcionUnidadActiva(tr);
+                poblarUnidadesLinea(tr, itemOpt, {
+                    selectedItemUnidadId: undActual?.itemUnidadId ?? null,
+                    selectedUnidadId: undActual?.unidadId ?? null,
+                });
+                if (tr.dataset.precioManual !== '1') {
+                    aplicarSugerenciaProveedorEnFila(tr, { cambiarUnidad: true });
+                }
+            });
+            recalcularTotales();
+        },
     });
 
     selectMoneda?.addEventListener('change', () => {
         isDirty = true;
+        const rows = lineasBody?.querySelectorAll('tr[data-cmp-row]') ?? [];
+        rows.forEach((tr) => {
+            if (tr.dataset.precioManual !== '1') {
+                aplicarSugerenciaProveedorEnFila(tr, { cambiarUnidad: false });
+            }
+        });
         actualizarMonedaUi();
     });
 
     selectModoIgv?.addEventListener('change', () => {
         isDirty = true;
+        const rows = lineasBody?.querySelectorAll('tr[data-cmp-row]') ?? [];
+        rows.forEach((tr) => {
+            if (tr.dataset.precioManual !== '1') {
+                aplicarSugerenciaProveedorEnFila(tr, { cambiarUnidad: false });
+            }
+        });
         recalcularTotales();
     });
 
@@ -1366,6 +1562,7 @@ if (rootEl) {
                 });
                 tsModalProveedor.setValue(String(c.tercero_id), true);
             }
+            await cargarUltimosPreciosProveedor(Number(c.tercero_id || 0));
 
             limpiarLineasModal();
             if ((c.tipo_compra || 'MERCADERIA') !== 'GASTO_SERVICIO') {
@@ -1403,6 +1600,8 @@ if (rootEl) {
         if (selectModoIgv) selectModoIgv.value = 'INCLUYE_IGV';
         actualizarMonedaUi();
         if (tsModalProveedor) tsModalProveedor.clear(true);
+        proveedorPreloadToken++;
+        ultimosPreciosProveedorMap.clear();
         limpiarLineasModal();
         agregarLineaCompra();
         sincronizarTipoCompraModal(false);
@@ -1526,6 +1725,7 @@ if (rootEl) {
                                     <th>Almacén</th>
                                     <th>Unidad</th>
                                     <th class="text-end text-nowrap">Cantidad</th>
+                                    <th class="text-end text-nowrap">Precio Unit.</th>
                                     <th class="text-end text-nowrap">Cant. Base</th>
                                     <th class="text-end text-nowrap">Costo Base (Neto)</th>
                                     <th class="text-end text-nowrap">Total Línea</th>
@@ -1543,8 +1743,9 @@ if (rootEl) {
                                             <td class="small">${d.almacen_codigo ? escapeHtml(`${d.almacen_codigo} — ${d.almacen_nombre}`) : '—'}</td>
                                             <td>${escapeHtml(presTxt)}</td>
                                             <td class="text-end erp-mono text-nowrap">${formatQty(d.cantidad)}</td>
+                                            <td class="text-end erp-mono text-nowrap">${formatUnitPriceMoneda(d.precio_unitario_ingresado, mon)}</td>
                                             <td class="text-end erp-mono fw-semibold text-nowrap">${formatQty(d.cantidad_base)} ${escapeHtml(d.unidad_base_abrev)}</td>
-                                            <td class="text-end erp-mono text-nowrap">${formatUnitCostPen(d.costo_unitario_base)}</td>
+                                            <td class="text-end erp-mono text-nowrap">${formatUnitPriceMoneda(d.costo_unitario_base, mon)}</td>
                                             <td class="text-end erp-mono fw-semibold text-nowrap">${formatMoneyMoneda(d.total_linea, mon)}</td>
                                             <td class="erp-mono text-secondary text-nowrap">${d.lote_codigo ? `${escapeHtml(d.lote_codigo)}${d.fecha_vencimiento ? ` · ${escapeHtml(formatDateUi(d.fecha_vencimiento))}` : ''}` : '—'}</td>
                                         </tr>
@@ -1553,17 +1754,17 @@ if (rootEl) {
                             </tbody>
                             <tfoot>
                                 <tr class="table-light">
-                                    <td colspan="6" class="text-end">Subtotal neto:</td>
+                                    <td colspan="7" class="text-end">Subtotal neto:</td>
                                     <td class="text-end erp-mono fw-semibold">${formatMoneyMoneda(c.subtotal_neto, mon)}</td>
                                     <td></td>
                                 </tr>
                                 <tr class="table-light">
-                                    <td colspan="6" class="text-end">IGV (18%):</td>
+                                    <td colspan="7" class="text-end">IGV (18%):</td>
                                     <td class="text-end erp-mono fw-semibold">${formatMoneyMoneda(c.igv_monto, mon)}</td>
                                     <td></td>
                                 </tr>
                                 <tr class="table-light fw-bold">
-                                    <td colspan="6" class="text-end">Total (${escapeHtml(mon)}):</td>
+                                    <td colspan="7" class="text-end">Total (${escapeHtml(mon)}):</td>
                                     <td class="text-end erp-mono text-primary">${formatMoneyMoneda(c.total, mon)}</td>
                                     <td></td>
                                 </tr>

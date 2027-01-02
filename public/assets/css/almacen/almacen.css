@@ -155,6 +155,90 @@
     vertical-align: middle;
 }
 
+.erp-alm-conv-footer {
+    border-top: 1px solid var(--erp-border-color);
+    padding-top: var(--erp-space-2);
+    margin-top: var(--erp-space-2);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--erp-space-2);
+}
+
+@media (max-width: 767.98px) {
+    .erp-alm-conv-table thead {
+        display: none !important;
+    }
+
+    .erp-alm-conv-table,
+    .erp-alm-conv-table tbody {
+        display: block;
+        width: 100%;
+    }
+
+    .erp-alm-conv-table tr[data-conv-row="true"] {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        grid-template-areas:
+            "unidad factor"
+            "proveedor proveedor"
+            "etiqueta etiqueta";
+        gap: 0.5rem;
+        padding: 0.75rem;
+        margin-bottom: 0.6rem;
+        background-color: var(--erp-bg-surface);
+        border: 1px solid var(--erp-border-color);
+        border-radius: var(--erp-radius-md);
+        position: relative;
+    }
+
+    .erp-alm-conv-table tr[data-conv-row="true"] > td {
+        display: block;
+        border: 0;
+        padding: 0;
+        width: auto !important;
+        min-width: 0 !important;
+        text-align: left !important;
+    }
+
+    .erp-alm-conv-table td[data-conv-col="unidad"] {
+        grid-area: unidad;
+    }
+
+    .erp-alm-conv-table td[data-conv-col="factor"] {
+        grid-area: factor;
+        padding-right: 2.35rem !important;
+    }
+
+    .erp-alm-conv-table td[data-conv-col="proveedor"] {
+        grid-area: proveedor;
+    }
+
+    .erp-alm-conv-table td[data-conv-col="etiqueta"] {
+        grid-area: etiqueta;
+    }
+
+    .erp-alm-conv-table td[data-conv-col="remove"] {
+        position: absolute;
+        top: 0.75rem;
+        right: 0.65rem;
+    }
+
+    .erp-alm-conv-table td[data-conv-col][data-label]::before {
+        content: attr(data-label);
+        display: block;
+        font-size: var(--erp-font-size-xs);
+        font-weight: 600;
+        color: var(--erp-text-secondary);
+        margin-bottom: 0.2rem;
+    }
+
+    .erp-alm-conv-table td[data-conv-col="remove"]::before {
+        display: none;
+    }
+}
+
 .erp-alm-kardex-lines {
     border: 1px solid var(--erp-border-color);
     border-radius: var(--erp-radius-md);

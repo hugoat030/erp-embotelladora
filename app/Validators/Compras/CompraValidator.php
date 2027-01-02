@@ -215,7 +215,7 @@ class CompraValidator
                     break;
                 }
                 if ($precioStr === '' || !is_numeric($precioStr) || (float) $precioStr < 0 || (float) $precioStr > 99999999.9999) {
-                    $errors['lineas'] = sprintf('Línea %d: el costo unitario base debe ser mayor o igual a 0.', $nFila);
+                    $errors['lineas'] = sprintf('Línea %d: el precio unitario debe ser mayor o igual a 0.', $nFila);
                     break;
                 }
                 if ($lote !== '' && mb_strlen($lote) > 50) {

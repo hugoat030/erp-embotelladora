@@ -38,6 +38,10 @@ return [
             'handler'    => [CompraController::class, 'detalle'],
             'middleware' => $guardGet('compras.ordenes.ver'),
         ],
+        '/compras/ultimos-precios-proveedor' => [
+            'handler'    => [CompraController::class, 'ultimosPreciosProveedor'],
+            'middleware' => $guardGet('compras.ordenes.ver'),
+        ],
         '/compras/contexto-confirmacion' => [
             'handler'    => [CompraController::class, 'contextoConfirmacion'],
             'middleware' => $guardGet('compras.ordenes.confirmar'),

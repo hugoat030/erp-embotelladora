@@ -190,6 +190,9 @@ export function createRemoteSelect(selectEl, options) {
         preload = 'focus',
         dropdownParent = 'body',
         getExcludedValues = null,
+        getExtraParams = null,
+        optgroups = null,
+        optgroupField = 'optgroup',
         formatLabel = null,
         onChange = null,
     } = options;
@@ -229,10 +232,21 @@ export function createRemoteSelect(selectEl, options) {
         controlInput: '<input type="text" autocomplete="off" size="1">',
         load(query, callback) {
             const sep = endpoint.includes('?') ? '&' : '?';
-            const qs = new URLSearchParams({
+            const paramsObj = {
                 q: String(query ?? '').trim(),
                 limit: String(limit),
-            }).toString();
+            };
+            if (typeof getExtraParams === 'function') {
+                const extra = getExtraParams();
+                if (extra && typeof extra === 'object') {
+                    Object.entries(extra).forEach(([k, v]) => {
+                        if (v !== null && v !== undefined && String(v).trim() !== '') {
+                            paramsObj[k] = String(v).trim();
+                        }
+                    });
+                }
+            }
+            const qs = new URLSearchParams(paramsObj).toString();
 
             apiFetch(`${endpoint}${sep}${qs}`, { method: 'GET' })
                 .then((res) => {
@@ -250,6 +264,9 @@ export function createRemoteSelect(selectEl, options) {
                 .catch(() => callback());
         },
         render: {
+            optgroup_header(data) {
+                return `<div class="optgroup-header erp-ts-optgroup-header">${escapeHtml(String(data.label ?? ''))}</div>`;
+            },
             option(item) {
                 let sub = '';
                 if (item.sublabel) {
@@ -309,6 +326,14 @@ export function createRemoteSelect(selectEl, options) {
         },
     };
 
+    if (Array.isArray(optgroups) && optgroups.length > 0) {
+        tsConfig.optgroups = optgroups;
+        tsConfig.optgroupField = optgroupField;
+        tsConfig.optgroupValueField = 'value';
+        tsConfig.optgroupLabelField = 'label';
+        tsConfig.lockOptgroupOrder = true;
+    }
+
     if (dropdownParent) {
         tsConfig.dropdownParent = dropdownParent;
     }
@@ -338,6 +363,29 @@ export function refreshRemoteSelectExcluded(instance, excludedValues = []) {
     const excluded = new Set(excludedValues.map((v) => String(v)));
     Object.keys(instance.options).forEach((optVal) => {
         if (optVal !== currentVal && excluded.has(String(optVal))) {
+            delete instance.options[optVal];
+        }
+    });
+    instance.loadedSearches = {};
+    if (instance.isOpen) {
+        instance.refreshOptions(false);
+        instance.load('');
+    }
+}
+
+/**
+ * Limpia las opciones en caché (excepto la seleccionada actualmente) de un Tom Select remoto
+ * cuando cambia un parámetro contextual externo (ej. cambio de proveedor en Nueva Compra).
+ *
+ * @param {any} instance
+ */
+export function invalidateRemoteSelectCache(instance) {
+    if (!instance || !instance.options) {
+        return;
+    }
+    const currentVal = String(instance.getValue() ?? '');
+    Object.keys(instance.options).forEach((optVal) => {
+        if (optVal !== currentVal) {
             delete instance.options[optVal];
         }
     });

@@ -103,7 +103,7 @@ class ItemValidator
             }
         }
 
-        // Conversiones de unidad opcionales (permite repetir unidad con distinto factor, ej. Caja x12 y Caja x24)
+        // Conversiones de unidad opcionales (soporta proveedor opcional y alias comercial en MAYÚSCULAS)
         $conversionesLimp = [];
         $combinacionesUsadas = [];
         $convInput = is_array($input['conversiones'] ?? null) ? $input['conversiones'] : [];
@@ -112,38 +112,49 @@ class ItemValidator
             if (!is_array($conv)) {
                 continue;
             }
+            $convIdRaw = (int) ($conv['id'] ?? 0);
+            $convId = $convIdRaw > 0 ? $convIdRaw : null;
             $uId = (int) ($conv['unidad_id'] ?? 0);
+            $terceroRaw = (int) ($conv['tercero_id'] ?? 0);
+            $terceroId = $terceroRaw > 0 ? $terceroRaw : null;
+            $etiqueta = TextNormalizer::upper($conv['etiqueta'] ?? '');
             $factorStr = $this->parseDecimal($conv['factor_conversion'] ?? '', 4, true);
 
             if ($uId <= 0) {
-                $errors['conversiones'] = sprintf('Fila %d de conversiones: selecciona una unidad válida.', $idx + 1);
+                $errors['conversiones'] = sprintf('Fila %d de presentaciones: selecciona una unidad válida.', $idx + 1);
                 break;
             }
             if ($uId === $unidadBaseId) {
-                $errors['conversiones'] = sprintf('Fila %d de conversiones: la unidad alterna no puede ser igual a la unidad base.', $idx + 1);
+                $errors['conversiones'] = sprintf('Fila %d de presentaciones: la unidad alterna no puede ser igual a la unidad base.', $idx + 1);
                 break;
             }
             if ($factorStr === null || (float) $factorStr <= 0) {
-                $errors['conversiones'] = sprintf('Fila %d de conversiones: el factor debe ser mayor a 0.', $idx + 1);
+                $errors['conversiones'] = sprintf('Fila %d de presentaciones: el factor debe ser mayor a 0.', $idx + 1);
+                break;
+            }
+            if (mb_strlen($etiqueta, 'UTF-8') > 120) {
+                $errors['conversiones'] = sprintf('Fila %d de presentaciones: el alias comercial no puede superar 120 caracteres.', $idx + 1);
                 break;
             }
 
-            $claveComb = $uId . ':' . $factorStr;
+            $claveComb = ($terceroId ?? 0) . ':' . $uId . ':' . $factorStr . ':' . $etiqueta;
             if (isset($combinacionesUsadas[$claveComb])) {
-                $errors['conversiones'] = 'No puedes repetir la misma unidad con exactamente el mismo equivalente.';
+                $errors['conversiones'] = 'No puedes repetir la misma presentación con idéntico proveedor, unidad, factor y alias.';
                 break;
             }
 
             $combinacionesUsadas[$claveComb] = true;
 
             $conversionesLimp[] = [
+                'id'                 => $convId,
+                'tercero_id'         => $terceroId,
                 'unidad_id'          => $uId,
-                'etiqueta'           => null,
+                'etiqueta'           => $etiqueta !== '' ? $etiqueta : null,
                 'factor_conversion'  => $factorStr,
                 'es_factor_variable' => false,
                 'codigo_barras'      => null,
                 'es_compra'          => true,
-                'es_venta'           => true,
+                'es_venta'           => $terceroId === null,
             ];
         }
 

@@ -238,11 +238,14 @@ class CompraRepository extends BaseRepository
                     i.sku,
                     i.nombre AS item_nombre,
                     i.controla_lote,
+                    i.unidad_base_id,
                     a.codigo AS almacen_codigo,
                     a.nombre AS almacen_nombre,
                     u.codigo AS unidad_codigo,
                     u.nombre AS unidad_nombre,
                     u.abreviatura AS unidad_abrev,
+                    ub.codigo AS unidad_base_codigo,
+                    ub.nombre AS unidad_base_nombre,
                     ub.abreviatura AS unidad_base_abrev,
                     iu.etiqueta AS presentacion_etiqueta
                 FROM compra_detalles d
@@ -259,6 +262,56 @@ class CompraRepository extends BaseRepository
         $stmt->execute(['compra_id' => $compraId, 'empresa_id' => $empresaId]);
 
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /**
+     * Obtiene en una sola consulta la última compra confirmada (no bonificación) de cada ítem
+     * comprado a un proveedor específico.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function listarUltimasComprasPorProveedor(int $empresaId, int $terceroId): array
+    {
+        $sql = "SELECT
+                    cd.item_id,
+                    cd.unidad_id,
+                    cd.item_unidad_id,
+                    cd.factor_conversion,
+                    cd.cantidad,
+                    cd.cantidad_base,
+                    cd.precio_unitario_ingresado,
+                    cd.costo_unitario_base,
+                    cd.total_linea,
+                    c.moneda,
+                    c.modo_igv,
+                    c.igv_porcentaje,
+                    c.fecha_emision,
+                    c.codigo_compra
+                FROM compra_detalles cd
+                INNER JOIN compras c ON c.id = cd.compra_id
+                WHERE cd.empresa_id = :empresa_id
+                  AND c.tercero_id = :tercero_id
+                  AND c.estado = 'CONFIRMADO'
+                  AND c.deleted_at IS NULL
+                  AND c.es_bonificacion = 0
+                  AND cd.precio_unitario_ingresado > 0
+                ORDER BY c.fecha_emision DESC, c.id DESC, cd.id DESC";
+
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute([
+            'empresa_id' => $empresaId,
+            'tercero_id' => $terceroId,
+        ]);
+
+        $ultimasPorItem = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $itemId = (int) $row['item_id'];
+            if (!isset($ultimasPorItem[$itemId])) {
+                $ultimasPorItem[$itemId] = $row;
+            }
+        }
+
+        return array_values($ultimasPorItem);
     }
 
     public function generarSiguienteCodigo(int $empresaId, string $anio): string

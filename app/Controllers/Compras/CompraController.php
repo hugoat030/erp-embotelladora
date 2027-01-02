@@ -96,6 +96,27 @@ class CompraController
         }
     }
 
+    /**
+     * Precarga en una sola consulta la última compra confirmada de cada ítem para el proveedor seleccionado.
+     */
+    public function ultimosPreciosProveedor(): void
+    {
+        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+        $terceroId = (int) ($_GET['tercero_id'] ?? 0);
+
+        if ($terceroId <= 0) {
+            Response::json(true, 'Sin proveedor seleccionado.', ['items' => []]);
+        }
+
+        try {
+            $items = (new CompraService())->obtenerUltimosPreciosProveedor($empresaId, $terceroId);
+            Response::json(true, 'Últimos precios del proveedor obtenidos.', ['items' => $items]);
+        } catch (Throwable $e) {
+            $this->logError('Error al obtener últimos precios del proveedor: ' . $e->getMessage());
+            Response::json(false, 'No se pudieron obtener las referencias históricas del proveedor.', [], [], null, 500);
+        }
+    }
+
     public function crear(): void
     {
         $this->guardar(false);

@@ -199,7 +199,8 @@ class ItemRepository extends BaseRepository
         bool $soloControlaStock = false,
         bool $soloRetornables = false,
         bool $soloComprables = false,
-        bool $soloVendibles = false
+        bool $soloVendibles = false,
+        int $terceroProveedorId = 0
     ): array {
         $limiteSeguro = max(1, min(50, $limit));
         $where = [
@@ -231,6 +232,26 @@ class ItemRepository extends BaseRepository
             $params['q_bar'] = $like;
         }
 
+        $usarHabituales = $soloComprables && $terceroProveedorId > 0;
+        $habSelect = $usarHabituales
+            ? 'CASE WHEN hab.item_id IS NOT NULL THEN 1 ELSE 0 END AS es_habitual_proveedor,'
+            : '0 AS es_habitual_proveedor,';
+        $habJoin = $usarHabituales
+            ? "LEFT JOIN (
+                    SELECT cd.item_id, MAX(c.fecha_emision) AS ultima_compra_prov
+                    FROM compra_detalles cd
+                    INNER JOIN compras c ON c.id = cd.compra_id
+                    WHERE cd.empresa_id = :hab_empresa_id
+                      AND c.tercero_id = :hab_tercero_id
+                      AND c.estado = 'CONFIRMADO'
+                      AND c.deleted_at IS NULL
+                    GROUP BY cd.item_id
+               ) hab ON hab.item_id = i.id"
+            : '';
+        $orderBy = $usarHabituales
+            ? 'es_habitual_proveedor DESC, hab.ultima_compra_prov DESC, i.nombre ASC, i.sku ASC'
+            : 'i.sku ASC, i.nombre ASC';
+
         $whereSql = implode(' AND ', $where);
         $sql = "SELECT
                     i.id,
@@ -248,9 +269,11 @@ class ItemRepository extends BaseRepository
                     u.abreviatura AS unidad_abrev,
                     u.nombre AS unidad_nombre,
                     u.permite_decimales,
+                    {$habSelect}
                     COALESCE(st.stock_total, 0) AS stock_total
                 FROM items i
                 INNER JOIN unidades_medida u ON u.id = i.unidad_base_id
+                {$habJoin}
                 LEFT JOIN (
                     SELECT item_id, SUM(stock_actual) AS stock_total
                     FROM stock_almacen
@@ -258,10 +281,14 @@ class ItemRepository extends BaseRepository
                     GROUP BY item_id
                 ) st ON st.item_id = i.id
                 WHERE {$whereSql}
-                ORDER BY i.sku ASC, i.nombre ASC
+                ORDER BY {$orderBy}
                 LIMIT :limit";
 
         $params['st_empresa_id'] = $empresaId;
+        if ($usarHabituales) {
+            $params['hab_empresa_id'] = $empresaId;
+            $params['hab_tercero_id'] = $terceroProveedorId;
+        }
         $stmt = $this->pdo->prepare($sql);
         foreach ($params as $k => $v) {
             $stmt->bindValue(':' . $k, $v);
@@ -303,10 +330,12 @@ class ItemRepository extends BaseRepository
      *
      * @return array<int, array<string, mixed>>
      */
-    public function listarConversiones(int $itemId, int $empresaId): array
+    public function listarConversiones(int $itemId, int $empresaId, bool $soloActivas = true): array
     {
+        $estadoCond = $soloActivas ? "AND iu.estado = 'ACTIVO'" : '';
         $sql = "SELECT
                     iu.id,
+                    iu.tercero_id,
                     iu.unidad_id,
                     iu.etiqueta,
                     iu.factor_conversion,
@@ -318,13 +347,29 @@ class ItemRepository extends BaseRepository
                     u.codigo AS unidad_codigo,
                     u.nombre AS unidad_nombre,
                     u.abreviatura AS unidad_abrev,
-                    u.permite_decimales
+                    u.permite_decimales,
+                    t.nombre_completo AS tercero_nombre,
+                    t.tipo_documento AS tercero_tipo_doc,
+                    t.numero_documento AS tercero_documento,
+                    (
+                        (SELECT COUNT(*) FROM compra_detalles cd WHERE cd.item_unidad_id = iu.id)
+                        + (SELECT COUNT(*) FROM venta_detalles vd WHERE vd.item_unidad_id = iu.id)
+                        + (SELECT COUNT(*) FROM recetas r WHERE r.rendimiento_item_unidad_id = iu.id AND r.deleted_at IS NULL)
+                        + (SELECT COUNT(*) FROM receta_items ri WHERE ri.item_unidad_id = iu.id)
+                        + (SELECT COUNT(*) FROM orden_produccion_consumos opc WHERE opc.item_unidad_id = iu.id)
+                    ) AS referencias_count
                 FROM item_unidades iu
                 INNER JOIN unidades_medida u ON u.id = iu.unidad_id
+                LEFT JOIN terceros t ON t.id = iu.tercero_id AND t.deleted_at IS NULL
                 WHERE iu.item_id = :item_id
                   AND iu.empresa_id = :empresa_id
+                  {$estadoCond}
                   AND u.deleted_at IS NULL
-                ORDER BY u.nombre ASC, iu.factor_conversion ASC, iu.id ASC";
+                ORDER BY CASE WHEN iu.tercero_id IS NULL THEN 0 ELSE 1 END ASC,
+                         COALESCE(t.nombre_completo, '') ASC,
+                         u.nombre ASC,
+                         iu.factor_conversion ASC,
+                         iu.id ASC";
 
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute(['item_id' => $itemId, 'empresa_id' => $empresaId]);
@@ -341,6 +386,7 @@ class ItemRepository extends BaseRepository
     {
         $sql = "SELECT
                     iu.id,
+                    iu.tercero_id,
                     iu.unidad_id,
                     iu.etiqueta,
                     iu.factor_conversion,
@@ -371,8 +417,12 @@ class ItemRepository extends BaseRepository
      * @param array<int, int> $itemIds
      * @return array<int, array<int, array<string, mixed>>>
      */
-    public function listarConversionesBatch(array $itemIds, int $empresaId): array
-    {
+    public function listarConversionesBatch(
+        array $itemIds,
+        int $empresaId,
+        ?int $terceroProveedorId = null,
+        bool $excluirDeProveedor = false
+    ): array {
         $ids = array_values(array_unique(array_filter(array_map('intval', $itemIds), static fn (int $id): bool => $id > 0)));
         if (empty($ids)) {
             return [];
@@ -386,26 +436,42 @@ class ItemRepository extends BaseRepository
             $params[$k] = $id;
         }
 
+        $filtroProv = '';
+        $ordenProv = 'CASE WHEN iu.tercero_id IS NULL THEN 0 ELSE 1 END ASC';
+        if ($excluirDeProveedor) {
+            $filtroProv = ' AND iu.tercero_id IS NULL';
+        } elseif ($terceroProveedorId !== null && $terceroProveedorId > 0) {
+            $filtroProv = ' AND (iu.tercero_id IS NULL OR iu.tercero_id = :tercero_prov_id)';
+            $ordenProv = 'CASE WHEN iu.tercero_id = :tercero_prov_ord THEN 0 ELSE 1 END ASC';
+            $params['tercero_prov_id'] = $terceroProveedorId;
+            $params['tercero_prov_ord'] = $terceroProveedorId;
+        }
+
         $sql = sprintf(
             "SELECT
                 iu.id,
                 iu.item_id,
+                iu.tercero_id,
                 iu.unidad_id,
                 iu.etiqueta,
                 iu.factor_conversion,
                 iu.es_factor_variable,
                 u.codigo AS unidad_codigo,
                 u.nombre AS unidad_nombre,
-                u.abreviatura AS unidad_abrev
+                u.abreviatura AS unidad_abrev,
+                t.nombre_completo AS tercero_nombre
              FROM item_unidades iu
              INNER JOIN unidades_medida u ON u.id = iu.unidad_id
+             LEFT JOIN terceros t ON t.id = iu.tercero_id AND t.deleted_at IS NULL
              WHERE iu.empresa_id = :empresa_id
                AND iu.estado = 'ACTIVO'
                AND u.estado = 'ACTIVO'
                AND u.deleted_at IS NULL
-               AND iu.item_id IN (%s)
-             ORDER BY u.nombre ASC, iu.factor_conversion ASC, iu.id ASC",
-            implode(', ', $phs)
+               AND iu.item_id IN (%s)%s
+             ORDER BY %s, u.nombre ASC, iu.factor_conversion ASC, iu.id ASC",
+            implode(', ', $phs),
+            $filtroProv,
+            $ordenProv
         );
 
         $stmt = $this->pdo->prepare($sql);
@@ -556,44 +622,251 @@ class ItemRepository extends BaseRepository
     }
 
     /**
-     * Reemplaza atómicamente las conversiones de un ítem dentro de la transacción activa.
+     * Sincroniza (upsert por ID) las presentaciones/conversiones de un ítem conservando sus IDs
+     * históricos. Si el usuario quita una presentación ya referenciada en compras, ventas o recetas,
+     * la marca como INACTIVO en lugar de ejecutar DELETE para preservar la integridad histórica.
      *
-     * @param array<int, array{unidad_id: int, factor_conversion: string, es_factor_variable: bool, codigo_barras: ?string, es_compra: bool, es_venta: bool}> $conversiones
+     * @param array<int, array<string, mixed>> $conversiones
+     * @return array{eliminadas: int, desactivadas_por_uso: int}
      */
-    public function sincronizarConversiones(int $itemId, int $empresaId, array $conversiones, int $actorId): void
+    public function sincronizarConversiones(int $itemId, int $empresaId, array $conversiones, int $actorId): array
     {
-        $stmtDel = $this->pdo->prepare('DELETE FROM item_unidades WHERE item_id = :item_id AND empresa_id = :empresa_id');
-        $stmtDel->execute(['item_id' => $itemId, 'empresa_id' => $empresaId]);
+        $stmtActuales = $this->pdo->prepare(
+            'SELECT id, tercero_id, unidad_id, etiqueta, factor_conversion, estado
+             FROM item_unidades
+             WHERE item_id = :item_id AND empresa_id = :empresa_id'
+        );
+        $stmtActuales->execute(['item_id' => $itemId, 'empresa_id' => $empresaId]);
 
-        if (empty($conversiones)) {
-            return;
+        $existentes = [];
+        foreach ($stmtActuales->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $existentes[(int) $row['id']] = $row;
         }
+
+        $stmtUpd = $this->pdo->prepare(
+            "UPDATE item_unidades
+             SET tercero_id = :tercero_id,
+                 unidad_id = :unidad_id,
+                 etiqueta = :etiqueta,
+                 factor_conversion = :factor_conversion,
+                 es_factor_variable = :es_factor_variable,
+                 codigo_barras = :codigo_barras,
+                 es_compra = :es_compra,
+                 es_venta = :es_venta,
+                 estado = 'ACTIVO',
+                 updated_by = :updated_by
+             WHERE id = :id AND item_id = :item_id AND empresa_id = :empresa_id"
+        );
 
         $stmtIns = $this->pdo->prepare(
             "INSERT INTO item_unidades (
-                empresa_id, item_id, unidad_id, etiqueta, factor_conversion, es_factor_variable, codigo_barras, es_compra, es_venta,
-                estado, created_by, updated_by
+                empresa_id, item_id, tercero_id, unidad_id, etiqueta, factor_conversion, es_factor_variable,
+                codigo_barras, es_compra, es_venta, estado, created_by, updated_by
             ) VALUES (
-                :empresa_id, :item_id, :unidad_id, :etiqueta, :factor_conversion, :es_factor_variable, :codigo_barras, :es_compra, :es_venta,
-                'ACTIVO', :created_by, :updated_by
+                :empresa_id, :item_id, :tercero_id, :unidad_id, :etiqueta, :factor_conversion, :es_factor_variable,
+                :codigo_barras, :es_compra, :es_venta, 'ACTIVO', :created_by, :updated_by
             )"
         );
 
+        $conservados = [];
         foreach ($conversiones as $conv) {
+            $cid = isset($conv['id']) ? (int) $conv['id'] : 0;
+            $terceroId = isset($conv['tercero_id']) && (int) $conv['tercero_id'] > 0 ? (int) $conv['tercero_id'] : null;
+            $etiqueta = isset($conv['etiqueta']) && trim((string) $conv['etiqueta']) !== '' ? trim((string) $conv['etiqueta']) : null;
+            $unidadId = (int) $conv['unidad_id'];
+            $factorStr = (string) $conv['factor_conversion'];
+
+            if ($cid > 0 && isset($existentes[$cid]) && !isset($conservados[$cid])) {
+                $stmtUpd->execute([
+                    'tercero_id'         => $terceroId,
+                    'unidad_id'          => $unidadId,
+                    'etiqueta'           => $etiqueta,
+                    'factor_conversion'  => $factorStr,
+                    'es_factor_variable' => !empty($conv['es_factor_variable']) ? 1 : 0,
+                    'codigo_barras'      => $conv['codigo_barras'] ?? null,
+                    'es_compra'          => !empty($conv['es_compra']) ? 1 : 0,
+                    'es_venta'           => !empty($conv['es_venta']) ? 1 : 0,
+                    'updated_by'         => $actorId,
+                    'id'                 => $cid,
+                    'item_id'            => $itemId,
+                    'empresa_id'         => $empresaId,
+                ]);
+                $conservados[$cid] = true;
+                continue;
+            }
+
+            // Si coincide con una fila inactiva previa no reclamada, reactivarla conservando su ID
+            $idReutilizable = 0;
+            foreach ($existentes as $exId => $exRow) {
+                if (isset($conservados[$exId]) || (string) $exRow['estado'] === 'ACTIVO') {
+                    continue;
+                }
+                $exTercero = $exRow['tercero_id'] !== null ? (int) $exRow['tercero_id'] : null;
+                $exEtq = $exRow['etiqueta'] !== null && trim((string) $exRow['etiqueta']) !== '' ? trim((string) $exRow['etiqueta']) : null;
+                if (
+                    $exTercero === $terceroId
+                    && (int) $exRow['unidad_id'] === $unidadId
+                    && abs((float) $exRow['factor_conversion'] - (float) $factorStr) < 0.00001
+                    && $exEtq === $etiqueta
+                ) {
+                    $idReutilizable = $exId;
+                    break;
+                }
+            }
+
+            if ($idReutilizable > 0) {
+                $stmtUpd->execute([
+                    'tercero_id'         => $terceroId,
+                    'unidad_id'          => $unidadId,
+                    'etiqueta'           => $etiqueta,
+                    'factor_conversion'  => $factorStr,
+                    'es_factor_variable' => !empty($conv['es_factor_variable']) ? 1 : 0,
+                    'codigo_barras'      => $conv['codigo_barras'] ?? null,
+                    'es_compra'          => !empty($conv['es_compra']) ? 1 : 0,
+                    'es_venta'           => !empty($conv['es_venta']) ? 1 : 0,
+                    'updated_by'         => $actorId,
+                    'id'                 => $idReutilizable,
+                    'item_id'            => $itemId,
+                    'empresa_id'         => $empresaId,
+                ]);
+                $conservados[$idReutilizable] = true;
+                continue;
+            }
+
             $stmtIns->execute([
                 'empresa_id'         => $empresaId,
                 'item_id'            => $itemId,
-                'unidad_id'          => $conv['unidad_id'],
-                'etiqueta'           => $conv['etiqueta'] ?? null,
-                'factor_conversion'  => $conv['factor_conversion'],
+                'tercero_id'         => $terceroId,
+                'unidad_id'          => $unidadId,
+                'etiqueta'           => $etiqueta,
+                'factor_conversion'  => $factorStr,
                 'es_factor_variable' => !empty($conv['es_factor_variable']) ? 1 : 0,
-                'codigo_barras'      => $conv['codigo_barras'],
-                'es_compra'          => $conv['es_compra'] ? 1 : 0,
-                'es_venta'           => $conv['es_venta'] ? 1 : 0,
+                'codigo_barras'      => $conv['codigo_barras'] ?? null,
+                'es_compra'          => !empty($conv['es_compra']) ? 1 : 0,
+                'es_venta'           => !empty($conv['es_venta']) ? 1 : 0,
                 'created_by'         => $actorId,
                 'updated_by'         => $actorId,
             ]);
         }
+
+        $eliminadas = 0;
+        $desactivadasPorUso = 0;
+        $stmtInact = $this->pdo->prepare(
+            "UPDATE item_unidades SET estado = 'INACTIVO', updated_by = :updated_by
+             WHERE id = :id AND empresa_id = :empresa_id"
+        );
+        $stmtDel = $this->pdo->prepare(
+            'DELETE FROM item_unidades WHERE id = :id AND empresa_id = :empresa_id'
+        );
+
+        foreach ($existentes as $oldId => $oldRow) {
+            if (isset($conservados[$oldId]) || (string) $oldRow['estado'] !== 'ACTIVO') {
+                continue;
+            }
+            $refs = $this->contarReferenciasItemUnidad($oldId);
+            if ($refs > 0) {
+                $stmtInact->execute([
+                    'updated_by' => $actorId,
+                    'id'         => $oldId,
+                    'empresa_id' => $empresaId,
+                ]);
+                $desactivadasPorUso++;
+            } else {
+                $stmtDel->execute([
+                    'id'         => $oldId,
+                    'empresa_id' => $empresaId,
+                ]);
+                $eliminadas++;
+            }
+        }
+
+        return [
+            'eliminadas'           => $eliminadas,
+            'desactivadas_por_uso' => $desactivadasPorUso,
+        ];
+    }
+
+    public function contarReferenciasItemUnidad(int $itemUnidadId): int
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT (
+                (SELECT COUNT(*) FROM compra_detalles WHERE item_unidad_id = :id1)
+                + (SELECT COUNT(*) FROM venta_detalles WHERE item_unidad_id = :id2)
+                + (SELECT COUNT(*) FROM recetas WHERE rendimiento_item_unidad_id = :id3 AND deleted_at IS NULL)
+                + (SELECT COUNT(*) FROM receta_items WHERE item_unidad_id = :id4)
+                + (SELECT COUNT(*) FROM orden_produccion_consumos WHERE item_unidad_id = :id5)
+            )'
+        );
+        $stmt->execute([
+            'id1' => $itemUnidadId,
+            'id2' => $itemUnidadId,
+            'id3' => $itemUnidadId,
+            'id4' => $itemUnidadId,
+            'id5' => $itemUnidadId,
+        ]);
+
+        return (int) $stmt->fetchColumn();
+    }
+
+    /**
+     * Obtiene el historial de compras confirmadas para un ítem, del más reciente al más antiguo,
+     * para análisis comparativo de proveedores, presentaciones y costos normalizados.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function listarHistorialComprasItem(int $itemId, int $empresaId, int $limit = 100): array
+    {
+        $limiteSeguro = max(1, min(300, $limit));
+        $sql = "SELECT
+                    c.id AS compra_id,
+                    c.codigo_compra,
+                    c.fecha_emision,
+                    c.fecha_recepcion,
+                    c.tercero_id,
+                    t.nombre_completo AS proveedor_nombre,
+                    t.tipo_documento AS proveedor_tipo_doc,
+                    t.numero_documento AS proveedor_documento,
+                    c.tipo_comprobante,
+                    c.serie_comprobante,
+                    c.numero_comprobante,
+                    c.moneda,
+                    c.tipo_cambio_snapshot,
+                    c.modo_igv,
+                    c.igv_porcentaje,
+                    c.es_bonificacion,
+                    cd.id AS detalle_id,
+                    cd.unidad_id,
+                    cd.item_unidad_id,
+                    cd.factor_conversion,
+                    cd.cantidad,
+                    cd.cantidad_base,
+                    cd.precio_unitario_ingresado,
+                    cd.costo_unitario_base,
+                    cd.subtotal_neto,
+                    cd.total_linea,
+                    u.codigo AS unidad_codigo,
+                    u.nombre AS unidad_nombre,
+                    u.abreviatura AS unidad_abrev,
+                    iu.etiqueta AS presentacion_etiqueta
+                FROM compra_detalles cd
+                INNER JOIN compras c ON c.id = cd.compra_id
+                INNER JOIN terceros t ON t.id = c.tercero_id
+                INNER JOIN unidades_medida u ON u.id = cd.unidad_id
+                LEFT JOIN item_unidades iu ON iu.id = cd.item_unidad_id
+                WHERE cd.empresa_id = :empresa_id
+                  AND cd.item_id = :item_id
+                  AND c.estado = 'CONFIRMADO'
+                  AND c.deleted_at IS NULL
+                ORDER BY c.fecha_emision DESC, c.id DESC, cd.id DESC
+                LIMIT :limit";
+
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->bindValue(':empresa_id', $empresaId, PDO::PARAM_INT);
+        $stmt->bindValue(':item_id', $itemId, PDO::PARAM_INT);
+        $stmt->bindValue(':limit', $limiteSeguro, PDO::PARAM_INT);
+        $stmt->execute();
+
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
     /**

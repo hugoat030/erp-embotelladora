@@ -81,6 +81,29 @@ class ItemController
     }
 
     /**
+     * Historial y comparativo de compras confirmadas por proveedor para un ítem comprable.
+     */
+    public function historialCompras(): void
+    {
+        $empresaId = (int) ($_SESSION['empresa_id'] ?? 1);
+        $id = (int) ($_GET['id'] ?? 0);
+        if ($id <= 0) {
+            Response::json(false, 'Identificador de ítem inválido.', [], [], null, 422);
+        }
+
+        try {
+            $res = (new ItemService())->obtenerHistorialCompras($id, $empresaId);
+            if (!$res['ok']) {
+                Response::json(false, $res['message'], [], [], null, 404);
+            }
+            Response::json(true, $res['message'], $res['data']);
+        } catch (Throwable $e) {
+            $this->logError('Error al obtener historial de compras del ítem: ' . $e->getMessage());
+            Response::json(false, 'No se pudo obtener el historial comparativo de proveedores.', [], [], null, 500);
+        }
+    }
+
+    /**
      * Búsqueda acotada (LIMIT 20) para Tom Select remoto (`createRemoteSelect`).
      */
     public function buscar(): void

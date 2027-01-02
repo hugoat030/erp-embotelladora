@@ -11,6 +11,7 @@ use App\Repositories\Configuracion\AlmacenRepository;
 use App\Repositories\Configuracion\SucursalRepository;
 use App\Repositories\Terceros\TerceroRepository;
 use App\Repositories\Tesoreria\CuentaRepository;
+use App\Services\Almacen\ItemService;
 use App\Services\Almacen\KardexService;
 use App\Services\Seguridad\AuditLogger;
 use App\Services\Tesoreria\CuentaService;
@@ -201,18 +202,27 @@ class CompraService
         $headerAlmCod = (string) ($row['almacen_codigo'] ?? '');
         $headerAlmNom = (string) ($row['almacen_nombre'] ?? '');
 
+        $terceroCompraId = (int) $row['tercero_id'];
+        $modoIgvDoc = (string) $row['modo_igv'];
+        $igvPctDoc = (float) ($row['igv_porcentaje'] ?? 18.0);
+        $tasaIgvDoc = $modoIgvDoc === 'EXONERADO' ? 0.0 : ($igvPctDoc > 0 ? $igvPctDoc / 100.0 : self::IGV_TASA);
+
+        $detItemIds = array_map(static fn (array $d): int => (int) $d['item_id'], $detalles);
+        $convBatch = $this->itemRepo->listarConversionesBatch($detItemIds, $empresaId, $terceroCompraId);
+
         return [
             'ok'      => true,
             'message' => 'Detalle de compra obtenido.',
             'data'    => [
                 'compra' => [
                     'id'                   => (int) $row['id'],
+                    'empresa_id'           => (int) $row['empresa_id'],
                     'codigo_compra'        => (string) $row['codigo_compra'],
                     'tipo_compra'          => (string) ($row['tipo_compra'] ?? 'MERCADERIA'),
                     'concepto_id'          => $row['concepto_id'] !== null ? (int) $row['concepto_id'] : null,
                     'concepto_nombre'      => (string) ($row['concepto_nombre'] ?? ''),
                     'descripcion_gasto'    => (string) ($row['descripcion_gasto'] ?? ''),
-                    'tercero_id'           => (int) $row['tercero_id'],
+                    'tercero_id'           => $terceroCompraId,
                     'proveedor_nombre'     => (string) $row['proveedor_nombre'],
                     'proveedor_documento'  => trim((string) ($row['proveedor_tipo_doc'] ?? '') . ' ' . (string) ($row['proveedor_documento'] ?? '')),
                     'proveedor_direccion'  => (string) ($row['proveedor_direccion'] ?? ''),
@@ -237,8 +247,8 @@ class CompraService
                     'monto_pagado'         => (float) ($row['monto_pagado'] ?? 0),
                     'moneda'               => (string) ($row['moneda'] ?? 'PEN'),
                     'tipo_cambio_snapshot' => (float) ($row['tipo_cambio_snapshot'] ?? 1.0),
-                    'modo_igv'             => (string) $row['modo_igv'],
-                    'modo_igv_etiqueta'    => self::MODO_IGV_META[(string) $row['modo_igv']] ?? (string) $row['modo_igv'],
+                    'modo_igv'             => $modoIgvDoc,
+                    'modo_igv_etiqueta'    => self::MODO_IGV_META[$modoIgvDoc] ?? $modoIgvDoc,
                     'subtotal_neto'        => (float) $row['subtotal_neto'],
                     'igv_monto'            => (float) $row['igv_monto'],
                     'total'                => (float) $row['total'],
@@ -256,35 +266,155 @@ class CompraService
                     'anulado_at'           => $row['anulado_at'] !== null ? (string) $row['anulado_at'] : null,
                     'motivo_anulacion'     => (string) ($row['motivo_anulacion'] ?? ''),
                 ],
-                'detalles' => array_map(static fn (array $d): array => [
-                    'id'                        => (int) $d['id'],
-                    'almacen_id'                => $d['almacen_id'] !== null ? (int) $d['almacen_id'] : $headerAlmId,
-                    'almacen_codigo'            => $d['almacen_id'] !== null ? (string) ($d['almacen_codigo'] ?? '') : $headerAlmCod,
-                    'almacen_nombre'            => $d['almacen_id'] !== null ? (string) ($d['almacen_nombre'] ?? '') : $headerAlmNom,
-                    'item_id'                   => (int) $d['item_id'],
-                    'sku'                       => (string) $d['sku'],
-                    'item_nombre'               => (string) $d['item_nombre'],
-                    'controla_lote'             => (bool) $d['controla_lote'],
-                    'controla_stock'            => (bool) $d['controla_stock'],
-                    'unidad_id'                 => (int) $d['unidad_id'],
-                    'item_unidad_id'            => $d['item_unidad_id'] !== null ? (int) $d['item_unidad_id'] : null,
-                    'unidad_nombre'             => (string) $d['unidad_nombre'],
-                    'unidad_abrev'              => (string) $d['unidad_abrev'],
-                    'unidad_base_abrev'         => (string) $d['unidad_base_abrev'],
-                    'presentacion_etiqueta'     => (string) ($d['presentacion_etiqueta'] ?? ''),
-                    'factor_conversion'         => (float) $d['factor_conversion'],
-                    'cantidad'                  => (float) $d['cantidad'],
-                    'cantidad_base'             => (float) $d['cantidad_base'],
-                    'precio_unitario_ingresado' => (float) $d['precio_unitario_ingresado'],
-                    'costo_unitario_base'       => (float) $d['costo_unitario_base'],
-                    'subtotal_neto'             => (float) $d['subtotal_neto'],
-                    'igv_monto'                 => (float) $d['igv_monto'],
-                    'total_linea'               => (float) $d['total_linea'],
-                    'lote_codigo'               => (string) ($d['lote_codigo'] ?? ''),
-                    'fecha_vencimiento'         => (string) ($d['fecha_vencimiento'] ?? ''),
-                ], $detalles),
+                'detalles' => array_map(static function (array $d) use ($headerAlmId, $headerAlmCod, $headerAlmNom, $convBatch, $modoIgvDoc, $tasaIgvDoc): array {
+                    $itemId = (int) $d['item_id'];
+                    $unidadBaseId = (int) ($d['unidad_base_id'] ?? $d['unidad_id']);
+                    $unidadesLinea = [
+                        [
+                            'item_unidad_id'    => null,
+                            'unidad_id'         => $unidadBaseId,
+                            'codigo'            => (string) ($d['unidad_base_codigo'] ?? $d['unidad_codigo'] ?? ''),
+                            'nombre'            => (string) ($d['unidad_base_nombre'] ?? $d['unidad_nombre'] ?? ''),
+                            'etiqueta'          => '',
+                            'abreviatura'       => (string) $d['unidad_base_abrev'],
+                            'factor_conversion' => 1.0,
+                            'es_base'           => true,
+                        ],
+                    ];
+
+                    $itemUnidadActual = $d['item_unidad_id'] !== null ? (int) $d['item_unidad_id'] : null;
+                    $encontroActual = $itemUnidadActual === null;
+                    foreach ($convBatch[$itemId] ?? [] as $cv) {
+                        $cvId = (int) $cv['id'];
+                        if ($itemUnidadActual !== null && $cvId === $itemUnidadActual) {
+                            $encontroActual = true;
+                        }
+                        $unidadesLinea[] = [
+                            'item_unidad_id'    => $cvId,
+                            'unidad_id'         => (int) $cv['unidad_id'],
+                            'codigo'            => (string) $cv['unidad_codigo'],
+                            'nombre'            => (string) $cv['unidad_nombre'],
+                            'etiqueta'          => (string) ($cv['etiqueta'] ?? ''),
+                            'abreviatura'       => (string) $cv['unidad_abrev'],
+                            'factor_conversion' => (float) $cv['factor_conversion'],
+                            'es_base'           => false,
+                        ];
+                    }
+                    if (!$encontroActual && $itemUnidadActual !== null) {
+                        $unidadesLinea[] = [
+                            'item_unidad_id'    => $itemUnidadActual,
+                            'unidad_id'         => (int) $d['unidad_id'],
+                            'codigo'            => (string) ($d['unidad_codigo'] ?? ''),
+                            'nombre'            => (string) $d['unidad_nombre'],
+                            'etiqueta'          => (string) ($d['presentacion_etiqueta'] ?? ''),
+                            'abreviatura'       => (string) $d['unidad_abrev'],
+                            'factor_conversion' => (float) $d['factor_conversion'],
+                            'es_base'           => false,
+                        ];
+                    }
+
+                    $cant = (float) $d['cantidad'];
+                    $cantBase = (float) $d['cantidad_base'];
+                    $factor = max(0.0001, (float) $d['factor_conversion']);
+                    $totalLn = (float) $d['total_linea'];
+                    $precioPresentacion = ItemService::normalizarPrecioPresentacion(
+                        (float) $d['precio_unitario_ingresado'],
+                        $cant,
+                        $cantBase,
+                        $factor,
+                        $totalLn,
+                        $modoIgvDoc,
+                        $tasaIgvDoc
+                    );
+
+                    return [
+                        'id'                        => (int) $d['id'],
+                        'almacen_id'                => $d['almacen_id'] !== null ? (int) $d['almacen_id'] : $headerAlmId,
+                        'almacen_codigo'            => $d['almacen_id'] !== null ? (string) ($d['almacen_codigo'] ?? '') : $headerAlmCod,
+                        'almacen_nombre'            => $d['almacen_id'] !== null ? (string) ($d['almacen_nombre'] ?? '') : $headerAlmNom,
+                        'item_id'                   => $itemId,
+                        'sku'                       => (string) $d['sku'],
+                        'item_nombre'               => (string) $d['item_nombre'],
+                        'controla_lote'             => (bool) $d['controla_lote'],
+                        'controla_stock'            => (bool) $d['controla_stock'],
+                        'unidad_base_id'            => $unidadBaseId,
+                        'unidad_id'                 => (int) $d['unidad_id'],
+                        'item_unidad_id'            => $itemUnidadActual,
+                        'unidad_nombre'             => (string) $d['unidad_nombre'],
+                        'unidad_abrev'              => (string) $d['unidad_abrev'],
+                        'unidad_base_abrev'         => (string) $d['unidad_base_abrev'],
+                        'presentacion_etiqueta'     => (string) ($d['presentacion_etiqueta'] ?? ''),
+                        'factor_conversion'         => $factor,
+                        'cantidad'                  => $cant,
+                        'cantidad_base'             => $cantBase,
+                        'precio_unitario_ingresado' => $precioPresentacion,
+                        'costo_unitario_base'       => (float) $d['costo_unitario_base'],
+                        'subtotal_neto'             => (float) $d['subtotal_neto'],
+                        'igv_monto'                 => (float) $d['igv_monto'],
+                        'total_linea'               => $totalLn,
+                        'lote_codigo'               => (string) ($d['lote_codigo'] ?? ''),
+                        'fecha_vencimiento'         => (string) ($d['fecha_vencimiento'] ?? ''),
+                        'unidades'                  => $unidadesLinea,
+                    ];
+                }, $detalles),
             ],
         ];
+    }
+
+    /**
+     * Devuelve el mapa de la última compra confirmada por ítem para un proveedor,
+     * normalizando el precio por presentación y el costo base neto sin IGV de alta precisión.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function obtenerUltimosPreciosProveedor(int $empresaId, int $terceroId): array
+    {
+        if ($terceroId <= 0) {
+            return [];
+        }
+
+        $filas = $this->repository->listarUltimasComprasPorProveedor($empresaId, $terceroId);
+        $resultado = [];
+
+        foreach ($filas as $r) {
+            $factor = max(0.0001, (float) $r['factor_conversion']);
+            $cant = (float) $r['cantidad'];
+            $cantBase = (float) $r['cantidad_base'];
+            $modoIgv = (string) $r['modo_igv'];
+            $igvPct = (float) ($r['igv_porcentaje'] ?? 18.0);
+            $tasaIgv = $modoIgv === 'EXONERADO' ? 0.0 : ($igvPct > 0 ? $igvPct / 100.0 : self::IGV_TASA);
+
+            $precioPres = ItemService::normalizarPrecioPresentacion(
+                (float) $r['precio_unitario_ingresado'],
+                $cant,
+                $cantBase,
+                $factor,
+                (float) $r['total_linea'],
+                $modoIgv,
+                $tasaIgv
+            );
+
+            $precioPresSinIgv = $modoIgv === 'INCLUYE_IGV'
+                ? ($precioPres / (1.0 + $tasaIgv))
+                : $precioPres;
+            $costoBaseExacto = $precioPresSinIgv / $factor;
+
+            $resultado[] = [
+                'item_id'               => (int) $r['item_id'],
+                'unidad_id'             => (int) $r['unidad_id'],
+                'item_unidad_id'        => $r['item_unidad_id'] !== null ? (int) $r['item_unidad_id'] : null,
+                'factor_conversion'     => $factor,
+                'moneda'                => strtoupper(trim((string) ($r['moneda'] ?? 'PEN'))),
+                'modo_igv'              => $modoIgv,
+                'igv_porcentaje'        => $igvPct > 0 ? $igvPct : 18.0,
+                'precio_presentacion'   => $precioPres,
+                'costo_base_sin_igv'    => round($costoBaseExacto, 8),
+                'fecha_emision'         => (string) $r['fecha_emision'],
+                'codigo_compra'         => (string) $r['codigo_compra'],
+            ];
+        }
+
+        return $resultado;
     }
 
     /**
@@ -1217,6 +1347,8 @@ class CompraService
         $c = $res['data']['compra'];
         $detalles = $res['data']['detalles'];
         $compTexto = trim(implode('-', array_filter([$c['serie_comprobante'], $c['numero_comprobante']])));
+        $monCod = strtoupper(trim((string) ($c['moneda'] ?? 'PEN')));
+        $sym = $monCod === 'USD' ? 'US$ ' : 'S/ ';
 
         $filasHtml = '';
         foreach ($detalles as $idx => $d) {
@@ -1234,9 +1366,9 @@ class CompraService
                     <td>%s%s</td>
                     <td>%s</td>
                     <td class="num mono">%s</td>
-                    <td class="num mono">%s %s</td>
-                    <td class="num mono">S/ %s</td>
-                    <td class="num mono">S/ %s</td>
+                    <td class="num mono">%s%s</td>
+                    <td class="num mono">%s%s</td>
+                    <td class="num mono">%s%s</td>
                 </tr>',
                 $idx + 1,
                 $this->esc($d['sku']),
@@ -1244,9 +1376,11 @@ class CompraService
                 $d['lote_codigo'] !== '' ? '<br><span class="muted">Lote: ' . $this->esc($d['lote_codigo']) . '</span>' : '',
                 $this->esc($undTxt),
                 number_format($d['cantidad'], 2),
-                number_format($d['cantidad_base'], 2),
-                $this->esc($d['unidad_base_abrev']),
+                $sym,
+                number_format($d['precio_unitario_ingresado'], 4),
+                $sym,
                 number_format($d['costo_unitario_base'], 4),
+                $sym,
                 number_format($d['total_linea'], 2)
             );
         }
@@ -1289,17 +1423,17 @@ class CompraService
             <table class="det">
                 <thead>
                     <tr>
-                        <th class="center">#</th><th>SKU</th><th>Ítem</th><th>Unidad</th>
-                        <th class="num">Cant.</th><th class="num">Cant. Base</th>
-                        <th class="num">Costo Base (Neto)</th><th class="num">Total Línea</th>
+                        <th class="center">#</th><th>SKU</th><th>Ítem</th><th>Presentación</th>
+                        <th class="num">Cant.</th><th class="num">Precio Unit.</th>
+                        <th class="num">Costo Base (s/IGV)</th><th class="num">Total Línea</th>
                     </tr>
                 </thead>
                 <tbody>' . $filasHtml . '</tbody>
             </table>
             <table class="totales">
-                <tr><td>Subtotal Neto</td><td class="num mono">S/ ' . number_format($c['subtotal_neto'], 2) . '</td></tr>
-                <tr><td>IGV (18%)</td><td class="num mono">S/ ' . number_format($c['igv_monto'], 2) . '</td></tr>
-                <tr class="grand"><td>Total (PEN)</td><td class="num mono">S/ ' . number_format($c['total'], 2) . '</td></tr>
+                <tr><td>Subtotal Neto</td><td class="num mono">' . $sym . number_format($c['subtotal_neto'], 2) . '</td></tr>
+                <tr><td>IGV (18%)</td><td class="num mono">' . $sym . number_format($c['igv_monto'], 2) . '</td></tr>
+                <tr class="grand"><td>Total (' . $this->esc($monCod) . ')</td><td class="num mono">' . $sym . number_format($c['total'], 2) . '</td></tr>
             </table>
         </body></html>';
 
@@ -1333,8 +1467,8 @@ class CompraService
         $headers = [
             'Código Compra', 'Fecha Emisión', 'Proveedor', 'Doc. Proveedor',
             'Comprobante', 'Serie-Número', 'Almacén Destino', 'Condición',
-            'Modo IGV', 'Subtotal Neto (S/)', 'IGV (S/)', 'Total (S/)',
-            'Kardex', 'Estado',
+            'Moneda', 'Modo IGV', 'Subtotal Neto', 'IGV', 'Total',
+            'Total (PEN)', 'Kardex', 'Estado',
         ];
 
         $spreadsheet = new Spreadsheet();
@@ -1342,10 +1476,10 @@ class CompraService
         $sheet->setTitle('Compras');
 
         $sheet->setCellValue('A1', 'ERP Embotelladora — Registro de Compras a Proveedores');
-        $sheet->mergeCells('A1:N1');
+        $sheet->mergeCells('A1:P1');
         $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(13)->getColor()->setARGB('FF0F4C81');
-        $sheet->setCellValue('A2', 'Generado el ' . date('d/m/Y H:i') . ' (America/Lima) · Moneda PEN');
-        $sheet->mergeCells('A2:N2');
+        $sheet->setCellValue('A2', 'Generado el ' . date('d/m/Y H:i') . ' (America/Lima)');
+        $sheet->mergeCells('A2:P2');
         $sheet->getStyle('A2')->getFont()->setSize(9)->getColor()->setARGB('FF475569');
 
         $colIdx = 1;
@@ -1354,7 +1488,7 @@ class CompraService
             $sheet->setCellValue($cellRef, $h);
             $colIdx++;
         }
-        $sheet->getStyle('A4:N4')->applyFromArray([
+        $sheet->getStyle('A4:P4')->applyFromArray([
             'font'      => ['bold' => true, 'color' => ['ARGB' => 'FFFFFFFF'], 'size' => 10],
             'fill'      => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['ARGB' => 'FF0F4C81']],
             'alignment' => ['vertical' => Alignment::VERTICAL_CENTER],
@@ -1376,10 +1510,12 @@ class CompraService
                 $serieNum !== '' ? $serieNum : '—',
                 $r['almacen_codigo'] ? ((string) $r['almacen_codigo'] . ' - ' . (string) $r['almacen_nombre']) : 'Solo servicios',
                 (string) $r['condicion_pago'],
+                (string) ($r['moneda'] ?? 'PEN'),
                 (string) $r['modo_igv'],
                 (float) $r['subtotal_neto'],
                 (float) $r['igv_monto'],
                 (float) $r['total'],
+                (float) ($r['total_pen'] ?? $r['total']),
                 (string) ($r['kardex_codigo'] ?? '—'),
                 (string) $r['estado'],
             ];
@@ -1400,9 +1536,9 @@ class CompraService
         }
 
         if ($rowNum > 5) {
-            $sheet->getStyle('A4:N' . ($rowNum - 1))->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN);
+            $sheet->getStyle('A4:P' . ($rowNum - 1))->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN);
         }
-        for ($i = 1; $i <= 14; $i++) {
+        for ($i = 1; $i <= 16; $i++) {
             $sheet->getColumnDimension(Coordinate::stringFromColumnIndex($i))->setAutoSize(true);
         }
 
@@ -1477,24 +1613,28 @@ class CompraService
             );
 
             $cant = (float) $ln['cantidad'];
-            $cantBase = round($cant * $conv['factor'], 4);
+            $factor = max(0.0001, (float) $conv['factor']);
+            $cantBase = round($cant * $factor, 4);
             $precioIngresado = (float) $ln['precio_unitario'];
 
+            // Calcular importes SIEMPRE desde cantidad * precio_unitario_ingresado (por presentación seleccionada)
+            // para evitar descuadres de céntimos en presentaciones de factor grande (ej. CAJA × 5,200).
             if ($modoIgv === 'INCLUYE_IGV') {
-                $totalLinea = round($cantBase * $precioIngresado, 2);
+                $totalLinea = round($cant * $precioIngresado, 2);
                 $subtotalLinea = round($totalLinea / (1 + self::IGV_TASA), 2);
                 $igvLinea = round($totalLinea - $subtotalLinea, 2);
-                $costoNetoBase = $cantBase > 0 ? round($precioIngresado / (1 + self::IGV_TASA), 4) : 0.0;
+                $precioNetoPres = $precioIngresado / (1 + self::IGV_TASA);
+                $costoNetoBase = round($precioNetoPres / $factor, 4);
             } elseif ($modoIgv === 'MAS_IGV') {
-                $subtotalLinea = round($cantBase * $precioIngresado, 2);
+                $subtotalLinea = round($cant * $precioIngresado, 2);
                 $igvLinea = round($subtotalLinea * self::IGV_TASA, 2);
                 $totalLinea = round($subtotalLinea + $igvLinea, 2);
-                $costoNetoBase = round($precioIngresado, 4);
+                $costoNetoBase = round($precioIngresado / $factor, 4);
             } else {
-                $subtotalLinea = round($cantBase * $precioIngresado, 2);
+                $subtotalLinea = round($cant * $precioIngresado, 2);
                 $igvLinea = 0.0;
                 $totalLinea = $subtotalLinea;
-                $costoNetoBase = round($precioIngresado, 4);
+                $costoNetoBase = round($precioIngresado / $factor, 4);
             }
 
             $subtotalDoc += $subtotalLinea;

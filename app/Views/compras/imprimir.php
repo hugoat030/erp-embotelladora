@@ -30,6 +30,8 @@ $assetUrl = static function (string $relativePath): string {
 $docTipo = 'REGISTRO DE COMPRA';
 $docNumero = (string) $compra['codigo_compra'];
 $docEstado = (string) $compra['estado'];
+$monCod = strtoupper(trim((string) ($compra['moneda'] ?? 'PEN')));
+$sym = $monCod === 'USD' ? 'US$ ' : 'S/ ';
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -114,27 +116,40 @@ $docEstado = (string) $compra['estado'];
                 <thead>
                     <tr>
                         <?php if (!$es80mm): ?><th class="center" style="width: 42px;">N°</th><?php endif; ?>
-                        <th>Ítem / Descripción</th>
+                        <th>Ítem / Presentación</th>
                         <th class="num">Cant.</th>
+                        <?php if (!$es80mm): ?><th class="num">Precio Unit.</th><?php endif; ?>
                         <?php if (!$es80mm): ?><th class="num">Costo Base</th><?php endif; ?>
                         <th class="num">Total</th>
                     </tr>
                 </thead>
                 <tbody>
                     <?php foreach ($detalles as $idx => $d): ?>
+                        <?php
+                        $etqPres = trim((string) ($d['presentacion_etiqueta'] ?? ''));
+                        $factorLn = (float) ($d['factor_conversion'] ?? 1);
+                        $undLineaTxt = (string) $d['unidad_abrev'];
+                        if ($etqPres !== '') {
+                            $undLineaTxt .= ' — ' . $etqPres;
+                        }
+                        if (abs($factorLn - 1.0) > 0.0001) {
+                            $undLineaTxt .= ' (×' . rtrim(rtrim(number_format($factorLn, 4, '.', ''), '0'), '.') . ' ' . (string) $d['unidad_base_abrev'] . ')';
+                        }
+                        ?>
                         <tr>
                             <?php if (!$es80mm): ?>
                                 <td class="center erp-mono"><?= $idx + 1 ?></td>
                             <?php endif; ?>
                             <td>
                                 <div class="erp-doc-item-name"><?= $esc((string) $d['item_nombre']) ?></div>
-                                <div class="erp-doc-item-sub erp-mono"><?= $esc((string) $d['sku']) ?> · <?= $esc((string) $d['unidad_abrev']) ?></div>
+                                <div class="erp-doc-item-sub erp-mono"><?= $esc((string) $d['sku']) ?> · <?= $esc($undLineaTxt) ?></div>
                             </td>
                             <td class="num erp-mono"><?= number_format((float) $d['cantidad'], 2) ?></td>
                             <?php if (!$es80mm): ?>
-                                <td class="num erp-mono">S/ <?= number_format((float) $d['costo_unitario_base'], 4) ?></td>
+                                <td class="num erp-mono"><?= $esc($sym) ?><?= number_format((float) $d['precio_unitario_ingresado'], 4) ?></td>
+                                <td class="num erp-mono"><?= $esc($sym) ?><?= number_format((float) $d['costo_unitario_base'], 4) ?></td>
                             <?php endif; ?>
-                            <td class="num erp-mono"><strong>S/ <?= number_format((float) $d['total_linea'], 2) ?></strong></td>
+                            <td class="num erp-mono"><strong><?= $esc($sym) ?><?= number_format((float) $d['total_linea'], 2) ?></strong></td>
                         </tr>
                     <?php endforeach; ?>
                 </tbody>
@@ -151,15 +166,15 @@ $docEstado = (string) $compra['estado'];
                 <table class="erp-doc-totals">
                     <tr>
                         <td class="label">Subtotal Neto</td>
-                        <td class="val">S/ <?= number_format((float) $compra['subtotal_neto'], 2) ?></td>
+                        <td class="val"><?= $esc($sym) ?><?= number_format((float) $compra['subtotal_neto'], 2) ?></td>
                     </tr>
                     <tr>
                         <td class="label">IGV (18%)</td>
-                        <td class="val">S/ <?= number_format((float) $compra['igv_monto'], 2) ?></td>
+                        <td class="val"><?= $esc($sym) ?><?= number_format((float) $compra['igv_monto'], 2) ?></td>
                     </tr>
                     <tr class="grand">
-                        <td>TOTAL PEN</td>
-                        <td class="val">S/ <?= number_format((float) $compra['total'], 2) ?></td>
+                        <td>TOTAL <?= $esc($monCod) ?></td>
+                        <td class="val"><?= $esc($sym) ?><?= number_format((float) $compra['total'], 2) ?></td>
                     </tr>
                 </table>
             </div>

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Compras;
 
 use App\Core\TextNormalizer;
+use App\Repositories\Almacen\ItemRepository;
 use App\Repositories\Compras\CompraIARepository;
 use App\Services\Compras\IA\CompraIAProviderInterface;
 use App\Services\Compras\IA\GeminiCompraIAProvider;
@@ -83,7 +84,10 @@ class CompraIAService
             ];
         }
 
-        $prompt = $this->construirPrompt($proveedores, $items);
+        $itemIds = array_map(static fn (array $it): int => (int) $it['id'], $items);
+        $convBatch = (new ItemRepository())->listarConversionesBatch($itemIds, $empresaId);
+
+        $prompt = $this->construirPrompt($proveedores, $items, $convBatch);
         $respuesta = $this->provider->extraerCompra($prompt, $texto, $archivoBase64, $archivoMime);
 
         if (!$respuesta['ok'] || !is_array($respuesta['data'])) {
@@ -109,7 +113,7 @@ class CompraIAService
             ];
         }
 
-        $sugerencia = $this->cruzarYValidarRespuesta($respuesta['data'], $proveedores, $items);
+        $sugerencia = $this->cruzarYValidarRespuesta($respuesta['data'], $proveedores, $items, $convBatch);
 
         return [
             'ok'      => true,
@@ -173,8 +177,9 @@ class CompraIAService
     /**
      * @param array<int, array{id: int, numero_documento: string, nombre_completo: string, nombre_comercial: string}> $proveedores
      * @param array<int, array{id: int, sku: string, nombre: string, unidad_base_id: int, unidad_abrev: string, unidad_nombre: string, controla_lote: bool, costo_referencial: float}> $items
+     * @param array<int, array<int, array<string, mixed>>> $convBatch
      */
-    private function construirPrompt(array $proveedores, array $items): string
+    private function construirPrompt(array $proveedores, array $items, array $convBatch = []): string
     {
         $listaProv = [];
         foreach ($proveedores as $p) {
@@ -188,7 +193,16 @@ class CompraIAService
         $listaItems = [];
         foreach ($items as $it) {
             $loteTag = $it['controla_lote'] ? ' [LOTE]' : '';
-            $listaItems[] = sprintf('%d: [%s] %s (%s)%s', $it['id'], $it['sku'], $it['nombre'], $it['unidad_abrev'], $loteTag);
+            $presTags = [];
+            foreach ($convBatch[$it['id']] ?? [] as $cv) {
+                $etq = trim((string) ($cv['etiqueta'] ?? ''));
+                $fac = rtrim(rtrim(number_format((float) $cv['factor_conversion'], 4, '.', ''), '0'), '.');
+                $presTags[] = $etq !== ''
+                    ? sprintf('%s "%s" x%s', (string) $cv['unidad_nombre'], $etq, $fac)
+                    : sprintf('%s x%s', (string) $cv['unidad_nombre'], $fac);
+            }
+            $presTxt = $presTags !== [] ? ' | Presentaciones: ' . implode('; ', $presTags) : '';
+            $listaItems[] = sprintf('%d: [%s] %s (%s)%s%s', $it['id'], $it['sku'], $it['nombre'], $it['unidad_abrev'], $loteTag, $presTxt);
         }
 
         $provTexto = $listaProv !== [] ? implode("\n", $listaProv) : '(Sin proveedores cargados)';
@@ -202,7 +216,7 @@ REGLAS ESTRICTAS:
 1. Usa EXCLUSIVAMENTE los IDs reales que aparecen en los catálogos de abajo. Jamás inventes `tercero_id` ni `item_id`.
 2. ANTI-AMBIGÜEDAD EN PROVEEDORES: Si el proveedor coincide con 2 o más registros o no puedes identificarlo con certeza, devuelve `tercero_id: null` y explica la ambigüedad en `notas_ia`.
 3. ANTI-AMBIGÜEDAD EN ÍTEMS: Incluye en `lineas` únicamente los ítems que coincidan inequívocamente con UN solo ítem del catálogo y tengan `cantidad > 0`. Si hay duda, regístralo en `no_encontrados` y explica en `notas_ia`.
-4. Si el comprobante muestra `precio_unitario` por unidad base, inclúyelo (si no aparece, usa `null`).
+4. Si el comprobante o nota muestra explícitamente el `precio_unitario` pagado, inclúyelo; si no menciona precios (ej. pedido o nota por WhatsApp), devuelve `precio_unitario: null` (jamás inventes precios).
 5. Si el documento indica código de lote o fecha de vencimiento (`YYYY-MM-DD`), inclúyelos en `lote_codigo` / `fecha_vencimiento`.
 6. En `moneda` devuelve `"PEN"` o `"USD"` si está claro (o `null`). En `fecha_emision` devuelve `YYYY-MM-DD` si está presente (o `null`). En `nro_guia_referencia` devuelve la guía de remisión si aparece (máx 40 caracteres, o `null`).
 7. En `observaciones` resume brevemente condiciones o notas de entrega (máximo 500 caracteres).
@@ -220,9 +234,10 @@ PROMPT;
      * @param array<string, mixed> $raw
      * @param array<int, array{id: int, numero_documento: string, nombre_completo: string, nombre_comercial: string}> $proveedores
      * @param array<int, array{id: int, sku: string, nombre: string, unidad_base_id: int, unidad_abrev: string, unidad_nombre: string, controla_lote: bool, costo_referencial: float}> $items
+     * @param array<int, array<int, array<string, mixed>>> $convBatch
      * @return array<string, mixed>
      */
-    private function cruzarYValidarRespuesta(array $raw, array $proveedores, array $items): array
+    private function cruzarYValidarRespuesta(array $raw, array $proveedores, array $items, array $convBatch = []): array
     {
         $provMap = [];
         foreach ($proveedores as $p) {
@@ -299,6 +314,7 @@ PROMPT;
             }
 
             $precioRaw = isset($ln['precio_unitario']) && is_numeric($ln['precio_unitario']) ? (float) $ln['precio_unitario'] : null;
+            $tienePrecioExplicito = $precioRaw !== null && $precioRaw > 0;
             $item = $itemsMap[$itemId];
             $key = $itemId . '|' . $lote;
             if (isset($vistos[$key])) {
@@ -307,20 +323,57 @@ PROMPT;
                 continue;
             }
             $vistos[$key] = count($lineas);
+
+            $unidadesItem = [
+                [
+                    'item_unidad_id'    => null,
+                    'tercero_id'        => null,
+                    'unidad_id'         => $item['unidad_base_id'],
+                    'codigo'            => $item['unidad_abrev'],
+                    'nombre'            => $item['unidad_nombre'],
+                    'etiqueta'          => '',
+                    'abreviatura'       => $item['unidad_abrev'],
+                    'factor_conversion' => 1.0,
+                    'es_base'           => true,
+                ],
+            ];
+            foreach ($convBatch[$item['id']] ?? [] as $cv) {
+                $cvProv = $cv['tercero_id'] !== null ? (int) $cv['tercero_id'] : null;
+                if ($terceroId !== null && $cvProv !== null && $cvProv !== $terceroId) {
+                    continue;
+                }
+                $unidadesItem[] = [
+                    'item_unidad_id'    => (int) $cv['id'],
+                    'tercero_id'        => $cvProv,
+                    'unidad_id'         => (int) $cv['unidad_id'],
+                    'codigo'            => (string) $cv['unidad_codigo'],
+                    'nombre'            => (string) $cv['unidad_nombre'],
+                    'etiqueta'          => (string) ($cv['etiqueta'] ?? ''),
+                    'abreviatura'       => (string) $cv['unidad_abrev'],
+                    'factor_conversion' => (float) $cv['factor_conversion'],
+                    'es_base'           => false,
+                ];
+            }
+
             $lineas[] = [
                 'item_id'                   => $item['id'],
                 'sku'                       => $item['sku'],
                 'item_nombre'               => $item['nombre'],
+                'unidad_base_id'            => $item['unidad_base_id'],
                 'unidad_id'                 => $item['unidad_base_id'],
+                'item_unidad_id'            => null,
                 'unidad_abrev'              => $item['unidad_abrev'],
                 'unidad_base_abrev'         => $item['unidad_abrev'],
                 'unidad_nombre'             => $item['unidad_nombre'],
                 'controla_lote'             => $item['controla_lote'],
                 'factor_conversion'         => 1,
                 'cantidad'                  => round($cantidad, 4),
-                'precio_unitario_ingresado' => ($precioRaw !== null && $precioRaw >= 0) ? round($precioRaw, 4) : $item['costo_referencial'],
+                'precio_explicito'          => $tienePrecioExplicito,
+                'precio_unitario_ingresado' => $tienePrecioExplicito ? round((float) $precioRaw, 4) : 0.0,
+                'costo_referencial'         => $item['costo_referencial'],
                 'lote_codigo'               => $lote,
                 'fecha_vencimiento'         => $venc,
+                'unidades'                  => $unidadesItem,
             ];
         }
 
