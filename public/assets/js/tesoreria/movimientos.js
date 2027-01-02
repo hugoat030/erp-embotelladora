@@ -241,14 +241,12 @@ if (rootEl) {
     });
 
     function sincronizarVoucherMov() {
-        const metodoEl = document.getElementById('mov_metodo_pago');
         const voucherEl = document.getElementById('mov_voucher');
         const reqEl = document.getElementById('mov_voucher_req');
-        const obligatorio = String(metodoEl?.value || 'EFECTIVO').toUpperCase() !== 'EFECTIVO';
-        if (voucherEl) voucherEl.required = obligatorio;
+        if (voucherEl) voucherEl.required = false;
         if (reqEl) {
-            reqEl.textContent = obligatorio ? '(obligatorio *)' : '(opcional)';
-            reqEl.className = obligatorio ? 'text-danger fw-semibold' : 'text-secondary fw-normal';
+            reqEl.textContent = '(opcional)';
+            reqEl.className = 'text-secondary fw-normal';
         }
     }
     document.getElementById('mov_metodo_pago')?.addEventListener('change', sincronizarVoucherMov);
@@ -272,16 +270,8 @@ if (rootEl) {
     form?.addEventListener('submit', async (e) => {
         e.preventDefault();
         form.querySelectorAll('.is-invalid').forEach((el) => el.classList.remove('is-invalid'));
-        const metodoSel = String(document.getElementById('mov_metodo_pago')?.value || 'EFECTIVO').toUpperCase();
         const voucherInput = document.getElementById('mov_voucher');
         const fileVoucher = voucherInput?.files?.[0] || null;
-        if (metodoSel !== 'EFECTIVO' && !fileVoucher) {
-            voucherInput?.classList.add('is-invalid');
-            const fb = voucherInput?.parentElement?.querySelector('.invalid-feedback');
-            if (fb) fb.textContent = 'Debes adjuntar el voucher o comprobante de pago para este método.';
-            mostrarToast({ mensaje: 'Adjunta el voucher para este método de pago.', tipo: 'advertencia' });
-            return;
-        }
         if (fileVoucher && fileVoucher.size > 4 * 1024 * 1024) {
             voucherInput?.classList.add('is-invalid');
             const fb = voucherInput?.parentElement?.querySelector('.invalid-feedback');

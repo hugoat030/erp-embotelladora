@@ -294,7 +294,7 @@ $permisosUi = ['pagar' => $puedePagar, 'anular' => $puedeAnular];
                     </div>
                     <div class="col-md-8">
                         <label class="form-label small fw-semibold" for="cxp_voucher">
-                            Voucher / Comprobante <span id="cxp_voucher_req" class="text-danger fw-normal">(obligatorio *)</span>
+                            Voucher / Comprobante <span id="cxp_voucher_req" class="text-secondary fw-normal">(opcional)</span>
                         </label>
                         <input type="file" class="form-control" id="cxp_voucher" name="voucher" accept=".jpg,.jpeg,.png,.webp,.pdf">
                         <div class="invalid-feedback"></div>

@@ -216,11 +216,10 @@ if (rootEl) {
     const confVoucher = document.getElementById('conf_voucher');
     const confVoucherReq = document.getElementById('conf_voucher_req');
     function sincronizarVoucherConfVenta() {
-        const obligatorio = Boolean(confRegistrarCobro?.checked) && String(confMetodoPago?.value || 'EFECTIVO').toUpperCase() !== 'EFECTIVO';
-        if (confVoucher) confVoucher.required = obligatorio;
+        if (confVoucher) confVoucher.required = false;
         if (confVoucherReq) {
-            confVoucherReq.textContent = obligatorio ? '(obligatorio *)' : '(opcional)';
-            confVoucherReq.className = obligatorio ? 'text-danger fw-semibold' : 'text-secondary fw-normal';
+            confVoucherReq.textContent = '(opcional)';
+            confVoucherReq.className = 'text-secondary fw-normal';
         }
     }
     confMetodoPago?.addEventListener('change', sincronizarVoucherConfVenta);
@@ -296,8 +295,8 @@ if (rootEl) {
     }
 
     function limpiarErroresCobroConfirmacion() {
-        [confCuentaId, confMetodoPago, confNumeroOperacion].forEach((ctrl) => ctrl?.classList.remove('is-invalid'));
-        ['cuenta_id', 'metodo_pago', 'numero_operacion'].forEach((field) => {
+        [confCuentaId, confMetodoPago, confNumeroOperacion, confVoucher].forEach((ctrl) => ctrl?.classList.remove('is-invalid'));
+        ['cuenta_id', 'metodo_pago', 'numero_operacion', 'voucher'].forEach((field) => {
             const fb = formConf?.querySelector(`[data-error-for="${field}"]`);
             if (fb) fb.textContent = '';
         });
@@ -1158,12 +1157,6 @@ if (rootEl) {
         const confVoucherInput = document.getElementById('conf_voucher');
         confVoucherInput?.classList.remove('is-invalid');
         const fileVoucher = confVoucherInput?.files?.[0] || null;
-        if (registrarCobro && String(metodoPagoCobro || 'EFECTIVO').toUpperCase() !== 'EFECTIVO' && !fileVoucher) {
-            confVoucherInput?.classList.add('is-invalid');
-            const fbV = formConf?.querySelector('[data-error-for="voucher"]');
-            if (fbV) fbV.textContent = 'Debes adjuntar el voucher o comprobante de pago para este método.';
-            return;
-        }
         if (fileVoucher && fileVoucher.size > 4 * 1024 * 1024) {
             confVoucherInput?.classList.add('is-invalid');
             const fbV = formConf?.querySelector('[data-error-for="voucher"]');

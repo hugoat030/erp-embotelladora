@@ -102,11 +102,10 @@ export function initCarteraModule(cfg) {
     }
 
     function sincronizarVoucherReq() {
-        const obligatorio = String(selectMetodo?.value || 'EFECTIVO').toUpperCase() !== 'EFECTIVO';
-        if (inputVoucher) inputVoucher.required = obligatorio;
+        if (inputVoucher) inputVoucher.required = false;
         if (voucherReqEl) {
-            voucherReqEl.textContent = obligatorio ? '(obligatorio *)' : '(opcional)';
-            voucherReqEl.className = obligatorio ? 'text-danger fw-semibold' : 'text-secondary fw-normal';
+            voucherReqEl.textContent = '(opcional)';
+            voucherReqEl.className = 'text-secondary fw-normal';
         }
     }
 
@@ -537,15 +536,7 @@ export function initCarteraModule(cfg) {
         e.preventDefault();
         form.querySelectorAll('.is-invalid').forEach((el) => el.classList.remove('is-invalid'));
 
-        const metodoSel = String(selectMetodo?.value || 'EFECTIVO').toUpperCase();
         const fileVoucher = inputVoucher?.files?.[0] || null;
-        if (metodoSel !== 'EFECTIVO' && !fileVoucher) {
-            inputVoucher?.classList.add('is-invalid');
-            const fb = inputVoucher?.parentElement?.querySelector('.invalid-feedback');
-            if (fb) fb.textContent = 'Debes adjuntar el voucher o comprobante de pago para este método.';
-            mostrarToast({ mensaje: 'Adjunta el voucher para este método de pago.', tipo: 'advertencia' });
-            return;
-        }
         if (fileVoucher && fileVoucher.size > 4 * 1024 * 1024) {
             inputVoucher?.classList.add('is-invalid');
             const fb = inputVoucher?.parentElement?.querySelector('.invalid-feedback');

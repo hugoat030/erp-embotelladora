@@ -106,11 +106,10 @@ if (rootEl) {
     const confVoucher = document.getElementById('conf_cmp_voucher');
     const confVoucherReq = document.getElementById('conf_cmp_voucher_req');
     function sincronizarVoucherConfCompra() {
-        const obligatorio = Boolean(confRegistrarPago?.checked) && String(confMetodoPago?.value || 'EFECTIVO').toUpperCase() !== 'EFECTIVO';
-        if (confVoucher) confVoucher.required = obligatorio;
+        if (confVoucher) confVoucher.required = false;
         if (confVoucherReq) {
-            confVoucherReq.textContent = obligatorio ? '(obligatorio *)' : '(opcional)';
-            confVoucherReq.className = obligatorio ? 'text-danger fw-semibold' : 'text-secondary fw-normal';
+            confVoucherReq.textContent = '(opcional)';
+            confVoucherReq.className = 'text-secondary fw-normal';
         }
     }
     confMetodoPago?.addEventListener('change', sincronizarVoucherConfCompra);
@@ -1124,12 +1123,6 @@ if (rootEl) {
         const confVoucherInput = document.getElementById('conf_cmp_voucher');
         confVoucherInput?.classList.remove('is-invalid');
         const fileVoucher = confVoucherInput?.files?.[0] || null;
-        if (registrarPago && String(metodoPago).toUpperCase() !== 'EFECTIVO' && !fileVoucher) {
-            confVoucherInput?.classList.add('is-invalid');
-            const fbV = formConf?.querySelector('[data-error-for="voucher"]');
-            if (fbV) fbV.textContent = 'Debes adjuntar el voucher o comprobante de pago para este método.';
-            return;
-        }
         if (fileVoucher && fileVoucher.size > 4 * 1024 * 1024) {
             confVoucherInput?.classList.add('is-invalid');
             const fbV = formConf?.querySelector('[data-error-for="voucher"]');

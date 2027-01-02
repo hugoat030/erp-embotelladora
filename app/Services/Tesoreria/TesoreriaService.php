@@ -1025,7 +1025,7 @@ class TesoreriaService
 
     public static function voucherEsObligatorio(string $metodoPago): bool
     {
-        return strtoupper(trim($metodoPago)) !== 'EFECTIVO';
+        return false;
     }
 
     public static function voucherDir(): string

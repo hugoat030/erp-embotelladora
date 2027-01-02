@@ -48,11 +48,6 @@ class MovimientoValidator
         $metodo = TextNormalizer::upper($input['metodo_pago'] ?? 'EFECTIVO');
         if (!in_array($metodo, self::METODOS, true)) {
             $errors['metodo_pago'] = 'Método de pago inválido.';
-        } elseif ($metodo !== 'EFECTIVO') {
-            $errUpload = (int) ($voucherFile['error'] ?? UPLOAD_ERR_NO_FILE);
-            if ($errUpload === UPLOAD_ERR_NO_FILE) {
-                $errors['voucher'] = 'Debes adjuntar el voucher o comprobante de pago para este método.';
-            }
         }
 
         $monto = round((float) ($input['monto'] ?? 0), 2);
@@ -126,11 +121,6 @@ class MovimientoValidator
         $metodo = TextNormalizer::upper($input['metodo_pago'] ?? 'EFECTIVO');
         if (!in_array($metodo, self::METODOS, true)) {
             $errors['metodo_pago'] = 'Método de pago inválido.';
-        } elseif ($metodo !== 'EFECTIVO') {
-            $errUpload = (int) ($voucherFile['error'] ?? UPLOAD_ERR_NO_FILE);
-            if ($errUpload === UPLOAD_ERR_NO_FILE) {
-                $errors['voucher'] = 'Debes adjuntar el voucher o comprobante de pago para este método.';
-            }
         }
 
         $fecha = trim((string) ($input['fecha_movimiento'] ?? ''));
@@ -243,11 +233,6 @@ class MovimientoValidator
         $metodo = TextNormalizer::upper($input['metodo_pago'] ?? 'EFECTIVO');
         if (!in_array($metodo, self::METODOS, true)) {
             $errors['metodo_pago'] = 'Método de pago inválido.';
-        } elseif ($metodo !== 'EFECTIVO') {
-            $errUpload = (int) ($voucherFile['error'] ?? UPLOAD_ERR_NO_FILE);
-            if ($errUpload === UPLOAD_ERR_NO_FILE) {
-                $errors['voucher'] = 'Debes adjuntar el voucher o comprobante de pago para este método.';
-            }
         }
 
         $fecha = trim((string) ($input['fecha_movimiento'] ?? ''));
