@@ -250,6 +250,13 @@ class SidebarService
                         'permiso'        => 'tesoreria.cxp.ver',
                         'cargos_defecto' => ['ADMIN'],
                     ],
+                    [
+                        'etiqueta'       => 'Conceptos',
+                        'ruta'           => '/tesoreria/conceptos',
+                        'icono'          => 'categorias',
+                        'permiso'        => 'tesoreria.conceptos.ver',
+                        'cargos_defecto' => ['ADMIN'],
+                    ],
                 ],
             ],
             [

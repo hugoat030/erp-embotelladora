@@ -169,7 +169,6 @@ $permisosUi = [
                         <th>Cliente</th>
                         <th>Comprobante</th>
                         <th>Almacén / Kardex</th>
-                        <th class="text-center">Ítems</th>
                         <th class="text-end">Total</th>
                         <th class="text-center">Estado</th>
                         <th class="text-end">Acciones</th>

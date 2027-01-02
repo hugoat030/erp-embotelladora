@@ -180,13 +180,11 @@ class ListaPrecioController
 
     public function reportePdf(): void
     {
-        $this->autorizarExportacionTarifario();
         $this->descargarReporteTarifario(false);
     }
 
     public function reporteExcel(): void
     {
-        $this->autorizarExportacionTarifario();
         $this->descargarReporteTarifario(true);
     }
 
@@ -228,28 +226,6 @@ class ListaPrecioController
             echo 'No se pudo generar el reporte de tarifario solicitado.';
             exit;
         }
-    }
-
-    private function autorizarExportacionTarifario(): void
-    {
-        $cargoCodigos = [];
-        if (isset($_SESSION['user_cargo_codigos']) && is_array($_SESSION['user_cargo_codigos'])) {
-            $cargoCodigos = array_map(static fn ($c): string => strtoupper((string) $c), $_SESSION['user_cargo_codigos']);
-        } elseif (!empty($_SESSION['user_cargo_codigo'])) {
-            $cargoCodigos = [strtoupper((string) $_SESSION['user_cargo_codigo'])];
-        }
-
-        if (isset($_SESSION['user_permissions']) && is_array($_SESSION['user_permissions'])) {
-            $permitidos = ['ventas.listas_precios.ver', 'ventas.ordenes.exportar', 'almacen.reportes.exportar'];
-            if (!empty(array_intersect($permitidos, $_SESSION['user_permissions']))) {
-                return;
-            }
-        } elseif (in_array('ADMIN', $cargoCodigos, true)) {
-            return;
-        }
-
-        View::renderError(403);
-        exit;
     }
 
     public function listarExcepciones(): void

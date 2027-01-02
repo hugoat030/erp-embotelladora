@@ -46,6 +46,8 @@ class CompraRepository extends BaseRepository
 
         $sql = "SELECT
                     c.*,
+                    con.codigo AS concepto_codigo,
+                    con.nombre AS concepto_nombre,
                     t.nombre_completo AS proveedor_nombre,
                     t.tipo_documento AS proveedor_tipo_doc,
                     t.numero_documento AS proveedor_documento,
@@ -61,6 +63,7 @@ class CompraRepository extends BaseRepository
                     CONCAT(COALESCE(ut.nombres, u.nombres), ' ', COALESCE(ut.apellido_paterno, u.apellidos)) AS actor_nombre
                 FROM compras c
                 INNER JOIN terceros t ON t.id = c.tercero_id
+                LEFT JOIN tesoreria_conceptos con ON con.id = c.concepto_id
                 LEFT JOIN almacenes a ON a.id = c.almacen_destino_id
                 LEFT JOIN kardex_documentos kd ON kd.id = c.kardex_documento_id
                 LEFT JOIN (
@@ -189,6 +192,8 @@ class CompraRepository extends BaseRepository
         $lock = $forUpdate ? ' FOR UPDATE' : '';
         $sql = "SELECT
                     c.*,
+                    con.codigo AS concepto_codigo,
+                    con.nombre AS concepto_nombre,
                     t.nombre_completo AS proveedor_nombre,
                     t.tipo_documento AS proveedor_tipo_doc,
                     t.numero_documento AS proveedor_documento,
@@ -204,6 +209,7 @@ class CompraRepository extends BaseRepository
                 FROM compras c
                 INNER JOIN terceros t ON t.id = c.tercero_id
                 INNER JOIN sucursales s ON s.id = c.sucursal_id
+                LEFT JOIN tesoreria_conceptos con ON con.id = c.concepto_id
                 LEFT JOIN almacenes a ON a.id = c.almacen_destino_id
                 LEFT JOIN kardex_documentos kd ON kd.id = c.kardex_documento_id
                 LEFT JOIN usuarios u ON u.id = c.created_by
@@ -281,12 +287,14 @@ class CompraRepository extends BaseRepository
     {
         $sql = "INSERT INTO compras (
                     empresa_id, sucursal_id, almacen_destino_id, tercero_id, codigo_compra,
+                    tipo_compra, concepto_id, descripcion_gasto,
                     tipo_comprobante, serie_comprobante, numero_comprobante, nro_guia_referencia, estado_documental,
                     fecha_emision, fecha_vencimiento, condicion_pago, estado_pago, es_bonificacion, motivo_bonificacion, monto_pagado, moneda, tipo_cambio_snapshot,
                     modo_igv, igv_porcentaje, subtotal_neto, igv_monto, total, total_pen,
                     observaciones, origen, estado, created_by, updated_by
                 ) VALUES (
                     :empresa_id, :sucursal_id, :almacen_destino_id, :tercero_id, :codigo_compra,
+                    :tipo_compra, :concepto_id, :descripcion_gasto,
                     :tipo_comprobante, :serie_comprobante, :numero_comprobante, :nro_guia_referencia, :estado_documental,
                     :fecha_emision, :fecha_vencimiento, :condicion_pago, :estado_pago, :es_bonificacion, :motivo_bonificacion, :monto_pagado, :moneda, :tipo_cambio_snapshot,
                     :modo_igv, :igv_porcentaje, :subtotal_neto, :igv_monto, :total, :total_pen,
@@ -300,6 +308,9 @@ class CompraRepository extends BaseRepository
             'almacen_destino_id'   => $data['almacen_destino_id'],
             'tercero_id'           => $data['tercero_id'],
             'codigo_compra'        => $data['codigo_compra'],
+            'tipo_compra'          => $data['tipo_compra'] ?? 'MERCADERIA',
+            'concepto_id'          => $data['concepto_id'] ?? null,
+            'descripcion_gasto'    => $data['descripcion_gasto'] ?? null,
             'tipo_comprobante'     => $data['tipo_comprobante'],
             'serie_comprobante'    => $data['serie_comprobante'],
             'numero_comprobante'   => $data['numero_comprobante'],
@@ -338,6 +349,9 @@ class CompraRepository extends BaseRepository
                     sucursal_id = :sucursal_id,
                     almacen_destino_id = :almacen_destino_id,
                     tercero_id = :tercero_id,
+                    tipo_compra = :tipo_compra,
+                    concepto_id = :concepto_id,
+                    descripcion_gasto = :descripcion_gasto,
                     tipo_comprobante = :tipo_comprobante,
                     serie_comprobante = :serie_comprobante,
                     numero_comprobante = :numero_comprobante,
@@ -365,6 +379,9 @@ class CompraRepository extends BaseRepository
             'sucursal_id'          => $data['sucursal_id'],
             'almacen_destino_id'   => $data['almacen_destino_id'],
             'tercero_id'           => $data['tercero_id'],
+            'tipo_compra'          => $data['tipo_compra'] ?? 'MERCADERIA',
+            'concepto_id'          => $data['concepto_id'] ?? null,
+            'descripcion_gasto'    => $data['descripcion_gasto'] ?? null,
             'tipo_comprobante'     => $data['tipo_comprobante'],
             'serie_comprobante'    => $data['serie_comprobante'],
             'numero_comprobante'   => $data['numero_comprobante'],
@@ -576,6 +593,12 @@ class CompraRepository extends BaseRepository
         if (in_array($estado, ['BORRADOR', 'CONFIRMADO', 'ANULADO'], true)) {
             $where[] = 'c.estado = :estado';
             $params['estado'] = $estado;
+        }
+
+        $tipoCompra = strtoupper(trim((string) ($filtros['tipo_compra'] ?? '')));
+        if (in_array($tipoCompra, ['MERCADERIA', 'GASTO_SERVICIO'], true)) {
+            $where[] = 'c.tipo_compra = :tipo_compra';
+            $params['tipo_compra'] = $tipoCompra;
         }
 
         $terceroId = (int) ($filtros['tercero_id'] ?? 0);

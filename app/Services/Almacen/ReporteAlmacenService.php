@@ -6,9 +6,12 @@ namespace App\Services\Almacen;
 
 use App\Core\Database;
 use App\Repositories\Almacen\EnvaseRetornableRepository;
+use App\Repositories\Almacen\ItemCategoriaRepository;
 use App\Repositories\Almacen\KardexRepository;
 use App\Repositories\Almacen\StockRepository;
 use App\Repositories\Configuracion\AlmacenRepository;
+use App\Repositories\Configuracion\EmpresaRepository;
+use App\Services\Configuracion\BrandingService;
 use App\Services\Seguridad\AuditLogger;
 use Dompdf\Dompdf;
 use Dompdf\Options;
@@ -26,6 +29,7 @@ class ReporteAlmacenService
     private KardexRepository $kardexRepo;
     private EnvaseRetornableRepository $envaseRepo;
     private AlmacenRepository $almacenRepo;
+    private ItemCategoriaRepository $categoriaRepo;
     private AuditLogger $auditLogger;
 
     public function __construct(?PDO $pdo = null)
@@ -35,7 +39,16 @@ class ReporteAlmacenService
         $this->kardexRepo = new KardexRepository($conn);
         $this->envaseRepo = new EnvaseRetornableRepository($conn);
         $this->almacenRepo = new AlmacenRepository($conn);
+        $this->categoriaRepo = new ItemCategoriaRepository($conn);
         $this->auditLogger = new AuditLogger();
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    public function obtenerCategoriasActivas(int $empresaId): array
+    {
+        return $this->categoriaRepo->listarActivas($empresaId);
     }
 
     /**
@@ -420,6 +433,205 @@ class ReporteAlmacenService
             'filename' => sprintf('envases_retornables_%s.pdf', date('Ymd_His')),
             'content'  => $pdf,
         ];
+    }
+
+    /**
+     * Prepara los datos agrupados por presentación/tamaño y ordenados alfabéticamente por nombre
+     * para la vista imprimible de Toma Física de Inventario (solo lectura).
+     *
+     * @param array<string, mixed> $filtros
+     * @return array<string, mixed>
+     */
+    public function obtenerDatosTomaFisica(int $empresaId, int $usuarioId, array $filtros): array
+    {
+        $almacenes = $this->obtenerAlmacenesPermitidos($usuarioId, $empresaId);
+        $ids = array_map(static fn (array $a): int => (int) $a['id'], $almacenes);
+
+        $almacenId = (int) ($filtros['almacen_id'] ?? 0);
+        $tipoItem = strtoupper(trim((string) ($filtros['tipo_item'] ?? '')));
+        $categoriaId = (int) ($filtros['categoria_id'] ?? 0);
+        $incluirCero = !empty($filtros['incluir_cero']);
+
+        $almacenEtiqueta = 'Todos los almacenes permitidos';
+        if ($almacenId > 0) {
+            foreach ($almacenes as $a) {
+                if ((int) $a['id'] === $almacenId) {
+                    $almacenEtiqueta = trim((string) $a['codigo'] . ' — ' . (string) $a['nombre']);
+                    break;
+                }
+            }
+        }
+
+        $categoriaEtiqueta = 'Todas';
+        if ($categoriaId > 0) {
+            foreach ($this->obtenerCategoriasActivas($empresaId) as $cat) {
+                if ((int) $cat['id'] === $categoriaId) {
+                    $categoriaEtiqueta = (string) $cat['nombre'];
+                    break;
+                }
+            }
+        }
+
+        $tipoEtiqueta = $tipoItem !== ''
+            ? (ItemService::TIPO_ITEM_META[$tipoItem]['etiqueta'] ?? $tipoItem)
+            : 'Todos';
+
+        $filas = $this->stockRepo->listarParaTomaFisica($empresaId, $ids, [
+            'almacen_id'   => $almacenId,
+            'tipo_item'    => $tipoItem,
+            'categoria_id' => $categoriaId,
+            'incluir_cero' => $incluirCero,
+        ]);
+
+        $gruposMap = [];
+        foreach ($filas as $r) {
+            $grupo = $this->detectarGrupoPresentacion($r);
+            $gruposMap[$grupo][] = $r;
+        }
+
+        uksort($gruposMap, static function (string $a, string $b): int {
+            if ($a === 'Sin presentación / Otros') {
+                return 1;
+            }
+            if ($b === 'Sin presentación / Otros') {
+                return -1;
+            }
+            return strnatcasecmp($a, $b);
+        });
+
+        foreach ($gruposMap as &$items) {
+            usort($items, static function (array $x, array $y): int {
+                $cmp = strcasecmp((string) ($x['item_nombre'] ?? ''), (string) ($y['item_nombre'] ?? ''));
+                if ($cmp !== 0) {
+                    return $cmp;
+                }
+                return strcasecmp((string) ($x['almacen_codigo'] ?? ''), (string) ($y['almacen_codigo'] ?? ''));
+            });
+        }
+        unset($items);
+
+        $empresaRepo = new EmpresaRepository();
+        $empresa = $empresaRepo->buscarPorId($empresaId) ?? $empresaRepo->buscarPrincipal() ?? [];
+        $brandingService = new BrandingService();
+        $branding = $brandingService->obtenerConfiguracion($empresaId);
+        $rutaLogo = $brandingService->obtenerRutaFisicaLogo($empresaId);
+        if ($rutaLogo !== null) {
+            $branding['logo_fisico_path'] = $rutaLogo;
+        }
+
+        return [
+            'empresa'            => $empresa,
+            'branding'           => $branding,
+            'almacen_etiqueta'   => $almacenEtiqueta,
+            'es_todos_almacenes' => $almacenId <= 0,
+            'tipo_etiqueta'      => $tipoEtiqueta,
+            'categoria_etiqueta' => $categoriaEtiqueta,
+            'incluir_cero'       => $incluirCero,
+            'fecha_hora'         => date('d/m/Y H:i'),
+            'usuario_nombre'     => (string) ($_SESSION['user_nombre'] ?? $_SESSION['nombre'] ?? $_SESSION['username'] ?? 'Usuario'),
+            'grupos'             => $gruposMap,
+            'total_items'        => count($filas),
+            'filtros_raw'        => [
+                'almacen_id'   => $almacenId,
+                'tipo_item'    => $tipoItem,
+                'categoria_id' => $categoriaId,
+                'incluir_cero' => $incluirCero ? 1 : 0,
+            ],
+        ];
+    }
+
+    /**
+     * Genera archivo Excel (.xlsx) de Toma Física de Inventario con las mismas columnas
+     * que la vista imprimible para facilitar el cruce posterior.
+     *
+     * @param array<string, mixed> $filtros
+     * @return array{filename: string, content: string}
+     */
+    public function exportarTomaFisicaExcel(int $empresaId, int $usuarioId, array $filtros): array
+    {
+        $datos = $this->obtenerDatosTomaFisica($empresaId, $usuarioId, $filtros);
+
+        $headers = [
+            'Presentación / Grupo',
+            'Almacén',
+            'SKU',
+            'Ítem',
+            'Unidad',
+            'Stock Sistema',
+            'Conteo Físico',
+            'Diferencia',
+            'Observaciones',
+        ];
+
+        $rows = [];
+        foreach ($datos['grupos'] as $grupo => $items) {
+            foreach ($items as $r) {
+                $rows[] = [
+                    $grupo,
+                    (string) $r['almacen_codigo'] . ' - ' . (string) $r['almacen_nombre'],
+                    (string) $r['sku'],
+                    (string) $r['item_nombre'],
+                    (string) $r['unidad_abrev'],
+                    (float) $r['stock_actual'],
+                    '',
+                    '',
+                    '',
+                ];
+            }
+        }
+
+        $subtitulo = sprintf(
+            'Hoja de Toma Física de Inventario — %s (Corte: %s)',
+            $datos['almacen_etiqueta'],
+            $datos['fecha_hora']
+        );
+        $content = $this->construirXlsx('Toma Física', $subtitulo, $headers, $rows, [6]);
+        $this->auditarExportacion($empresaId, $usuarioId, 'TOMA_FISICA_EXCEL', count($rows), $datos['filtros_raw']);
+
+        return [
+            'filename' => sprintf('toma_fisica_inventario_%s.xlsx', date('Ymd_His')),
+            'content'  => $content,
+        ];
+    }
+
+    /**
+     * Determina el grupo de presentación/tamaño de un ítem para la Toma Física.
+     * Prioriza formato/capacidad explícita en el nombre (ej. 20 L, 625 ml, 28 mm, 1 kg),
+     * luego la categoría del catálogo y finalmente la etiqueta de tipo de ítem.
+     *
+     * @param array<string, mixed> $row
+     */
+    private function detectarGrupoPresentacion(array $row): string
+    {
+        $nombre = trim((string) ($row['item_nombre'] ?? ''));
+        if ($nombre !== '' && preg_match('/\b(\d+(?:[.,]\d+)?)\s*(ml|cc|litros?|lts?|lt|l|gal(?:ones|ón)?|oz|kg|gr|g|mm)\b/i', $nombre, $m)) {
+            $num = str_replace(',', '.', $m[1]);
+            $uRaw = mb_strtolower($m[2], 'UTF-8');
+            $unidad = match (true) {
+                in_array($uRaw, ['l', 'lt', 'lts', 'litro', 'litros'], true) => 'L',
+                $uRaw === 'ml'                                              => 'ml',
+                $uRaw === 'cc'                                              => 'cc',
+                str_starts_with($uRaw, 'gal')                               => 'gal',
+                $uRaw === 'oz'                                              => 'oz',
+                $uRaw === 'kg'                                              => 'kg',
+                in_array($uRaw, ['g', 'gr'], true)                          => 'g',
+                $uRaw === 'mm'                                              => 'mm',
+                default                                                     => $uRaw,
+            };
+            return $num . ' ' . $unidad;
+        }
+
+        $categoria = trim((string) ($row['categoria_nombre'] ?? ''));
+        if ($categoria !== '') {
+            return $categoria;
+        }
+
+        $tipoClave = (string) ($row['tipo_item'] ?? '');
+        if ($tipoClave !== '' && isset(ItemService::TIPO_ITEM_META[$tipoClave]['etiqueta'])) {
+            return ItemService::TIPO_ITEM_META[$tipoClave]['etiqueta'];
+        }
+
+        return 'Sin presentación / Otros';
     }
 
     /**

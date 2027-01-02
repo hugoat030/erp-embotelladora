@@ -112,6 +112,7 @@ if (rootEl) {
     selectCuenta?.addEventListener('change', () => {
         sincronizarCuentaDestinoMovimiento();
         sincronizarMetodosMovimiento();
+        sincronizarVoucherMov();
     });
 
     selectCuentaDestino?.addEventListener('change', () => {
@@ -165,6 +166,7 @@ if (rootEl) {
         searchInput: document.getElementById('movSearch'),
         extraFilters: [
             { name: 'cuenta_id', element: document.getElementById('movFilterCuenta') },
+            { name: 'concepto_id', element: document.getElementById('movFilterConcepto') },
             { name: 'tipo_movimiento', element: document.getElementById('movFilterTipo') },
             { name: 'estado', element: document.getElementById('movFilterEstado') },
             { name: 'fecha_desde', element: document.getElementById('movFilterDesde') },

@@ -400,6 +400,146 @@ class StockRepository extends BaseRepository
     }
 
     /**
+     * Consulta de solo lectura para la hoja de Toma Física de Inventario.
+     * Si se elige un almacén específico y `incluir_cero = true`, incluye también los ítems
+     * activos con `controla_stock = 1` aunque aún no tengan fila en `stock_almacen`.
+     *
+     * @param array<int, int> $almacenesPermitidosIds
+     * @param array{almacen_id?: int, tipo_item?: string, categoria_id?: int, incluir_cero?: bool} $filtros
+     * @return array<int, array<string, mixed>>
+     */
+    public function listarParaTomaFisica(
+        int $empresaId,
+        array $almacenesPermitidosIds,
+        array $filtros = [],
+        int $limit = 5000
+    ): array {
+        if (empty($almacenesPermitidosIds)) {
+            return [];
+        }
+
+        $almFiltro = (int) ($filtros['almacen_id'] ?? 0);
+        if ($almFiltro > 0 && !in_array($almFiltro, $almacenesPermitidosIds, true)) {
+            return [];
+        }
+
+        $tipo = strtoupper(trim((string) ($filtros['tipo_item'] ?? '')));
+        $categoriaId = (int) ($filtros['categoria_id'] ?? 0);
+        $incluirCero = !empty($filtros['incluir_cero']);
+
+        $params = ['empresa_id' => $empresaId];
+
+        if ($almFiltro > 0 && $incluirCero) {
+            $where = [
+                'i.empresa_id = :empresa_id',
+                'i.deleted_at IS NULL',
+                "i.estado = 'ACTIVO'",
+                'i.controla_stock = 1',
+            ];
+            $params['emp_sa'] = $empresaId;
+            $params['alm_id'] = $almFiltro;
+            $params['alm_info_id'] = $almFiltro;
+            $params['emp_alm'] = $empresaId;
+
+            if ($tipo !== '') {
+                $where[] = 'i.tipo_item = :tipo_item';
+                $params['tipo_item'] = $tipo;
+            }
+            if ($categoriaId > 0) {
+                $where[] = 'i.categoria_id = :categoria_id';
+                $params['categoria_id'] = $categoriaId;
+            }
+
+            $whereSql = implode(' AND ', $where);
+            $sql = "SELECT
+                        a.id AS almacen_id,
+                        a.codigo AS almacen_codigo,
+                        a.nombre AS almacen_nombre,
+                        s.nombre AS sucursal_nombre,
+                        i.id AS item_id,
+                        i.sku,
+                        i.nombre AS item_nombre,
+                        i.tipo_item,
+                        i.categoria_id,
+                        COALESCE(c.nombre, '') AS categoria_nombre,
+                        u.abreviatura AS unidad_abrev,
+                        u.nombre AS unidad_nombre,
+                        COALESCE(sa.stock_actual, 0.0000) AS stock_actual
+                    FROM items i
+                    INNER JOIN unidades_medida u ON u.id = i.unidad_base_id
+                    LEFT JOIN item_categorias c ON c.id = i.categoria_id AND c.deleted_at IS NULL
+                    INNER JOIN almacenes a ON a.id = :alm_info_id AND a.empresa_id = :emp_alm AND a.deleted_at IS NULL
+                    INNER JOIN sucursales s ON s.id = a.sucursal_id
+                    LEFT JOIN stock_almacen sa
+                        ON sa.empresa_id = :emp_sa
+                        AND sa.almacen_id = :alm_id
+                        AND sa.item_id = i.id
+                    WHERE {$whereSql}
+                    ORDER BY i.nombre ASC, i.sku ASC
+                    LIMIT :limit";
+        } else {
+            [$inSql, $inParams] = $this->construirInAlmacenes($almacenesPermitidosIds, 'tf_alm_');
+            $where = [
+                'sa.empresa_id = :empresa_id',
+                'i.deleted_at IS NULL',
+                'a.deleted_at IS NULL',
+                "sa.almacen_id IN ({$inSql})",
+            ];
+            $params = array_merge($params, $inParams);
+
+            if ($almFiltro > 0) {
+                $where[] = 'sa.almacen_id = :alm_id';
+                $params['alm_id'] = $almFiltro;
+            }
+            if ($tipo !== '') {
+                $where[] = 'i.tipo_item = :tipo_item';
+                $params['tipo_item'] = $tipo;
+            }
+            if ($categoriaId > 0) {
+                $where[] = 'i.categoria_id = :categoria_id';
+                $params['categoria_id'] = $categoriaId;
+            }
+            if (!$incluirCero) {
+                $where[] = 'sa.stock_actual <> 0';
+            }
+
+            $whereSql = implode(' AND ', $where);
+            $sql = "SELECT
+                        a.id AS almacen_id,
+                        a.codigo AS almacen_codigo,
+                        a.nombre AS almacen_nombre,
+                        s.nombre AS sucursal_nombre,
+                        i.id AS item_id,
+                        i.sku,
+                        i.nombre AS item_nombre,
+                        i.tipo_item,
+                        i.categoria_id,
+                        COALESCE(c.nombre, '') AS categoria_nombre,
+                        u.abreviatura AS unidad_abrev,
+                        u.nombre AS unidad_nombre,
+                        sa.stock_actual
+                    FROM stock_almacen sa
+                    INNER JOIN items i ON i.id = sa.item_id
+                    INNER JOIN unidades_medida u ON u.id = i.unidad_base_id
+                    LEFT JOIN item_categorias c ON c.id = i.categoria_id AND c.deleted_at IS NULL
+                    INNER JOIN almacenes a ON a.id = sa.almacen_id
+                    INNER JOIN sucursales s ON s.id = a.sucursal_id
+                    WHERE {$whereSql}
+                    ORDER BY i.nombre ASC, a.codigo ASC, i.sku ASC
+                    LIMIT :limit";
+        }
+
+        $stmt = $this->pdo->prepare($sql);
+        foreach ($params as $k => $v) {
+            $stmt->bindValue(':' . $k, $v);
+        }
+        $stmt->bindValue(':limit', max(1, min(5000, $limit)), PDO::PARAM_INT);
+        $stmt->execute();
+
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /**
      * Obtiene el saldo actual puntual de un ítem en un almacén (para vista rápida en Kardex).
      *
      * @return array{stock_actual: float, costo_promedio: float}|null

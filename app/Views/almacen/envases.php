@@ -11,6 +11,8 @@ $eventosMeta = isset($eventosMeta) && is_array($eventosMeta) ? $eventosMeta : []
 
 /** @var callable(string): bool $tienePermiso */
 $puedeRegistrar = isset($tienePermiso) ? (bool) $tienePermiso('almacen.envases.crear') : false;
+$puedeEditarEstado = isset($tienePermiso) ? (bool) $tienePermiso('almacen.envases.editar') : false;
+$puedeOperarEnvases = $puedeRegistrar || $puedeEditarEstado;
 $puedeExportar = isset($tienePermiso) ? (bool) $tienePermiso('almacen.reportes.exportar') : false;
 ?>
 
@@ -37,7 +39,7 @@ $puedeExportar = isset($tienePermiso) ? (bool) $tienePermiso('almacen.reportes.e
                     <span>PDF</span>
                 </a>
             <?php endif; ?>
-            <?php if ($puedeRegistrar): ?>
+            <?php if ($puedeOperarEnvases): ?>
                 <button type="button" class="btn btn-primary d-inline-flex align-items-center gap-2" id="btnNuevoEventoEnvase">
                     <i class="<?= htmlspecialchars($icons['crear'] ?? '', ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i>
                     <span>Registrar operación</span>

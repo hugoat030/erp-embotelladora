@@ -1860,7 +1860,6 @@ if (rootEl) {
         if (esBorrador) {
             menuItems.push(`<li><button type="button" class="dropdown-item d-flex align-items-center gap-2" data-action="ver" data-id="${v.id}">${renderIcon('ver')}Ver detalle</button></li>`);
             menuItems.push(`<li><button type="button" class="dropdown-item d-flex align-items-center gap-2" data-action="imprimir" data-id="${v.id}">${renderIcon('imprimir')}Imprimir</button></li>`);
-            menuItems.push(`<li><a class="dropdown-item d-flex align-items-center gap-2" href="${baseUrl}/ventas/despacho?id=${v.id}" target="_blank" rel="noopener">${renderIcon('despacho')}Orden de Despacho</a></li>`);
             if (perms.adjuntos_ver) {
                 menuItems.push(`<li><button type="button" class="dropdown-item d-flex align-items-center gap-2" data-action="adjuntos" data-id="${v.id}">${renderIcon('adjunto')}Adjuntos / Evidencias</button></li>`);
             }
@@ -1869,7 +1868,6 @@ if (rootEl) {
                 menuItems.push(`<li><button type="button" class="dropdown-item d-flex align-items-center gap-2 text-danger" data-action="eliminar" data-id="${v.id}">${renderIcon('eliminar')}Eliminar borrador</button></li>`);
             }
         } else if (v.estado === 'CONFIRMADO') {
-            menuItems.push(`<li><a class="dropdown-item d-flex align-items-center gap-2" href="${baseUrl}/ventas/despacho?id=${v.id}" target="_blank" rel="noopener">${renderIcon('despacho')}Orden de Despacho</a></li>`);
             if (perms.adjuntos_ver) {
                 const adjCount = Number(v.adjuntos_count || 0);
                 const adjTxt = adjCount > 0 ? `Adjuntos / Evidencias (${adjCount})` : 'Adjuntos / Evidencias';
@@ -1945,10 +1943,6 @@ if (rootEl) {
                            <div class="small text-secondary erp-mono">${escapeHtml(v.comprobante_texto)}</div>`}
                 </td>
                 <td>${almTxt}</td>
-                <td class="text-center">
-                    <span class="badge bg-light text-dark border erp-mono">${Number(v.total_items || 0)}</span>
-                    ${Number(v.peso_total_kg || 0) > 0 ? `<div class="small text-muted erp-mono">${Number(v.peso_total_kg).toFixed(2)} kg</div>` : ''}
-                </td>
                 <td class="text-end erp-mono fw-semibold">${escapeHtml(formatMontoMoneda(v.total, v.moneda))}</td>
                 <td class="text-center"><span class="badge erp-badge ${badgeCls}">${escapeHtml(v.estado)}</span>${vencBadge}</td>
                 <td class="text-end">${renderAcciones(v)}</td>

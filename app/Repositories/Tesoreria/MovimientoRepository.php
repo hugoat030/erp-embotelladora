@@ -38,6 +38,12 @@ class MovimientoRepository extends BaseRepository
             $params[':tipo_movimiento'] = $tipo;
         }
 
+        $conceptoId = (int) ($filtros['concepto_id'] ?? 0);
+        if ($conceptoId > 0) {
+            $where[] = 'm.concepto_id = :concepto_id';
+            $params[':concepto_id'] = $conceptoId;
+        }
+
         $metodo = trim((string) ($filtros['metodo_pago'] ?? ''));
         if ($metodo !== '') {
             $where[] = 'm.metodo_pago = :metodo_pago';
@@ -574,6 +580,10 @@ class MovimientoRepository extends BaseRepository
         $sql = "SELECT
                     c.id,
                     c.codigo_compra,
+                    c.tipo_compra,
+                    c.concepto_id,
+                    con.nombre AS concepto_nombre,
+                    c.descripcion_gasto,
                     c.tipo_comprobante,
                     c.serie_comprobante,
                     c.numero_comprobante,
@@ -595,6 +605,7 @@ class MovimientoRepository extends BaseRepository
                     END AS dias_vencido
                 FROM compras c
                 LEFT JOIN terceros t ON t.id = c.tercero_id
+                LEFT JOIN tesoreria_conceptos con ON con.id = c.concepto_id
                 WHERE {$whereSql}
                 ORDER BY
                     CASE WHEN c.estado_pago = 'PAGADO' THEN 1 ELSE 0 END ASC,

@@ -37,6 +37,7 @@ class CompraController
                 ['etiqueta' => 'Registro de Compras'],
             ],
             'almacenesPermitidos' => $service->obtenerAlmacenesPermitidos($usuarioId, $empresaId),
+            'conceptosGasto'      => (new \App\Repositories\Tesoreria\ConceptoRepository())->listarActivos($empresaId, 'EGRESO'),
             'tiposComprobante'    => CompraService::TIPO_COMPROBANTE_META,
             'modosIgv'            => CompraService::MODO_IGV_META,
             'comprasIaHabilitada' => $iaHabilitada,
@@ -55,6 +56,7 @@ class CompraController
         $filtros = [
             'q'           => (string) ($_GET['q'] ?? ''),
             'estado'      => (string) ($_GET['estado'] ?? ''),
+            'tipo_compra' => (string) ($_GET['tipo_compra'] ?? ''),
             'tercero_id'  => (int) ($_GET['tercero_id'] ?? 0),
             'fecha_desde' => (string) ($_GET['fecha_desde'] ?? ''),
             'fecha_hasta' => (string) ($_GET['fecha_hasta'] ?? ''),
@@ -296,6 +298,7 @@ class CompraController
         $filtros = [
             'q'           => (string) ($_GET['q'] ?? ''),
             'estado'      => (string) ($_GET['estado'] ?? ''),
+            'tipo_compra' => (string) ($_GET['tipo_compra'] ?? ''),
             'tercero_id'  => (int) ($_GET['tercero_id'] ?? 0),
             'fecha_desde' => (string) ($_GET['fecha_desde'] ?? ''),
             'fecha_hasta' => (string) ($_GET['fecha_hasta'] ?? ''),

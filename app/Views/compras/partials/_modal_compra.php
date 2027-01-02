@@ -10,6 +10,8 @@ $almacenesPermitidos = isset($almacenesPermitidos) && is_array($almacenesPermiti
 $tiposComprobante = isset($tiposComprobante) && is_array($tiposComprobante) ? $tiposComprobante : [];
 /** @var array<string, string> $modosIgv */
 $modosIgv = isset($modosIgv) && is_array($modosIgv) ? $modosIgv : [];
+/** @var array<int, array<string, mixed>> $conceptosGasto */
+$conceptosGasto = isset($conceptosGasto) && is_array($conceptosGasto) ? $conceptosGasto : [];
 $comprasIaHabilitada = isset($comprasIaHabilitada) ? (bool) $comprasIaHabilitada : false;
 $comprasIaMaxImageMb = isset($comprasIaMaxImageMb) ? max(1, (int) $comprasIaMaxImageMb) : 4;
 ?>
@@ -242,7 +244,18 @@ $comprasIaMaxImageMb = isset($comprasIaMaxImageMb) ? max(1, (int) $comprasIaMaxI
                 <?php endif; ?>
 
                 <div class="row g-3 align-items-start mb-3">
-                    <div class="col-12 col-md-9">
+                    <div class="col-12 col-md-3">
+                        <label for="cmp_tipo_compra" class="form-label small fw-semibold mb-1">
+                            Tipo de registro <span class="text-danger">*</span>
+                        </label>
+                        <select class="form-select" id="cmp_tipo_compra" name="tipo_compra">
+                            <option value="MERCADERIA" selected>Mercadería / Insumos (Kardex)</option>
+                            <option value="GASTO_SERVICIO">Gasto / Servicio (sin stock)</option>
+                        </select>
+                        <div class="invalid-feedback" data-error-for="tipo_compra"></div>
+                    </div>
+
+                    <div class="col-12 col-md-6">
                         <label for="cmp_tercero_id" class="form-label small fw-semibold mb-1">
                             Proveedor <span class="text-danger">*</span>
                         </label>
@@ -285,24 +298,58 @@ $comprasIaMaxImageMb = isset($comprasIaMaxImageMb) ? max(1, (int) $comprasIaMaxI
                         <div class="invalid-feedback" data-error-for="modo_igv"></div>
                     </div>
 
-                    <div class="col-12 col-md-3">
+                    <div class="col-12 col-md-3" id="cmpNroGuiaWrap">
                         <label for="cmp_nro_guia_referencia" class="form-label small fw-semibold">Nro. Guía (ref. SUNAT)</label>
                         <input type="text" class="form-control erp-mono text-uppercase" id="cmp_nro_guia_referencia" name="nro_guia_referencia" maxlength="40" placeholder="Ej. T001-000245">
                         <div class="invalid-feedback" data-error-for="nro_guia_referencia"></div>
                     </div>
 
-                    <div class="col-12 col-md-3">
+                    <div class="col-12 col-md-3" id="cmpObservacionesWrap">
                         <label for="cmp_observaciones" class="form-label small fw-semibold">Observaciones</label>
                         <input type="text" class="form-control" id="cmp_observaciones" name="observaciones" maxlength="1000" placeholder="Notas opcionales">
                         <div class="invalid-feedback" data-error-for="observaciones"></div>
                     </div>
                 </div>
 
-                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                <div class="border rounded-3 p-3 mb-3 bg-light-subtle d-none" id="cmpGastoWrap">
+                    <div class="erp-alm-section-title mb-2">Detalle de gasto / servicio (sin movimiento de Kardex)</div>
+                    <div class="row g-3">
+                        <div class="col-12 col-md-4">
+                            <label for="cmp_concepto_id" class="form-label small fw-semibold mb-1">
+                                Concepto <span class="text-danger">*</span>
+                            </label>
+                            <select class="form-select" id="cmp_concepto_id" name="concepto_id">
+                                <option value="">Selecciona concepto...</option>
+                                <?php foreach ($conceptosGasto as $cg): ?>
+                                    <option value="<?= (int) $cg['id'] ?>">
+                                        <?= htmlspecialchars((string) $cg['nombre'], ENT_QUOTES, 'UTF-8') ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                            <div class="invalid-feedback" data-error-for="concepto_id"></div>
+                        </div>
+                        <div class="col-12 col-md-5">
+                            <label for="cmp_descripcion_gasto" class="form-label small fw-semibold mb-1">
+                                Descripción <span class="text-danger">*</span>
+                            </label>
+                            <input type="text" class="form-control" id="cmp_descripcion_gasto" name="descripcion_gasto" maxlength="255" placeholder="Ej. Flete Trujillo–Lima, recibo de luz marzo">
+                            <div class="invalid-feedback" data-error-for="descripcion_gasto"></div>
+                        </div>
+                        <div class="col-12 col-md-3">
+                            <label for="cmp_monto_gasto" class="form-label small fw-semibold mb-1">
+                                Monto <span class="text-danger">*</span>
+                            </label>
+                            <input type="number" step="0.01" min="0.01" class="form-control erp-mono text-end" id="cmp_monto_gasto" name="monto_gasto" placeholder="0.00">
+                            <div class="invalid-feedback" data-error-for="monto_gasto"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2" id="cmpDetalleTitleWrap">
                     <div class="erp-alm-section-title mb-0">Detalle de ítems comprados</div>
                 </div>
 
-                <div class="erp-alm-kardex-lines">
+                <div class="erp-alm-kardex-lines" id="cmpDetalleLineasWrap">
                     <div class="table-responsive">
                         <table class="table table-sm align-middle mb-0 erp-cmp-lines-table">
                             <thead class="table-light small">
