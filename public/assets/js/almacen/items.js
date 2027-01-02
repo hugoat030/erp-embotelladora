@@ -64,6 +64,7 @@ if (rootEl) {
     const itemHistTableBody = document.getElementById('itemHistTableBody');
     let convSeq = 0;
     let histCargadoParaItemId = 0;
+    let histCargandoParaItemId = 0;
     let modoSoloLectura = false;
 
     // Modal Categorías
@@ -379,6 +380,7 @@ if (rootEl) {
 
     function resetearPanelHistorial() {
         histCargadoParaItemId = 0;
+        histCargandoParaItemId = 0;
         if (itemHistTotalCount) itemHistTotalCount.textContent = '—';
         if (itemHistUltimoCosto) itemHistUltimoCosto.textContent = '—';
         if (itemHistMejorCosto) itemHistMejorCosto.textContent = '—';
@@ -412,7 +414,8 @@ if (rootEl) {
     }
 
     async function cargarHistorialComparativoItem(itemId) {
-        if (!itemId || histCargadoParaItemId === itemId) return;
+        if (!itemId || histCargadoParaItemId === itemId || histCargandoParaItemId === itemId) return;
+        histCargandoParaItemId = itemId;
         if (itemHistState) {
             itemHistState.className = 'text-center small text-secondary py-4';
             itemHistState.innerHTML = `${renderIcon('cargando', 'erp-spin me-1')}Cargando historial de compras confirmadas...`;
@@ -422,6 +425,7 @@ if (rootEl) {
 
         try {
             const res = await apiFetch(`${baseUrl}/almacen/items/historial-compras?id=${itemId}`, { method: 'GET' });
+            if (Number(document.getElementById('item_id')?.value || 0) !== itemId) return;
             if (!res.ok || !res.data) {
                 if (itemHistState) {
                     itemHistState.className = 'text-center small text-danger py-4';
@@ -512,6 +516,10 @@ if (rootEl) {
             if (itemHistState) {
                 itemHistState.className = 'text-center small text-danger py-4';
                 itemHistState.textContent = 'Error de conexión al consultar el historial de proveedores.';
+            }
+        } finally {
+            if (histCargandoParaItemId === itemId) {
+                histCargandoParaItemId = 0;
             }
         }
     }
@@ -714,7 +722,7 @@ if (rootEl) {
         const payload = {
             id,
             sku: document.getElementById('item_sku').value.trim().toUpperCase(),
-            nombre: document.getElementById('item_nombre').value.trim(),
+            nombre: document.getElementById('item_nombre').value.trim().toUpperCase(),
             descripcion: document.getElementById('item_descripcion').value.trim(),
             tipo_item: document.getElementById('item_tipo_item').value,
             categoria_id: Number(document.getElementById('item_categoria_id').value || 0),
